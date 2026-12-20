@@ -23,9 +23,7 @@ static const struct {
     [ManualShrink] = {kVK_ANSI_Minus, "Make smaller"},
 };
 enum { ManualBase = KEYS + 2, ShiftPlus = ManualCount, KeySlots = ManualBase + ManualCount + 1 };
-static EventHotKeyRef refs[KeySlots], captureKey, historyKey, clipboardKey;
-static const Binding historyBinding = {
-    .key = kVK_ANSI_H, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Screenshot History"}};
+static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey;
 static const Binding captureBinding = {
     .key = kVK_ANSI_X, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Capture Screenshot"}};
 static const Binding clipboardBinding = {
@@ -36,7 +34,6 @@ static const struct {
     const char *warn;
 } builtinKeys[] = {
     {&captureBinding, &captureKey, "Capture shortcut unavailable. Use the menu bar.\n"},
-    {&historyBinding, &historyKey, "History shortcut unavailable. Use the menu bar.\n"},
     {&clipboardBinding, &clipboardKey, "Clipboard shortcut unavailable. Use the menu bar.\n"},
 };
 
@@ -254,8 +251,8 @@ static uint64_t lastMenuBuiltinNs;
 static bool runBuiltin(const Binding *binding) {
     if (binding == &clipboardBinding)
         toggleClipboard();
-    else if (binding == &captureBinding || binding == &historyBinding)
-        captureAction(NULL, binding == &historyBinding ? sel_registerName("history:") : NULL, NULL);
+    else if (binding == &captureBinding)
+        captureAction(NULL, NULL, NULL);
     else
         return false;
     return true;

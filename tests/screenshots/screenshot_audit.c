@@ -1,5 +1,5 @@
-// Real-world screenshot, scrolling capture, and Screenshot History memory/resource audit.
-// Uses controlled synthetic 2x Retina fixtures, isolated temp storage, and a private pasteboard.
+// Real-world screenshot and scrolling capture memory/resource audit.
+// Uses controlled synthetic 2x Retina fixtures and a private pasteboard.
 // Never touches the running Orbit instance, user windows, clipboard, or configuration.
 #include "screenshots/capture.c"
 #include <assert.h>
@@ -73,12 +73,6 @@ static void pumpRunLoop(double seconds) {
     ONE(void, GET(CLS("NSRunLoop"), "mainRunLoop"), "runUntilDate:", id, date);
 }
 
-static void drainShotQueue(void) {
-    dispatch_sync(shotQueue(), ^{
-                  });
-    pumpRunLoop(0.02);
-}
-
 static CGImageRef makeRetinaFixture(size_t w, size_t h, int seed) {
     CGContextRef ctx = bitmap(w, h);
     assert(ctx);
@@ -127,9 +121,8 @@ static void openSyntheticSession(CGImageRef img, CGRect bounds, id board) {
     pumpRunLoop(0.02);
 }
 
-static void auditNormalScreenshot(id board, const char *tmpDir, bool doLongWait) {
+static void auditNormalScreenshot(id board, bool doLongWait) {
     printf("\n=== 1. Normal Screenshot Usage (2880x1800 Retina 2x) ===\n");
-    strlcpy(shotFolder, tmpDir, sizeof shotFolder);
 
     ProcStats base, afterOpen, afterAnnotate, afterCopy, afterClose, after1s, after5s, after30s;
     samplePid(getpid(), &base);
@@ -187,7 +180,7 @@ static void auditNormalScreenshot(id board, const char *tmpDir, bool doLongWait)
     samplePid(getpid(), &afterAnnotate);
     printStats("annotated + crop + undo/redo", &afterAnnotate);
 
-    // Copy to private pasteboard + isolated history
+    // Copy to private pasteboard
     assert(copyImage(board));
     samplePid(getpid(), &afterCopy);
     printStats("after copy (PNG + board)", &afterCopy);
@@ -331,110 +324,6 @@ static void auditScrolling(id board) {
     auditScrollLength(board, 488, 65535, "Max 65535 (32MP)");
 }
 
-static void populateHistory(const char *dir, int count) {
-    strlcpy(shotFolder, dir, sizeof shotFolder);
-    for (int i = 0; i < ShotLimit; i++)
-        deleteShot(i);
-    for (int i = 0; i < count; i++) {
-        CGImageRef img = makeRetinaFixture(2880, 1800, 100 + i);
-        CFDataRef png = encodePNG(img);
-        CGImageRelease(img);
-        assert(png);
-        storeShot(png);
-        CFRelease(png);
-    }
-}
-
-static void auditHistory(id board, const char *tmpDir) {
-    printf("\n=== 3. Screenshot History ===\n");
-    strlcpy(shotFolder, tmpDir, sizeof shotFolder);
-
-    int counts[] = {1, 5, 10};
-    for (int c = 0; c < 3; c++) {
-        populateHistory(tmpDir, counts[c]);
-        ProcStats before, loaded, afterClose;
-        samplePid(getpid(), &before);
-        beginHistory(auditFinished);
-        MSG(void, editor.board, "release");
-        editor.board = GET(board, "retain");
-        drainShotQueue();
-        pumpRunLoop(0.05);
-        samplePid(getpid(), &loaded);
-        cancelCapture();
-        pumpRunLoop(0.05);
-        samplePid(getpid(), &afterClose);
-        printf("  History %2d shots: before=%6.2f  loaded=%6.2f  after_close=%6.2f MiB (delta=%+.2f)  fds=%d->%d  "
-               "ports=%d->%d\n",
-               counts[c], before.phys_mib, loaded.phys_mib, afterClose.phys_mib, afterClose.phys_mib - before.phys_mib,
-               before.fds, afterClose.fds, before.mach_ports, afterClose.mach_ports);
-    }
-
-    // With 10 shots: peek preview, rapid preview switching, compositions (Stack, Side, Grid), close while loading
-    populateHistory(tmpDir, 10);
-    ProcStats before, afterPeek, afterCompose, afterClose;
-    samplePid(getpid(), &before);
-
-    beginHistory(auditFinished);
-    MSG(void, editor.board, "release");
-    editor.board = GET(board, "retain");
-    drainShotQueue();
-
-    // Rapid Space preview switching across all 10 shots
-    for (int i = 0; i < 10; i++) {
-        beginPeek(i);
-        drainShotQueue();
-        dismissPeek();
-    }
-    samplePid(getpid(), &afterPeek);
-    printStats("after 10x peek previews", &afterPeek);
-
-    // Select all and compose Vertical, Horizontal, Grid
-    historyAction(SelectAllShots);
-    int layouts[] = {StackShots, SideShots, GridShots};
-    const char *lnames[] = {"Vertical (Stack)", "Horizontal (Side)", "Grid"};
-    for (int l = 0; l < 3; l++) {
-        historyAction(layouts[l]);
-        Montage m = montage();
-        assert(m.count == 10);
-        ProcStats cBefore, cAfter;
-        samplePid(getpid(), &cBefore);
-        CFDataRef png = combinedPNG(m, generation);
-        assert(png);
-        size_t sz = (size_t)CFDataGetLength(png);
-        samplePid(getpid(), &cAfter);
-        CFRelease(png);
-        printf("  Compose %-18s %dx%d  png=%.2f MiB  phys=%6.2f -> %6.2f MiB\n", lnames[l], (int)m.size.width,
-               (int)m.size.height, sz / (1024.0 * 1024.0), cBefore.phys_mib, cAfter.phys_mib);
-    }
-    samplePid(getpid(), &afterCompose);
-    cancelCapture();
-    pumpRunLoop(0.05);
-    samplePid(getpid(), &afterClose);
-    printStats("after compose + close", &afterClose);
-
-    // Repeated open & dismissal (20 cycles) + close while background loading
-    ProcStats repB, repA;
-    samplePid(getpid(), &repB);
-    for (int i = 0; i < 20; i++) {
-        id pool = GET(CLS("NSAutoreleasePool"), "new");
-        beginHistory(auditFinished);
-        MSG(void, editor.board, "release");
-        editor.board = GET(board, "retain");
-        if (i % 2 == 0)
-            drainShotQueue(); // Full load
-        // Odd cycles: close immediately while background thumbnail loading is active
-        cancelCapture();
-        MSG(void, pool, "drain");
-    }
-    drainShotQueue();
-    pumpRunLoop(0.1);
-    samplePid(getpid(), &repA);
-    printf("  History 20x open/close (incl. mid-load cancel): before=%6.2f  after=%6.2f MiB (delta=%+.2f)  fds=%+d  "
-           "ports=%+d\n",
-           repB.phys_mib, repA.phys_mib, repA.phys_mib - repB.phys_mib, repA.fds - repB.fds,
-           repA.mach_ports - repB.mach_ports);
-}
-
 static void auditWorkerProcess(const char *workerBin, const char *arg, const char *label) {
     pid_t pid = 0;
     char *argv[] = {(char *)workerBin, (char *)arg, NULL};
@@ -466,30 +355,18 @@ int main(void) {
     id board = GET(CLS("NSPasteboard"), "pasteboardWithUniqueName");
     assert(board);
 
-    char tmpDir[] = "/tmp/orbit-shot-audit.XXXXXX";
-    assert(mkdtemp(tmpDir));
-
     bool longWait = getenv("ORBIT_AUDIT_SHORT") == NULL;
 
-    auditNormalScreenshot(board, tmpDir, longWait);
+    auditNormalScreenshot(board, longWait);
     auditScrolling(board);
-    auditHistory(board, tmpDir);
 
-    printf("\n=== 4. Disposable Worker Process Lifecycle ===\n");
+    printf("\n=== 3. Disposable Worker Process Lifecycle ===\n");
     if (access("build/worker-test", X_OK) == 0) {
-        auditWorkerProcess("build/worker-test", "--history", "worker --history");
         auditWorkerProcess("build/worker-test", "--capture", "worker --capture");
     } else {
         printf("  (build/worker-test not found; run make capture-test first)\n");
     }
 
-    // Cleanup temp directory
-    for (int i = 0; i < ShotLimit; i++) {
-        char p[PATH_MAX];
-        snprintf(p, sizeof p, "%s/%d.png", tmpDir, i);
-        unlink(p);
-    }
-    rmdir(tmpDir);
     MSG(void, board, "releaseGlobally");
     MSG(void, pool, "drain");
     return 0;

@@ -21,7 +21,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `screenshot-unit-test` | All seven focused screenshot checks in the next two rows |
 | `crop-test`, `text-test`, `toolbar-test`, `readout-test` | Focused editor geometry, text, controls and readout |
 | `export-test`, `drawing-test`, `scroll-test` | Image encoding, drawing and synthetic stitching |
-| `capture-test` | Graphical session, synthetic images and worker modes |
+| `capture-test` | Graphical session, synthetic images and capture worker lifecycle |
 | `overview-test` | Foreground workspace UI with substituted shortcut registration |
 | `clipboard-test` | Foreground clipboard panel and private pasteboard |
 | `verify` | Runs `test`, Python report checks, then capture, overview, clipboard and onboarding suites serially |

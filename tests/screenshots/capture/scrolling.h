@@ -79,7 +79,19 @@ static void checkAmbiguousScroll(void) {
     }
     scrolling = (ScrollCaptureState){0};
 }
-static void waitForShots(void);
+static void waitForScroll(void) {
+    // Follow the image tasks and their main-queue callbacks in FIFO order.
+    __block bool drained = false;
+    dispatch_async(scrollQueue(), ^{
+      dispatch_async(dispatch_get_main_queue(), ^{
+        drained = true;
+      });
+    });
+    double deadline = CFAbsoluteTimeGetCurrent() + 3;
+    while (!drained && CFAbsoluteTimeGetCurrent() < deadline)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, .01, true);
+    assert(drained);
+}
 static void clickDone(void) {
     CGRect frame = rect(scrolling.done, "frame");
     clickWindow(scrolling.window, CGPointMake(CGRectGetMidX(frame), CGRectGetMidY(frame)));
@@ -244,7 +256,7 @@ static void checkScrollOutput(bool horizontal, bool reverse) {
         if (fault == BoardFailure)
             editor.board = NULL;
         clickDone();
-        waitForShots();
+        waitForScroll();
         editor.board = board;
         exportFault = NoFault;
         assert(!failLine && generation != token && editor.scrollError && !scrolling.window && !scrolling.data.grown);
@@ -273,7 +285,7 @@ static void checkScrollOutput(bool horizontal, bool reverse) {
         assert(!scrolling.window && !scrolling.pending && !MSG(BOOL, editor.toolbar, "isHidden"));
         assert(!MSG(BOOL, screen->window, "ignoresMouseEvents"));
         assert(startScrollController());
-        waitForShots();
+        waitForScroll();
         assert(!scrolling.busy && !scrolling.pending && !scrolling.data.grown);
     }
     for (int y = 0; y <= 300; y += 100) {
@@ -283,8 +295,8 @@ static void checkScrollOutput(bool horizontal, bool reverse) {
         sendScrollSample(frame);
         sendScrollSample(frame);
         assert(scrolling.busy && scrolling.pending);
-        waitForShots();
-        waitForShots();
+        waitForScroll();
+        waitForScroll();
         assert(!scrolling.busy && !scrolling.pending);
         assert(scrolling.data.length == (horizontal && y ? 900u : 600u) + y);
         CGImageRelease(frame);
@@ -308,7 +320,7 @@ static void checkScrollOutput(bool horizontal, bool reverse) {
         clickDone();
         assert(scrolling.exporting && !scrolling.data.pixels);
         checkKey(kVK_Escape, 0);
-        waitForShots();
+        waitForScroll();
         assert(captureActive() && !scrolling.window && !ONE(id, board, "dataForType:", id, STR("public.png")));
         assert(startScrollController());
         CGImageRef seed = CGImageCreateWithImageInRect(page, start);
@@ -326,13 +338,13 @@ static void checkScrollOutput(bool horizontal, bool reverse) {
         MSG(void, scrolling.window, "resignKeyWindow");
         assert(!sendScrollKey(generation, false));
         assert(scrolling.finishing);
-        waitForShots();
+        waitForScroll();
     } else {
         clickDone();
         assert(scrolling.exporting);
         checkKey(kVK_Return, 0); // Repeated Done must not start a second export.
     }
-    waitForShots();
+    waitForScroll();
     assert(!captureActive() && !scrolling.window && !scrolling.data.viewport);
     id png = ONE(id, board, "dataForType:", id, STR("public.png"));
     CGImageSourceRef source = CGImageSourceCreateWithData((CFDataRef)png, NULL);

@@ -28,7 +28,7 @@ static void processScrollBuffer(CVPixelBufferRef buffer) {
     scrolling.busy = true;
     unsigned token = generation;
     CVPixelBufferRetain(buffer);
-    dispatch_async(shotQueue(), ^{
+    dispatch_async(scrollQueue(), ^{
       ScrollPixels result = input;
       bool ok = token == generation && consumeScrollBuffer(&result, buffer);
       CVPixelBufferRelease(buffer);

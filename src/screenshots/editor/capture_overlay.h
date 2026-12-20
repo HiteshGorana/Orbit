@@ -294,12 +294,3 @@ static void drawOverlay(id view, SEL cmd, CGRect dirty) {
     }
     CGContextRestoreGState(ctx);
 }
-static void drawView(id view, SEL cmd, CGRect dirty) {
-    (void)cmd;
-    (void)dirty;
-    Surface *screen = surfaceFor(GET(view, "window"));
-    if (!screen || !gallery.open)
-        return;
-    CGContextRef ctx = MSG(CGContextRef, GET(CLS("NSGraphicsContext"), "currentContext"), "CGContext");
-    drawHistory(ctx);
-}

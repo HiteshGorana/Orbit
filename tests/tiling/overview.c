@@ -10,7 +10,7 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
     if (key.id == 0)
         mainRegistrations++;
     if (key.id >= KEYS + 2) {
-        if (code == kVK_ANSI_X || code == kVK_ANSI_H)
+        if (code == kVK_ANSI_X)
             assert(mods == (cmdKey | shiftKey));
         else if (code == kVK_ANSI_V)
             assert(mods == (controlKey | optionKey));
@@ -113,12 +113,8 @@ static void testServiceModeHotkeys(void) {
     EventHotKeyID key = {0x41455243, KeySlots};
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     assert(bindingFor(press, NULL) == &captureBinding);
-    assert(historyKey);
-    key.id = KeySlots + 1;
-    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
-    assert(bindingFor(press, NULL) == &historyBinding);
     assert(clipboardKey);
-    key.id = KeySlots + 2;
+    key.id = KeySlots + 1;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     assert(bindingFor(press, NULL) == &clipboardBinding);
     key.id = (UInt32)esc;
@@ -488,11 +484,10 @@ int main(void) {
     assert(ONE(BOOL, GET(capture, "title"), "isEqualToString:", id, STR("Capture Screenshot")));
     if (CLS("NSMenuItemBadge"))
         assert(!GET(capture, "badge"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 4), "action") == sel_registerName("history:"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 6), "action") == sel_registerName("clipboard:"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 7), "action") ==
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 5), "action") == sel_registerName("clipboard:"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 6), "action") ==
            sel_registerName("toggleClipboardPause:"));
-    checkPomodoro(entries, first + 9);
+    checkPomodoro(entries, first + 8);
     testServiceModeHotkeys();
     setTilingPaused(true);
     assert(!boundMode[0] && manualForID(0) == ManualCount);

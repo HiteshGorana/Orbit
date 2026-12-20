@@ -2,11 +2,8 @@
 // or writing to the general pasteboard.
 #include <ImageIO/ImageIO.h>
 #include <CoreText/CoreText.h>
-#include <sys/stat.h>
-#include <errno.h>
-static int failLine, failSlotRead;
+static int failLine;
 #define CTLineCreateWithAttributedString(s) (failLine && !--failLine ? NULL : CTLineCreateWithAttributedString(s))
-#define lstat(path, st) (failSlotRead ? (failSlotRead = 0, errno = EIO, -1) : lstat(path, st))
 enum ExportFault { NoFault, LabelFailure, ProviderFailure, ImageFailure, EncodeFailure, BoardFailure };
 static enum ExportFault exportFault;
 #define CGDataProviderCreateWithData(...)                                                                              \
@@ -14,7 +11,6 @@ static enum ExportFault exportFault;
 #define CGImageCreate(...) (exportFault == ImageFailure ? NULL : CGImageCreate(__VA_ARGS__))
 #define CGImageDestinationFinalize(dest) (exportFault != EncodeFailure && CGImageDestinationFinalize(dest))
 #include "screenshots/capture.c"
-#undef lstat
 #undef CTLineCreateWithAttributedString
 #undef CGImageDestinationFinalize
 #undef CGImageCreate
@@ -285,6 +281,19 @@ static void checkStylePanel(CGRect frame) {
     assert(MSG(double, GET(panel, "layer"), "cornerRadius") == 22);
     assert(CGRectEqualToRect(rect(panel, "frame"), frame));
     assert(CGRectEqualToRect(rect(content, "bounds"), frame));
+    // Render the foreground alone so glass cannot mask a blank set of controls.
+    id rep = ONE(id, content, "bitmapImageRepForCachingDisplayInRect:", CGRect, frame);
+    assert(rep);
+    ((void (*)(id, SEL, CGRect, id))objc_msgSend)(content, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"),
+                                                  frame, rep);
+    long width = MSG(long, rep, "pixelsWide"), height = MSG(long, rep, "pixelsHigh");
+    int visible = 0;
+    for (long y = 0; y < height && visible < 20; y += 2)
+        for (long x = 0; x < width && visible < 20; x += 2) {
+            id color = ((id (*)(id, SEL, long, long))objc_msgSend)(rep, sel_registerName("colorAtX:y:"), x, y);
+            visible += MSG(double, color, "alphaComponent") > .25;
+        }
+    assert(visible == 20);
     syncToolbar();
     assert(editor.stylePanel == panel && editor.styleContent == content);
 }
@@ -401,7 +410,6 @@ static void checkStyles(Surface *screen) {
 #include "capture/selection_eraser.h"
 #include "capture/crop_effects_sketch.h"
 #include "capture/editor.h"
-#include "capture/history.h"
 static void checkOverlayReadout(void) {
     Surface screen = {.bounds = CGRectMake(0, 0, 900, 600), .scale = 1, .image = fixture(1)};
     CGContextRef ctx = bitmap(900, 600);
@@ -504,12 +512,6 @@ int main(void) {
     checkAnnotationScene(2);
     checkEffectPixels(1);
     checkEffectPixels(2);
-    char home[] = "/tmp/orbit-history.XXXXXX", library[PATH_MAX], support[PATH_MAX], folder[PATH_MAX];
-    assert(mkdtemp(home));
-    snprintf(library, sizeof library, "%s/Library", home);
-    snprintf(support, sizeof support, "%s/Library/Application Support", home);
-    snprintf(folder, sizeof folder, "%s/Library/Application Support/Orbit", home);
-    assert(!mkdir(library, 0700) && !mkdir(support, 0700) && initShotFolder(home));
     id pool = GET(CLS("NSAutoreleasePool"), "new");
     id app = GET(CLS("NSApplication"), "sharedApplication");
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
@@ -520,7 +522,6 @@ int main(void) {
         assert(class_getClassMethod(CLS("SCScreenshotManager"),
                                     sel_registerName("captureImageWithFilter:configuration:completionHandler:")));
     }
-    checkComposition();
     checkOverlayReadout();
     editor = (Editor){.finished = finished, .screens = calloc(2, sizeof(Surface)), .count = 2, .hover = -1};
     editor.icon = ONE(id, CLS("NSImage"), "imageNamed:", id, STR("NSInfo"));
@@ -716,8 +717,6 @@ int main(void) {
     checkKey(kVK_Escape, 0);
     receivedSingleDisplay(token, NULL);
     assert(!captureActive() && !editor.monitor && !editor.activationObserver && !copyNotice && completions == 3);
-    checkGallery(home, library);
-    assert(!mkdir(shotFolder, 0700));
     checkAmbiguousScroll();
     checkScrollLines();
     checkScrollContrast();
@@ -727,13 +726,6 @@ int main(void) {
     checkScrollOutput(false, true);
     checkScrollOutput(true, false);
     checkScrollOutput(true, true);
-    Shot shots[ShotLimit];
-    assert(listShots(shots) == 4);
-    char path[PATH_MAX];
-    for (int i = 0; i < 4; i++)
-        assert(shotPath(shots[i].slot, path) && !unlink(path));
-    assert(!rmdir(shotFolder));
-    assert(!rmdir(folder) && !rmdir(support) && !rmdir(library) && !rmdir(home));
     MSG(void, pool, "drain");
-    puts("Capture geometry, rendering, editing, history and cleanup passed");
+    puts("Capture geometry, rendering, editing and cleanup passed");
 }

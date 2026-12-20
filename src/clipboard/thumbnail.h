@@ -15,7 +15,7 @@ static id clipNativeIcon(id path) {
     return icon ? MSG(id, icon, "retain") : NULL;
 }
 
-// Reuse bounded ImageIO thumbnailing (src/screenshots/history/history_storage.h) to prevent decode bombs.
+// Bound ImageIO thumbnail dimensions to limit memory use when decoding large images.
 static id clipDecodeThumbnail(id data, CGSize *outSize) {
     if (!data)
         return NULL;

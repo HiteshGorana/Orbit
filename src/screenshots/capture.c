@@ -48,10 +48,6 @@ typedef struct {
     CFRunLoopSourceRef tapSource;
     double mainHeight;
     bool tapAimed;
-    // Borrowed from the window. Reloading the gallery leaves these views in place.
-    struct {
-        id bar, body, select, copy, header, close, exit;
-    } history;
     CFMutableStringRef draft;
     CGRect draftBox;
     double draftSize, draftStartSize;
@@ -179,7 +175,6 @@ static bool putPNG(id board, CFDataRef data) {
     return ((BOOL (*)(id, SEL, CFDataRef, id))objc_msgSend)(board, sel_registerName("setData:forType:"), data,
                                                             STR("public.png"));
 }
-#include "screenshots/history/history_storage.h"
 
 static bool copyImage(id board) {
     CGImageRef image = exportImage(editor.active, editor.crop);
@@ -190,8 +185,6 @@ static bool copyImage(id board) {
     if (!data)
         return false;
     bool ok = putPNG(board, data);
-    if (ok)
-        storeShot(data);
     CFRelease(data);
     return ok;
 }
@@ -206,10 +199,7 @@ static Surface *surfaceFor(id window) {
             return &editor.screens[i];
     return NULL;
 }
-enum { LeftDown = 1, LeftUp = 2, Moved = 5, Dragged = 6, KeyDown = 10, KeyUp = 11, HistoryWheel = 22 };
-static void prepareEditor(void);
-static void showEditor(void);
-#include "screenshots/history/history.h"
+enum { LeftDown = 1, LeftUp = 2, Moved = 5, Dragged = 6, KeyDown = 10 };
 #include "screenshots/scrolling/scroll.h"
 
 #include "screenshots/editor/eraser_marker.h"
@@ -234,9 +224,6 @@ static void tearDownCapture(void) {
         aimAt(NULL, CGPointZero);
     if (editor.readoutAttributes)
         CFRelease(editor.readoutAttributes);
-    if (gallery.open)
-        MSG(void, editor.icon, "release");
-    clearGallery();
     editor.finished = NULL;
     if (editor.activationObserver)
         ONE(void, GET(CLS("NSNotificationCenter"), "defaultCenter"), "removeObserver:", id, editor.activationObserver);

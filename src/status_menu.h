@@ -202,7 +202,6 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
-    class_addMethod(cls, sel_registerName("history:"), (IMP)captureAction, "v@:@");
     class_addMethod(cls, sel_registerName("capture:"), (IMP)captureAction, "v@:@");
     class_addMethod(cls, sel_registerName("quit:"), (IMP)quitAction, "v@:@");
     class_addMethod(cls, sel_registerName("terminating:"), (IMP)quitNotice, "v@:@");
@@ -243,7 +242,6 @@ static void menu(void) {
     MSG(void, positions, "release");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     id capture = menuEntry(menu, target, "Capture Screenshot", "capture:");
-    id history = menuEntry(menu, target, "Screenshot History", "history:");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     id clipItem = menuEntry(menu, target, "Clipboard History", "clipboard:");
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
@@ -260,7 +258,6 @@ static void menu(void) {
     MSG(void, browserMenu, "release");
     if (CLS("SMAppService"))
         loginItem = menuEntry(menu, target, "Start at Login", "toggleLogin:");
-    ONE(void, history, "setAccessibilityLabel:", id, STR("Screenshot History, Shift Command H"));
     ONE(void, capture, "setAccessibilityLabel:", id, STR("Capture Screenshot, Shift Command X"));
     ONE(void, clipItem, "setAccessibilityLabel:", id, STR("Clipboard History, Control Option V"));
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));

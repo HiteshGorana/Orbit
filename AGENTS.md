@@ -14,7 +14,7 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 | --- | --- | --- |
 | Startup, session and menus | `main.c`, `manager_lifecycle.h`, `status_menu.h`, `app/` | [Lifecycle](ARCHITECTURE.md#manager-lifecycle) |
 | Window management and recovery | `tiling/windows.c`, `tiling/frames/frame_placement.h`, `recovery.c` | [Tiling](src/tiling/AGENTS.md) |
-| Capture, editing and history | `capture_worker.h`, `screenshots/capture.c`, `screenshots/toolbar/` | [Screenshots](src/screenshots/AGENTS.md) |
+| Capture, editing and export | `capture_worker.h`, `screenshots/capture.c`, `screenshots/toolbar/` | [Screenshots](src/screenshots/AGENTS.md) |
 | Clipboard recording and panel | `clipboard.h`, `clipboard/search.h`, `clipboard/panel.h` | [Clipboard](src/clipboard/AGENTS.md) |
 | Configuration and shortcuts | `config/config.c`, `config/shortcuts.c`, `hotkeys.h` | [Configuration](ARCHITECTURE.md#configuration-and-setup) |
 | Setup and permissions | `onboarding/pages.h`, `onboarding/practice.h`, `onboarding/access.h` | [Setup](ARCHITECTURE.md#configuration-and-setup) |
@@ -36,8 +36,8 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 Run tests and benchmarks only with explicit user approval for the current task.
 Run only the approved targets. This rule overrides any other testing instructions.
 Building with `make all` and writing regression tests need no approval.
-Use disposable processes for recovery tests, private pasteboards for clipboard tests
-and temporary directories for screenshot history. Distinguish simulated checks
+Use disposable processes for recovery tests and private pasteboards for clipboard and screenshot tests.
+Distinguish simulated checks
 from live desktop and physical input checks.
 
 ## Shared conventions

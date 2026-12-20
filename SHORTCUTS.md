@@ -11,7 +11,6 @@ The recommended settings provide **⌥1**, **⌥2** and **⌥D** for workspaces 
 | Action | Shortcut |
 | --- | --- |
 | Capture Screenshot | `⇧ ⌘ X` |
-| Screenshot History | `⇧ ⌘ H` |
 | Clipboard History | `⌃ ⌥ V` |
 | Switch to `dev` | `⌥ D` |
 | Switch workspace `1`–`9` | `⌥ 1`–`9` |
@@ -90,16 +89,6 @@ Available while **Pause Tiling** is active in the menu bar (non-conflicting bind
 | Text | `T` |
 | Pixelate / Redact / Spotlight / Magnifier | Tool shortcuts in toolbar |
 | Scroll Capture | `S` (then `Return` to finish, `Esc` to cancel) |
-
-## Screenshot History (`⇧ ⌘ H`)
-
-| Action | Shortcut |
-| --- | --- |
-| Quick preview | Hold `Space` |
-| Copy selected | `Return` or `⌘ C` |
-| Select all | `⌘ A` |
-| Delete selected | `Delete` / `Backspace` |
-| Close | `Esc` |
 
 ## Clipboard History (`⌃ ⌥ V`)
 

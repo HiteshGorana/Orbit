@@ -8,19 +8,19 @@ Read this guide for changes to `src/capture_worker.h` as well.
 - `editor/` handles acquisition, input, gestures, selection and presentation.
 - `toolbar/` owns controls and palettes. `annotations/` owns drawing, effects and text.
 - `scrolling/` handles stream capture, controls and stitching.
-- `export/` encodes images. `history/` manages storage, composition and browsing.
+- `export/` encodes images.
 
 ## Preserve these invariants
 
 - `src/capture_worker.c` owns the PID and style exchange. Keep menu and shortcut restoration in the manager.
-- Launch capture and history workers through `src/capture_worker.h`.
+- Launch capture workers through `src/capture_worker.h`.
   Keep worker stdout available for the style reply. Send diagnostics to stderr.
 - Preserve redactions in previews and both ordinary and scrolling exports.
   Check the final pixels when changing cropping, scaling or compositing.
 - Keep selection handles, toolbars and other editor controls out of exported images.
-- Store only successful editor copies in history. A canceled edit or failed copy adds nothing.
+- Copy PNGs directly to the pasteboard without persisting screenshots to disk.
 - Release capture resources when editing ends. Check cancellation as well as completion.
-  Dispatch UI work back to the main queue after history I/O.
+  Dispatch UI work back to the main queue after scrolling capture processing.
 
 ## Regression coverage
 

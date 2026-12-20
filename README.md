@@ -79,7 +79,6 @@ In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the 
 | ⌥ Z | Undo the last layout change |
 | ⌥ ⇧ Z | Redo the last undone change |
 | ⇧ ⌘ X | Capture and annotate a screenshot |
-| ⇧ ⌘ H | Open Screenshot History |
 | ⌥ 1 or ⌥ 2 | Switch to the numbered workspace |
 | ⌃ ⌥ 1 or ⌃ ⌥ 2 | Send the focused window there and stay on the current workspace |
 | ⌥ S | Prepare a split perpendicular to the current group for the next window |
@@ -138,21 +137,9 @@ If the badge shows **Copy failed**, the editor stays open so you can retry. If O
 - Click the color swatch to choose from eight colors, adjust opacity or pick one of three stroke widths for lines and shapes. The highlighter starts yellow at 35% opacity. Pixelation stays opaque.
 - Style changes appear immediately on the selected mark. Orbit remembers each tool’s settings across captures until you quit. One undo reverses an entire opacity drag.
 - Hold **Shift** while drawing or dragging a corner to give a closed shape equal width and height or to snap a line or arrow to 45° increments, including horizontal and vertical. Hold **Shift** while drawing with the pencil or highlighter to make a straight line at the same angles.
-- Press **⌘Z** to undo an annotation edit and **⇧⌘Z** to redo it. Click the **Copy** icon (two overlapping pages) or press **⌘C** to copy the selection as a PNG and close the editor. **Esc** or **×** cancels. Canceled captures stay out of history.
+- Press **⌘Z** to undo an annotation edit and **⇧⌘Z** to redo it. Click the **Copy** icon (two overlapping pages) or press **⌘C** to copy the selection as a PNG and close the editor. **Esc** or **×** cancels. Orbit copies screenshots to the clipboard without saving a separate file.
 
 Run `make capture-test` in a graphical session for the sanitized editor tests. They use synthetic 1× and 2× images and a private pasteboard. To check live capture, repeat the selection on each display, paste into Preview using **File → New from Clipboard**, and compare the image dimensions with the badge. Confirm the toolbar and selection handles are absent.
-
-### Screenshot History
-
-Press **⇧⌘H** or choose **Screenshot History** in the Orbit menu. A configured shortcut takes precedence. History dims the display under the pointer and sizes the frosted gallery to the number of screenshots, up to five columns and two rows. Hover over a thumbnail for its pixel dimensions and local time. Selecting a screenshot reveals the floating toolbar. The newest screenshot appears at the top left.
-
-- Click thumbnails in the order you want them combined. The blue badges show that order. Click again to deselect an image. **Select All** (⌘A) appends the remaining images in display order.
-- Point to any thumbnail and hold **Space** to see the uncropped screenshot, even if it’s unselected. Releasing **Space** or switching apps dismisses the preview and preserves your selection order.
-- With two or more screenshots selected, choose vertical, horizontal or grid. Click **Preview** to see the result. Scroll through long or wide previews and click **Preview** again to return.
-- **⌘C** copies one PNG and closes the panel. A single selection preserves the original PNG. Combined images keep their proportions with transparent padding. Outputs above 64 megapixels scale down together to limit memory use.
-- Click the selection count to clear the selection. The trash button or **Delete** permanently removes selected files. **Esc** or **×** closes the panel.
-
-Orbit stores the last ten screenshots copied from the capture editor in `~/Library/Application Support/Orbit/History/`. These PNGs include annotations and remain across restarts. Each new capture replaces the oldest file once the folder holds ten. If Orbit cannot check the history slots, it skips saving that copy to History. The clipboard still holds the screenshot. If History reports a read error, close and reopen it to retry. Copying from history leaves the collection unchanged. If a selected image fails to load while a copy is pending, History displays an error and keeps the selection.
 
 ### Undo and redo
 

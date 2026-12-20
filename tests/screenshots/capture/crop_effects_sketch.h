@@ -127,6 +127,7 @@ static void checkEffects(Surface *screen) {
     Drawing *d = &editor.drawing;
     perform(Spotlight);
     assert(editor.panelEffect == Spotlight);
+    checkStylePanel(effectRect(Spotlight));
     gesture(screen, CGPointMake(200, 200), CGPointMake(320, 250));
     Mark *first = d->selected;
     assert(first && first->shape.dim == 65 && !first->shape.circular);

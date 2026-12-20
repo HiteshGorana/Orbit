@@ -67,12 +67,13 @@ static void captureFinished(void) {
 static void captureAction(id self, SEL action, id sender) {
     (void)self;
     (void)sender;
+    (void)action;
     if (quitting || captureRunning())
         return;
     dismissHUD();
     // Let the editor receive Escape and typing even in a custom binding mode.
     clearKeysFrom(0);
-    if (!spawnCaptureWorker(action == sel_registerName("history:"), captureFinished))
+    if (!spawnCaptureWorker(captureFinished))
         captureFinished();
 }
 
@@ -83,8 +84,8 @@ static void captureAction(id self, SEL action, id sender) {
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--recovery-worker"))
         return recoveryWorker();
-    if (argc == 2 && (!strcmp(argv[1], "--capture") || !strcmp(argv[1], "--history")))
-        return runCaptureWorker(!strcmp(argv[1], "--history"));
+    if (argc == 2 && !strcmp(argv[1], "--capture"))
+        return runCaptureWorker();
     bool smoke = argc == 2 && !strcmp(argv[1], "--check-menu");
     bool check = argc >= 2 && !strcmp(argv[1], "--check-config");
     bool resumeSetup = argc == 2 && !strcmp(argv[1], "--continue-setup");

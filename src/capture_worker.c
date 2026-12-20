@@ -37,9 +37,9 @@ static ssize_t readStyles(int fd, void *data, size_t capacity) {
     } while (got < 0 && errno == EINTR);
     return got;
 }
-// Run capture and history in a disposable child so ScreenCaptureKit, Swift,
+// Run capture in a disposable child so ScreenCaptureKit, Swift,
 // Metal and full-screen backing stores never remain in the long-running manager.
-bool spawnCaptureWorker(bool history, void (*finished)(void)) {
+bool spawnCaptureWorker(void (*finished)(void)) {
     if (captureRunning())
         return false;
     char exe[PATH_MAX];
@@ -50,21 +50,17 @@ bool spawnCaptureWorker(bool history, void (*finished)(void)) {
     posix_spawn_file_actions_t actions;
     if (posix_spawn_file_actions_init(&actions))
         return false;
-    bool ok = true;
-    if (!history) {
-        ok = !pipe(inPipe) && !pipe(outPipe) && !fcntl(inPipe[1], F_SETFD, FD_CLOEXEC) &&
-             !fcntl(outPipe[0], F_SETFD, FD_CLOEXEC) && !fcntl(outPipe[0], F_SETFL, O_NONBLOCK) &&
-             !posix_spawn_file_actions_adddup2(&actions, inPipe[0], STDIN_FILENO) &&
-             !posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO) &&
-             (inPipe[0] == STDIN_FILENO || !posix_spawn_file_actions_addclose(&actions, inPipe[0])) &&
-             (outPipe[1] == STDOUT_FILENO || !posix_spawn_file_actions_addclose(&actions, outPipe[1]));
-        if (ok && savedStyleSize)
-            sendStyles(inPipe[1], savedStyles, savedStyleSize);
-    }
+    bool ok = !pipe(inPipe) && !pipe(outPipe) && !fcntl(inPipe[1], F_SETFD, FD_CLOEXEC) &&
+              !fcntl(outPipe[0], F_SETFD, FD_CLOEXEC) && !fcntl(outPipe[0], F_SETFL, O_NONBLOCK) &&
+              !posix_spawn_file_actions_adddup2(&actions, inPipe[0], STDIN_FILENO) &&
+              !posix_spawn_file_actions_adddup2(&actions, outPipe[1], STDOUT_FILENO) &&
+              (inPipe[0] == STDIN_FILENO || !posix_spawn_file_actions_addclose(&actions, inPipe[0])) &&
+              (outPipe[1] == STDOUT_FILENO || !posix_spawn_file_actions_addclose(&actions, outPipe[1]));
+    if (ok && savedStyleSize)
+        sendStyles(inPipe[1], savedStyles, savedStyleSize);
     pid_t pid = 0;
     if (ok)
-        ok = !posix_spawn(&pid, exe, &actions, NULL, (char *[]){exe, history ? "--history" : "--capture", NULL},
-                          environ);
+        ok = !posix_spawn(&pid, exe, &actions, NULL, (char *[]){exe, "--capture", NULL}, environ);
     posix_spawn_file_actions_destroy(&actions);
     if (inPipe[0] >= 0)
         close(inPipe[0]);
@@ -80,12 +76,10 @@ bool spawnCaptureWorker(bool history, void (*finished)(void)) {
     capturePid = pid;
     int output = outPipe[0];
     observeChild(pid, ^{
-      if (output >= 0) {
-          ssize_t got = readStyles(output, savedStyles, sizeof savedStyles);
-          if (got > 0)
-              savedStyleSize = (size_t)got;
-          close(output);
-      }
+      ssize_t got = readStyles(output, savedStyles, sizeof savedStyles);
+      if (got > 0)
+          savedStyleSize = (size_t)got;
+      close(output);
       capturePid = 0;
       finished();
     });
@@ -106,7 +100,7 @@ static void captureCompleted(void) {
     workerFinished();
 }
 
-int runCaptureWorker(bool history) {
+int runCaptureWorker(void) {
     signal(SIGPIPE, SIG_IGN);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
     id app = GET(CLS("NSApplication"), "sharedApplication");
@@ -128,16 +122,12 @@ int runCaptureWorker(bool history) {
       CFRunLoopWakeUp(CFRunLoopGetMain());
     });
     dispatch_resume(term);
-    if (history) {
-        beginHistory(workerFinished);
-    } else {
-        unsigned char buf[sizeof savedStyles];
-        ssize_t got = readStyles(STDIN_FILENO, buf, sizeof buf);
-        if (got > 0)
-            restoreCaptureStyles(buf, (size_t)got);
-        id icon = GET(indicatorImage(), "retain");
-        beginCapture(captureCompleted, icon);
-    }
+    unsigned char buf[sizeof savedStyles];
+    ssize_t got = readStyles(STDIN_FILENO, buf, sizeof buf);
+    if (got > 0)
+        restoreCaptureStyles(buf, (size_t)got);
+    id icon = GET(indicatorImage(), "retain");
+    beginCapture(captureCompleted, icon);
     MSG(void, pool, "drain");
     MSG(void, app, "run");
     return 0;

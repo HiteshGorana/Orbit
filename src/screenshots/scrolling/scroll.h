@@ -13,6 +13,13 @@ typedef struct {
 } ScrollCaptureState;
 static ScrollCaptureState scrolling;
 
+static dispatch_queue_t scrollQueue(void) {
+    static dispatch_queue_t queue;
+    if (!queue)
+        queue = dispatch_queue_create("local.orbit.scroll", DISPATCH_QUEUE_SERIAL);
+    return queue;
+}
+
 static void endScroll(bool restore);
 static void requestScrollFinish(void);
 
@@ -153,14 +160,13 @@ static void finishScroll(void) {
     }
     scrolling.exporting = true;
     unsigned token = generation;
-    dispatch_async(shotQueue(), ^{
+    dispatch_async(scrollQueue(), ^{
       CFDataRef data = encodePNG(image);
       CGImageRelease(image);
       dispatch_async(dispatch_get_main_queue(), ^{
         if (token == generation) {
             scrolling.exporting = false;
             if (data && putPNG(editor.board, data)) {
-                storeShot(data);
                 cancelCapture();
             } else
                 failScroll(CFSTR("Copy failed"));

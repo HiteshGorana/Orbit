@@ -21,7 +21,7 @@ static CGEventRef captureTap(CGEventTapProxy proxy, CGEventType type, CGEventRef
             CGEventTapEnable(editor.tap, true);
         return event;
     }
-    if (gallery.open || scrolling.window || !editor.screens)
+    if (scrolling.window || !editor.screens)
         return event;
     bool aiming = CGRectIsEmpty(editor.crop) && editor.gesture == Idle;
     bool selecting = editor.gesture == SelectArea;

@@ -208,7 +208,6 @@ capture-test: all
 	$(CC) $(FLAGS) -g -fsanitize=address,undefined tests/screenshots/capture.c $(LIBS) -o $(OUT)/capture-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/capture-test
 	$(CC) $(FLAGS) tests/screenshots/worker.c $(WORKER_TEST_SOURCES) $(LIBS) -o $(OUT)/worker-test
-	$(OUT)/worker-test --history
 	$(OUT)/worker-test --capture </dev/null
 
 

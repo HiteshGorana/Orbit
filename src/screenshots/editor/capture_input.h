@@ -81,8 +81,6 @@ static id route(id event) {
         return event;
     if (scrolling.window)
         return scrollEvent(event);
-    if (gallery.open)
-        return historyEvent(event);
     long type = MSG(long, event, "type");
     if (type == KeyDown)
         return editorKey(event);

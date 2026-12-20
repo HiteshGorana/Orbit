@@ -22,9 +22,9 @@ Read the owner's include order before moving a function or adding a forward decl
 | `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |
 | `tiling/layout/layout_constraints.c` | Minimum sizes, tile geometry and resize spans |
 | `shared/child.c` | Child exit observation, reaping and main-queue completion |
-| `capture_worker.c` | Capture and history process lifetime and style exchange |
+| `capture_worker.c` | Capture process lifetime and style exchange |
 | `recovery.c` | Manager channel and crash recovery worker |
-| `screenshots/capture.c` | Capture, editing, export and screenshot history |
+| `screenshots/capture.c` | Capture, editing and export |
 
 `orbit.h` carries common manager types and declarations. The editor has a narrower
 interface in `screenshots/capture.h`. Setup communicates through `onboarding/onboarding.h`.
@@ -105,9 +105,9 @@ Two forms of state serve different purposes.
   records. A failed channel schedules manager shutdown on the main queue to avoid
   interrupting a scan or tree update midway.
 
-## Capture and history workers
+## Capture worker
 
-The manager calls `capture_worker.h` to start `--capture` or `--history`.
+The manager calls `capture_worker.h` to start `--capture`.
 The worker module owns the PID and saved styles. Its completion closes the reply
 descriptor before handing control back to the manager to restore shortcuts.
 Both recovery and capture use `shared/child.h` to observe process exit. If dispatch
@@ -117,13 +117,12 @@ loop so editor windows and capture resources share the worker's lifetime.
 
 For capture, the manager writes saved styles to the child's stdin. The child
 restores them before opening the editor and returns updated styles on stdout
-at completion. Each direction uses a bounded atomic write. History opens directly
-without the style exchange. A termination request wakes the main run loop so
-the worker can abort a modal alert or cancel an active capture.
+at completion. Each direction uses a bounded atomic write. A termination request
+wakes the main run loop so the worker can abort a modal alert or cancel an active capture.
 
-Screenshot history uses storage under `~/Library/Application Support/Orbit`.
-The serial history queue handles background work and hands results to the main
-queue for display. Review both rendering and export when changing annotations.
+Ordinary and scrolling captures copy PNGs directly to the pasteboard. The serial
+scroll queue processes frames and encodes the final PNG. The main queue checks
+the session generation before publishing results.
 
 ## Clipboard history
 
