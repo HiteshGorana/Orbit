@@ -78,7 +78,8 @@ def package(stage, version, identity):
     installed = unpacked / "Orbit.app"
     run("codesign", "--verify", "--deep", "--strict", installed)
     binary = installed / "Contents/MacOS/Orbit"
-    run("lipo", binary, "-verify_arch", "x86_64", "arm64")
+    if not {"x86_64", "arm64"}.issubset(output("lipo", "-archs", binary).split()):
+        raise SystemExit("Release must support both Intel and Apple silicon")
     output(binary, "--check-config", "tests/fixtures/example.toml")
     prefix = f"{URL}/download/v{version}/"
     run(sdk / "bin/generate_appcast", "--account", ACCOUNT,
