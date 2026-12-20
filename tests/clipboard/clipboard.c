@@ -976,7 +976,7 @@ static void testInteractivePanel(void) {
     puts("PASS: interactive panel");
 }
 
-static id makePNGData(size_t w, size_t h) {
+static id makeImageData(size_t w, size_t h, CFStringRef type) {
     CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
     CGContextRef ctx = CGBitmapContextCreate(NULL, w, h, 8, w * 4, cs, kCGImageAlphaPremultipliedLast);
     CGColorSpaceRelease(cs);
@@ -989,7 +989,7 @@ static id makePNGData(size_t w, size_t h) {
     if (!cg)
         return NULL;
     CFMutableDataRef data = CFDataCreateMutable(NULL, 0);
-    CGImageDestinationRef dst = CGImageDestinationCreateWithData(data, CFSTR("public.png"), 1, NULL);
+    CGImageDestinationRef dst = CGImageDestinationCreateWithData(data, type, 1, NULL);
     if (dst) {
         CGImageDestinationAddImage(dst, cg, NULL);
         CGImageDestinationFinalize(dst);
@@ -999,9 +999,52 @@ static id makePNGData(size_t w, size_t h) {
     return (id)data; // caller releases
 }
 
+static id makePNGData(size_t w, size_t h) { return makeImageData(w, h, CFSTR("public.png")); }
+
+static void checkImageFormats(id pb) {
+    const char *types[] = {"public.jpeg", "public.tiff", "com.compuserve.gif",  "com.microsoft.bmp",
+                           "public.png",  "public.heic", "org.webmproject.webp"};
+    assert(clipPriority("public.heic") == ClipImageData && clipPriority("org.webmproject.webp") == ClipImageData);
+    for (size_t i = 0; i < sizeof types / sizeof *types; i++) {
+        id type = STR(types[i]);
+        // Lossless 64x32 solid RGB(17,34,51) WebP. ImageIO can read but not encode WebP.
+        static const UInt8 webp[] = {0x52, 0x49, 0x46, 0x46, 0x24, 0x0,  0x0,  0x0,  0x57, 0x45, 0x42,
+                                     0x50, 0x56, 0x50, 0x38, 0x4c, 0x17, 0x0,  0x0,  0x0,  0x2f, 0x3f,
+                                     0xc0, 0x7,  0x0,  0x7,  0x50, 0x91, 0x46, 0x74, 0xa6, 0xff, 0x1,
+                                     0x20, 0x21, 0xfc, 0x3f, 0xaf, 0x46, 0xf4, 0x3f, 0xf5, 0x1,  0x0};
+        id bytes = !strcmp(types[i], "org.webmproject.webp") ? (id)CFDataCreate(NULL, webp, sizeof webp)
+                                                             : makeImageData(64, 32, (CFStringRef)type);
+        assert(bytes && MSG(unsigned long, bytes, "length"));
+        id obj = GET(CLS("NSPasteboardItem"), "new");
+        if (!i) {
+            assert(((BOOL (*)(id, SEL, id, id))objc_msgSend)(obj, sel_registerName("setString:forType:"),
+                                                             STR("https://example.org"),
+                                                             STR("public.utf8-plain-text")));
+            assert(((BOOL (*)(id, SEL, id, id))objc_msgSend)(obj, sel_registerName("setData:forType:"),
+                                                             GET(CLS("NSData"), "data"), STR("public.png")));
+        }
+        assert(((BOOL (*)(id, SEL, id, id))objc_msgSend)(obj, sel_registerName("setData:forType:"), bytes, type));
+        MSG(long, pb, "clearContents");
+        assert(ONE(BOOL, pb, "writeObjects:", id, ONE(id, CLS("NSArray"), "arrayWithObject:", id, obj)));
+        MSG(void, obj, "release");
+        ClipItem image = {0};
+        assert(clipBuildItemFromPB(pb, MSG(long, pb, "changeCount"), "Fixture", NULL, &image));
+        assert(image.kind == ClipKindImage && image.thumb && image.imageSize.width == 64);
+        assert(clipSnapKind(image.snaps, NULL) == ClipImageData);
+        id objects = clipBuildWriteObjects(&image);
+        clipFreeItem(&image);
+        id original = ONE(id, GET(objects, "firstObject"), "dataForType:", id, type);
+        assert(ONE(BOOL, original, "isEqualToData:", id, bytes));
+        MSG(void, objects, "release");
+        MSG(void, bytes, "release");
+    }
+}
+
 static void testPrivatePasteboard(void) {
     id pb = GET(CLS("NSPasteboard"), "pasteboardWithUniqueName");
     assert(pb);
+
+    checkImageFormats(pb);
 
     // 1. Plain text round-trip.
     MSG(long, pb, "clearContents");

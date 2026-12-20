@@ -59,6 +59,12 @@ static bool clipBuildItemFromPB(id pb, long cc0, char *appName, id appIcon, Clip
     strlcpy(out->appName, appName, sizeof out->appName);
     out->appIcon = appIcon ? MSG(id, appIcon, "retain") : NULL;
 
+    bool complete;
+    if (!clipSnapshotData(pb, &complete, &out->snaps, &out->snapCount, &out->payloadBytes, &out->hasImage)) {
+        clipFreeItem(out);
+        return false;
+    }
+    out->completeChangeCount = complete ? cc0 : 0;
     id fileClasses = ONE(id, CLS("NSArray"), "arrayWithObject:", id, (id)CLS("NSURL"));
     id fileOpts = ((id (*)(id, SEL, id, id))objc_msgSend)(
         (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObject:forKey:"),
@@ -95,6 +101,11 @@ static bool clipBuildItemFromPB(id pb, long cc0, char *appName, id appIcon, Clip
             out->text = strdup(fNameUtf8 && fNameUtf8[0] ? fNameUtf8 : fPathUtf8);
         }
         out->thumb = clipNativeIcon(firstPath);
+    } else if (out->hasImage && clipImagePreview(out)) {
+        out->kind = ClipKindImage;
+        char desc[64];
+        snprintf(desc, sizeof desc, "Image (%.0f×%.0f)", out->imageSize.width, out->imageSize.height);
+        out->text = strdup(desc);
     } else {
         bool hasRTF = ONE(BOOL, types, "containsObject:", id, STR("public.rtf")) ||
                       ONE(BOOL, types, "containsObject:", id, STR("public.html"));
@@ -135,43 +146,19 @@ static bool clipBuildItemFromPB(id pb, long cc0, char *appName, id appIcon, Clip
                 out->kind = ClipKindRTF;
             else
                 out->kind = ClipKindText;
-        } else {
-            // Defer PNG/TIFF fetch until text classification fails to avoid wasted allocations.
-            id imgData = ONE(id, pb, "dataForType:", id, STR("public.png"));
-            if (!imgData)
-                imgData = ONE(id, pb, "dataForType:", id, STR("public.tiff"));
-            if (imgData) {
-                unsigned long dlen = MSG(unsigned long, imgData, "length");
-                if (dlen == 0 || dlen > ClipMaxImageBytes) {
-                    clipFreeItem(out);
-                    return false;
-                }
-                CGSize sz = CGSizeZero;
-                id thumb = clipDecodeThumbnail(imgData, &sz);
-                if (!thumb) {
-                    clipFreeItem(out);
-                    return false;
-                }
-                out->kind = ClipKindImage;
-                out->thumb = thumb;
-                out->imageSize = sz;
-                char desc[64];
-                snprintf(desc, sizeof desc, "Image (%.0f×%.0f)", sz.width, sz.height);
-                out->text = strdup(desc);
-            } else {
-                id firstType = ONE(id, types, "objectAtIndex:", unsigned long, 0);
-                const char *tname = firstType ? MSG(const char *, firstType, "UTF8String") : "Unknown";
-                unsigned long tn = MSG(unsigned long, types, "count");
-                char desc[160];
-                if (tn > 1)
-                    snprintf(desc, sizeof desc, "%s (+%lu)", tname ? tname : "Custom format", tn - 1);
-                else
-                    snprintf(desc, sizeof desc, "%s", tname ? tname : "Custom format");
-                char valid[sizeof desc];
-                clipUtf8Copy(desc, valid, sizeof valid, false);
-                out->kind = ClipKindOther;
-                out->text = strdup(valid);
-            }
+        } else if (!out->hasImage) {
+            id firstType = ONE(id, types, "objectAtIndex:", unsigned long, 0);
+            const char *tname = firstType ? MSG(const char *, firstType, "UTF8String") : "Unknown";
+            unsigned long tn = MSG(unsigned long, types, "count");
+            char desc[160];
+            if (tn > 1)
+                snprintf(desc, sizeof desc, "%s (+%lu)", tname ? tname : "Custom format", tn - 1);
+            else
+                snprintf(desc, sizeof desc, "%s", tname ? tname : "Custom format");
+            char valid[sizeof desc];
+            clipUtf8Copy(desc, valid, sizeof valid, false);
+            out->kind = ClipKindOther;
+            out->text = strdup(valid);
         }
     }
 
@@ -181,12 +168,6 @@ static bool clipBuildItemFromPB(id pb, long cc0, char *appName, id appIcon, Clip
     }
     out->textLen = strlen(out->text);
 
-    bool complete;
-    if (!clipSnapshotData(pb, &complete, &out->snaps, &out->snapCount, &out->payloadBytes, &out->hasImage)) {
-        clipFreeItem(out);
-        return false;
-    }
-    out->completeChangeCount = complete ? cc0 : 0;
     // If optional RTF/HTML exceeded the budget, label accurately as plain text.
     if (out->kind == ClipKindRTF) {
         bool keptRich = false;

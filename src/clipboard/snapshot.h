@@ -2,15 +2,21 @@
 
 // The history label describes the whole copy. Each source item independently
 // needs a file URL, plain text, image, or its first usable custom representation.
-enum ClipPriority { ClipFileData, ClipTextData, ClipImageData, ClipCustomData };
+enum ClipPriority { ClipFileData, ClipImageData, ClipTextData, ClipCustomData };
 
 static enum ClipPriority clipPriority(const char *type) {
     if (!strcmp(type, "public.file-url"))
         return ClipFileData;
     if (!strcmp(type, "public.utf8-plain-text") || !strcmp(type, "NSStringPboardType"))
         return ClipTextData;
-    if (!strcmp(type, "public.png") || !strcmp(type, "public.tiff"))
-        return ClipImageData;
+    static const char *const images[] = {
+        "public.png",           "public.tiff",        "public.jpeg",       "public.heic", "public.heif",
+        "org.webmproject.webp", "com.compuserve.gif", "com.microsoft.bmp", "public.webp", "public.avif",
+        "public.jpeg-2000",     "image/png",          "image/jpeg",        "image/tiff",  "image/gif",
+        "image/webp",           "image/heic",         "image/bmp"};
+    for (size_t i = 0; i < sizeof images / sizeof *images; i++)
+        if (!strcmp(type, images[i]))
+            return ClipImageData;
     return ClipCustomData;
 }
 

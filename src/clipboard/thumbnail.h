@@ -33,7 +33,7 @@ static id clipDecodeThumbnail(id data, CGSize *outSize) {
         }
         CFRelease(props);
     }
-    if (w < 1 || h < 1 || w > ClipMaxImageDim || h > ClipMaxImageDim) {
+    if (!isfinite(w) || !isfinite(h) || w < 1 || h < 1 || w > ClipMaxImageDim || h > ClipMaxImageDim) {
         CFRelease(src);
         return NULL;
     }
@@ -57,4 +57,18 @@ static id clipDecodeThumbnail(id data, CGSize *outSize) {
     if (nsImg && outSize)
         *outSize = CGSizeMake(w, h);
     return nsImg;
+}
+
+// Decode only a retained representation. A broken first flavor must not hide a usable alternative.
+static bool clipImagePreview(ClipItem *item) {
+    const ClipItemSnap *first = &item->snaps[0];
+    for (int i = 0; i < first->formatCount; i++) {
+        const ClipFormat *format = &first->formats[i];
+        if (clipPriority(format->type) != ClipImageData)
+            continue;
+        item->thumb = clipDecodeThumbnail(format->data, &item->imageSize);
+        if (item->thumb)
+            return true;
+    }
+    return false;
 }
