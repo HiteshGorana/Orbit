@@ -30,7 +30,7 @@ The Local menu shows the branch and commit. Open **Developer** to see the latest
 
 You can also replay onboarding, reset preferences or open the configuration. Opening a missing config creates a starter file. Restart after editing it.
 
-The system pasteboard remains shared. Each manager holds its own in-memory clipboard history.
+The system pasteboard remains shared. Each manager holds its own session-only clipboard history and temporary image mappings.
 Enable Start at Login for only your preferred channel. To switch, open the other app and confirm
 after setup. Older stable versions require **Switch to Stable** in Dev or quitting Dev first.
 

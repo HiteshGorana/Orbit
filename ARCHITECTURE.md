@@ -142,7 +142,12 @@ the session generation before publishing results.
 A serial clipboard queue builds snapshots and the main queue accepts results
 into the in-memory history. Each read retains its pasteboard through validation.
 A generation change during a read triggers at most one immediate follow-up read
-per poll. A copy can contain several items with several
+per poll. The worker writes image representations to unlinked temporary files
+and computes SHA-256 digests. Immutable NSData objects own read-only mappings
+until the last history, rollback or paste reference is released. Digest and
+length checks avoid paging old image payloads into the manager during insertion.
+The history tracks mapped image and in-memory payload budgets separately.
+A copy can contain several items with several
 formats each. Paste restoration depends on completeness and continued ownership
 of the pasteboard generation. Delayed paste also depends on the active application.
 

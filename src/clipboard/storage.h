@@ -33,16 +33,6 @@ static bool clipProtected(const ClipItem *item, uint64_t keepID) {
     return item->pinned || item->id == keepID || clipMarkIndex(item->id) >= 0;
 }
 
-static bool clipEvictOne(bool imageOnly, uint64_t keepID) {
-    for (int i = clip.count - 1; i >= 0; i--) {
-        if (!clipProtected(&clip.items[i], keepID) && (!imageOnly || clip.items[i].hasImage)) {
-            clipRemoveAt(i);
-            return true;
-        }
-    }
-    return false;
-}
-
 static void clipInsertItem(ClipItem *incoming, uint64_t keepID) {
     for (int i = 0; i < clip.count; i++) {
         if (clipItemsEqual(&clip.items[i], incoming)) {
@@ -63,28 +53,40 @@ static void clipInsertItem(ClipItem *incoming, uint64_t keepID) {
             return;
         }
     }
-    // Count the selection once, even if pinned. Reject impossible inserts before eviction.
-    int protectedCount = 0, protectedImages = 0;
-    size_t protectedBytes = 0;
-    for (int i = 0; i < clip.count; i++) {
-        if (clipProtected(&clip.items[i], keepID)) {
-            protectedCount++;
-            if (clip.items[i].hasImage)
-                protectedImages++;
-            protectedBytes += clip.items[i].payloadBytes;
+    // Plan all evictions before touching history. An impossible insert must leave it intact.
+    int count = clip.count + 1, images = clipImageCount() + incoming->hasImage;
+    size_t disk = incoming->imageBytes, memory = clipTotalBytes() + incoming->payloadBytes;
+    for (int i = 0; i < clip.count; i++)
+        disk += clip.items[i].imageBytes;
+    memory -= disk;
+    bool remove[ClipMax] = {0};
+    for (int i = clip.count - 1; i >= 0; i--) {
+        const ClipItem *item = &clip.items[i];
+        if (clipProtected(item, keepID))
+            continue;
+        if ((images > ClipMaxImages && item->hasImage) || (disk > ClipMaxCacheBytes && item->imageBytes) ||
+            (memory > ClipMaxTotalBytes && item->payloadBytes > item->imageBytes)) {
+            remove[i] = true;
+            count--;
+            images -= item->hasImage;
+            disk -= item->imageBytes;
+            memory -= item->payloadBytes - item->imageBytes;
         }
     }
-    if ((incoming->hasImage && protectedImages >= ClipMaxImages) || protectedCount >= ClipMax ||
-        protectedBytes + incoming->payloadBytes > ClipMaxTotalBytes) {
+    if (count > ClipMax)
+        for (int i = clip.count - 1; i >= 0; i--)
+            if (!clipProtected(&clip.items[i], keepID)) {
+                remove[i] = true;
+                count--;
+                break;
+            }
+    if (count > ClipMax || images > ClipMaxImages || disk > ClipMaxCacheBytes || memory > ClipMaxTotalBytes) {
         clipFreeItem(incoming);
         return;
     }
-    while (incoming->hasImage && clipImageCount() >= ClipMaxImages)
-        clipEvictOne(true, keepID);
-    while (clip.count >= ClipMax)
-        clipEvictOne(false, keepID);
-    while (clipTotalBytes() + incoming->payloadBytes > ClipMaxTotalBytes)
-        clipEvictOne(false, keepID);
+    for (int i = clip.count - 1; i >= 0; i--)
+        if (remove[i])
+            clipRemoveAt(i);
     incoming->id = ++clip.nextID;
     memmove(&clip.items[1], &clip.items[0], (size_t)clip.count * sizeof(ClipItem));
     clip.items[0] = *incoming;

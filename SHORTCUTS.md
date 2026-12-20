@@ -96,7 +96,7 @@ Available while **Pause Tiling** is active in the menu bar (non-conflicting bind
 
 While the search field has marked text, the input method handles keys until composition ends.
 
-On by default; toggle **Record Clipboard** in the menu bar to pause/resume (in memory, up to 40 items / 6 images / 32 MiB; skips concealed, transient, and auto-generated clipboard items).
+Recording is on by default. Toggle **Record Clipboard** in the menu bar to pause or resume. See [storage limits and privacy](docs/clipboard.md#recording-and-privacy).
 
 | Action | Shortcut |
 | --- | --- |

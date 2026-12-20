@@ -155,20 +155,35 @@ static void testPureModel(void) {
     clipRebuildFilter(keep);
     assert(clipSelectedID() == keep);
 
-    // Image count cap (6 max, evicts oldest unpinned image).
+    // Image count cap evicts the oldest unpinned image.
     clearHistory();
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < ClipMaxImages + 2; i++) {
         ClipItem im = makeImageItem((unsigned char)(i + 1));
         clipInsertItem(&im, 0);
     }
     assert(clipImageCount() == ClipMaxImages);
 
-    // 40-item cap preserves pinned item.
+    // A full image cache must not evict unrelated text or pinned images.
+    clearHistory();
+    ClipItem retained = makeTextItem("keep", ClipKindText, "Fixture");
+    clipInsertItem(&retained, 0);
+    for (int i = 0; i < 21; i++) {
+        ClipItem image = makeImageItem(i);
+        image.pinned = i != 0;
+        image.imageBytes = image.payloadBytes = ClipMaxImageBytes;
+        clipInsertItem(&image, 0);
+    }
+    assert(clipImageCount() == 20 && clip.count == 21 && clip.items[20].kind == ClipKindText);
+    ClipItem rejected = makeImageItem(42);
+    rejected.imageBytes = rejected.payloadBytes = ClipMaxImageBytes;
+    clipInsertItem(&rejected, 0);
+    assert(!rejected.snaps && clip.count == 21 && clipTotalBytes() == 20 * ClipMaxImageBytes + 4);
+    // Entry cap preserves pinned item.
     clearHistory();
     ClipItem pin = makeTextItem("keep-me", ClipKindText, "Notes");
     pin.pinned = true;
     clipInsertItem(&pin, 0);
-    for (int i = 0; i < 45; i++) {
+    for (int i = 0; i < ClipMax + 5; i++) {
         char buf[32];
         snprintf(buf, sizeof buf, "entry-%d", i);
         ClipItem it = makeTextItem(buf, ClipKindText, "App");
@@ -1040,11 +1055,33 @@ static void checkImageFormats(id pb) {
     }
 }
 
+static void checkLargeImage(id pb) {
+    id data = makePNGData(32, 16);
+    ONE(void, data, "setLength:", unsigned long, ClipMaxImageBytes);
+    for (int i = 0; i < 2; i++) {
+        MSG(long, pb, "clearContents");
+        assert(((BOOL (*)(id, SEL, id, id))objc_msgSend)(pb, sel_registerName("setData:forType:"), data,
+                                                         STR("public.png")));
+        ClipItem image = {0};
+        bool ok = clipBuildItemFromPB(pb, MSG(long, pb, "changeCount"), "Fixture", NULL, &image);
+        if (!i) {
+            assert(ok && image.imageBytes == ClipMaxImageBytes && image.snaps->formats->mapped);
+            assert(ONE(BOOL, image.snaps->formats->data, "isEqualToData:", id, data));
+            clipFreeItem(&image);
+            ONE(void, data, "setLength:", unsigned long, ClipMaxImageBytes + 1);
+        } else {
+            assert(!ok && !image.snaps);
+        }
+    }
+    MSG(void, data, "release");
+}
+
 static void testPrivatePasteboard(void) {
     id pb = GET(CLS("NSPasteboard"), "pasteboardWithUniqueName");
     assert(pb);
 
     checkImageFormats(pb);
+    checkLargeImage(pb);
 
     // 1. Plain text round-trip.
     MSG(long, pb, "clearContents");
@@ -1556,6 +1593,51 @@ static void measureDelayedProvider(char *exe) {
     reportTimes(&times);
 }
 
+static void measureImageHistory(void) {
+    clearHistory();
+    double capture[300], insert[300];
+    for (int i = 0; i < 300; i++) {
+        id pool = GET(CLS("NSAutoreleasePool"), "new");
+        id png = makePNGData(640 + i, 480);
+        // Pad each real image to the same payload size to exercise same-size deduplication.
+        ONE(void, png, "setLength:", unsigned long, 1024 * 1024);
+        MSG(long, testPBRef, "clearContents");
+        assert(((BOOL (*)(id, SEL, id, id))objc_msgSend)(testPBRef, sel_registerName("setData:forType:"), png,
+                                                         STR("public.png")));
+        MSG(void, png, "release");
+        long cc = MSG(long, testPBRef, "changeCount");
+        __block ClipItem image = {0};
+        uint64_t start = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        dispatch_sync(clipWorker(), ^{
+          id inner = GET(CLS("NSAutoreleasePool"), "new");
+          assert(clipBuildItemFromPB(testPBRef, cc, "Fixture", NULL, &image));
+          MSG(void, inner, "drain");
+        });
+        uint64_t built = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        clipInsertItem(&image, 0);
+        capture[i] = (built - start) / 1e6;
+        insert[i] = (clock_gettime_nsec_np(CLOCK_MONOTONIC) - built) / 1e6;
+        assert(clip.count == (i < ClipMaxImages ? i + 1 : ClipMaxImages));
+        assert(clip.items[0].imageSize.width == 640 + i);
+        MSG(void, pool, "drain");
+        if (i == 99 || i == 299)
+            reportMemory(i == 99 ? "100 images" : "after 300 images");
+    }
+    assert(clip.items[99].imageSize.width == 840 && clipTotalBytes() == 100 * 1024 * 1024);
+    uint64_t newest = clip.items[0].id;
+    ClipItem duplicate = {0};
+    assert(clipBuildItemFromPB(testPBRef, MSG(long, testPBRef, "changeCount"), "Fixture", NULL, &duplicate));
+    clipInsertItem(&duplicate, 0);
+    assert(clip.items[0].id == newest && clip.count == 100);
+    qsort(capture, 300, sizeof *capture, compareTime);
+    qsort(insert, 300, sizeof *insert, compareTime);
+    printf("Image snapshot p50/p95/p99 %.3f %.3f %.3f ms\n", capture[149], capture[284], capture[296]);
+    printf("History insert p50/p95/p99 %.3f %.3f %.3f ms\n", insert[149], insert[284], insert[296]);
+    clearHistory();
+    MSG(long, testPBRef, "clearContents");
+    reportMemory("after image clear");
+}
+
 static void measureClipboard(char *exe) {
     testPBRef = GET(CLS("NSPasteboard"), "pasteboardWithUniqueName");
     assert(testPBRef);
@@ -1613,6 +1695,7 @@ static void measureClipboard(char *exe) {
     }
     assert(clipTotalBytes() == ClipMaxTotalBytes);
     clearHistory();
+    measureImageHistory();
     MSG(void, testPBRef, "releaseGlobally");
     reportMemory("after clear");
 }

@@ -1,6 +1,7 @@
 #include "clipboard/item.h"
 #include "shared/native.h"
 #include <assert.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -33,6 +34,20 @@ int main(void) {
         clipFormatAge(times[i], 0, buf, sizeof buf);
         assert(!strcmp(buf, ages[i]));
     }
+    char directory[] = "/tmp/orbit-map.XXXXXX";
+    assert(mkdtemp(directory));
+    ClipFormat first = {0}, second = {0};
+    id bytes = ONE(id, STR("private"), "dataUsingEncoding:", unsigned long, 4);
+    assert(clipMapImage(&first, bytes, directory));
+    assert(clipMapImage(&second, bytes, directory));
+    assert(!rmdir(directory)); // Neither mapping leaves a named file behind.
+    ClipFormat missing = {0};
+    assert(!clipMapImage(&missing, bytes, directory) && !missing.data);
+    assert(!clipMapImage(&missing, NULL, "/tmp") && !missing.data);
+    assert(first.mapped && second.mapped && !memcmp(first.digest, second.digest, sizeof first.digest));
+    MSG(void, first.data, "release");
+    assert(ONE(BOOL, bytes, "isEqualToData:", id, second.data));
+    MSG(void, second.data, "release");
     ClipItem a = snapshot("Orbit"), b = snapshot("Orbit"), c = snapshot("other");
     assert(clipMatches(&a, STR("orbit")) && !clipMatches(&a, STR("absent")));
     assert(clipItemsEqual(&a, &b) && !clipItemsEqual(&a, &c));

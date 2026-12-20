@@ -1,8 +1,62 @@
 #include "clipboard/item.h"
 #include "shared/native.h"
+#include <CommonCrypto/CommonDigest.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <sys/mman.h>
+#include <unistd.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+// Worker only. Unlink before writing any payload. The last NSData owner releases
+// the mapping, including when a paste outlives its history entry.
+bool clipMapImage(ClipFormat *format, id data, const char *directory) {
+    size_t length = MSG(unsigned long, data, "length");
+    const unsigned char *bytes = MSG(const unsigned char *, data, "bytes");
+    if (!bytes || !length || length > UINT32_MAX || !directory || !*directory)
+        return false;
+    char path[PATH_MAX];
+    int n = snprintf(path, sizeof path, "%s/orbit-clip.XXXXXX", directory);
+    if (n < 0 || (size_t)n >= sizeof path)
+        return false;
+    int fd = mkstemp(path);
+    if (fd < 0)
+        return false;
+    if (unlink(path) || fcntl(fd, F_SETFD, FD_CLOEXEC) < 0) {
+        close(fd);
+        return false;
+    }
+    size_t offset = 0;
+    while (offset < length) {
+        ssize_t count = write(fd, bytes + offset, length - offset);
+        if (count < 0 && errno == EINTR)
+            continue;
+        if (count <= 0) {
+            close(fd);
+            return false;
+        }
+        offset += (size_t)count;
+    }
+    void *mapping = mmap(NULL, length, PROT_READ, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (mapping == MAP_FAILED)
+        return false;
+    id mapped = ((id (*)(id, SEL, void *, unsigned long, void (^)(void *, unsigned long)))objc_msgSend)(
+        GET(CLS("NSData"), "alloc"), sel_registerName("initWithBytesNoCopy:length:deallocator:"), mapping, length,
+        ^(void *ptr, unsigned long size) {
+          munmap(ptr, size);
+        });
+    if (!mapped) {
+        munmap(mapping, length);
+        return false;
+    }
+    CC_SHA256(bytes, (CC_LONG)length, format->digest);
+    format->data = mapped;
+    format->mapped = true;
+    return true;
+}
 
 static size_t clipUtf8SeqLen(unsigned char lead) {
     if (lead < 0x80)
@@ -138,7 +192,13 @@ bool clipItemsEqual(const ClipItem *a, const ClipItem *b) {
             const ClipFormat *fa = &sa->formats[j], *fb = &sb->formats[j];
             if (!fa->type || !fb->type || strcmp(fa->type, fb->type))
                 return false;
-            if (!fa->data || !fb->data || !ONE(BOOL, fa->data, "isEqualToData:", id, fb->data))
+            if (!fa->data || !fb->data)
+                return false;
+            if (fa->mapped && fb->mapped) {
+                if (MSG(unsigned long, fa->data, "length") != MSG(unsigned long, fb->data, "length") ||
+                    memcmp(fa->digest, fb->digest, sizeof fa->digest))
+                    return false;
+            } else if (!ONE(BOOL, fa->data, "isEqualToData:", id, fb->data))
                 return false;
         }
     }

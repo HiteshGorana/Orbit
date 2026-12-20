@@ -60,11 +60,13 @@ static bool clipBuildItemFromPB(id pb, long cc0, char *appName, id appIcon, Clip
     out->appIcon = appIcon ? MSG(id, appIcon, "retain") : NULL;
 
     bool complete;
-    if (!clipSnapshotData(pb, &complete, &out->snaps, &out->snapCount, &out->payloadBytes, &out->hasImage)) {
+    if (!clipSnapshotData(pb, &complete, &out->snaps, &out->snapCount, &out->payloadBytes, &out->imageBytes)) {
         clipFreeItem(out);
         return false;
     }
     out->completeChangeCount = complete ? cc0 : 0;
+    out->hasImage = out->imageBytes != 0;
+
     id fileClasses = ONE(id, CLS("NSArray"), "arrayWithObject:", id, (id)CLS("NSURL"));
     id fileOpts = ((id (*)(id, SEL, id, id))objc_msgSend)(
         (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObject:forKey:"),
@@ -502,10 +504,9 @@ static void clipCommitSelection(bool paste) {
       id pool = GET(CLS("NSAutoreleasePool"), "new");
       ClipItemSnap *backup = NULL;
       int count = 0;
-      size_t bytes;
-      bool hasImage;
+      size_t bytes, imageBytes;
       if (MSG(long, pb, "changeCount") == before)
-          clipSnapshotData(pb, NULL, &backup, &count, &bytes, &hasImage);
+          clipSnapshotData(pb, NULL, &backup, &count, &bytes, &imageBytes);
       MSG(void, pool, "drain");
       dispatch_async(dispatch_get_main_queue(), ^{
         clip.copyBusy = false;

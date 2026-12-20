@@ -22,7 +22,7 @@ static enum ClipPriority clipPriority(const char *type) {
 
 // Snapshot immutable NSData copies (never retain NSPasteboardItem across ownership changes).
 static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int *outCount, size_t *outBytes,
-                             bool *outHasImage) {
+                             size_t *outImageBytes) {
     // History can keep partial data. A rollback (no completeness output) requires every format.
     bool all = true;
     id srcItems = GET(pb, "pasteboardItems");
@@ -34,8 +34,8 @@ static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int
     ClipItemSnap *snaps = calloc(n, sizeof *snaps);
     if (!snaps)
         return false;
-    size_t total = 0;
-    bool hasImg = false;
+    size_t total = 0, imageBytes = 0;
+    char directory[PATH_MAX] = {0};
     bool ok = true;
 
     // Keep the same borrowed type lists for both passes. Validate every item
@@ -86,8 +86,6 @@ static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int
             unsigned long tn = MSG(unsigned long, types, "count");
             ClipItemSnap *snap = &snaps[i];
             for (unsigned long j = 0; j < tn; j++) {
-                if (pass == 1 && total >= ClipMaxPayloadBytes)
-                    break;
                 id tObj = ONE(id, types, "objectAtIndex:", unsigned long, j);
                 const char *tUtf8 = tObj ? MSG(const char *, tObj, "UTF8String") : NULL;
                 if (!tUtf8 || !tUtf8[0])
@@ -99,24 +97,36 @@ static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int
                     continue;
                 if (pass == 1 && preferred && (int)j <= source->reserved)
                     continue;
+                bool image = priority == ClipImageData;
+                size_t available = image ? ClipMaxImageBytes - imageBytes : ClipMaxPayloadBytes - (total - imageBytes);
+                if (!available)
+                    continue;
                 id data = ONE(id, src, "dataForType:", id, tObj);
                 if (!data)
                     continue;
-                unsigned long dlen = MSG(unsigned long, data, "length");
-                if (dlen > ClipMaxPayloadBytes - total)
+                size_t dlen = MSG(unsigned long, data, "length");
+                if (dlen > available)
                     continue;
-                id imm = MSG(id, data, "copy");
-                char *tdup = strdup(tUtf8);
-                if (!imm || !tdup) {
-                    if (imm)
-                        MSG(void, imm, "release");
-                    free(tdup);
+                ClipFormat stored = {.type = strdup(tUtf8)};
+                if (!stored.type)
+                    continue;
+                if (image) {
+                    if (!directory[0]) {
+                        size_t len = confstr(_CS_DARWIN_USER_TEMP_DIR, directory, sizeof directory);
+                        if (!len || len > sizeof directory)
+                            directory[0] = 0;
+                    }
+                    if (clipMapImage(&stored, data, directory))
+                        imageBytes += dlen;
+                } else {
+                    stored.data = MSG(id, data, "copy");
+                }
+                if (!stored.data) {
+                    free(stored.type);
                     continue;
                 }
-                snap->formats[j] = (ClipFormat){.type = tdup, .data = imm};
+                snap->formats[j] = stored;
                 total += dlen;
-                if (priority == ClipImageData)
-                    hasImg = true;
                 if (pass == 0) {
                     source->reserved = (int)j;
                     break;
@@ -151,6 +161,6 @@ static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int
     *outSnaps = snaps;
     *outCount = (int)n;
     *outBytes = total;
-    *outHasImage = hasImg;
+    *outImageBytes = imageBytes;
     return true;
 }

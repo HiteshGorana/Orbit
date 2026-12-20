@@ -5,7 +5,7 @@ pasteboard ownership checks, activation tracking and delayed paste.
 
 ## Find the owner
 
-- `state.h` defines manager state. `item.c` owns item cleanup, equality and search matching.
+- `state.h` defines manager state. `item.c` owns image mappings, item cleanup, equality and search matching.
 - `snapshot.h` filters pasteboard types and copies immutable format data.
 - `storage.h` handles retention and deduplication. `search.h` filters the visible list.
 - `paste_formats.h` builds pasteboard representations from stored items.
@@ -15,6 +15,7 @@ pasteboard ownership checks, activation tracking and delayed paste.
 ## Preserve these invariants
 
 - Read through `clipCurrentPasteboard` so isolated fixtures can supply a private board.
+- Keep image mapping and hashing on the clipboard worker. Check the image and memory budgets independently.
 - Keep concealed, transient and auto-generated content out of history.
 - Preserve item boundaries and representations. A display label cannot reconstruct a copy.
 - Recheck the generation after reading. Discard stale asynchronous results.

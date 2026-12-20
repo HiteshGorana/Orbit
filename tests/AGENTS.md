@@ -38,7 +38,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 - `scale` and `soak-test` exercise simulated workloads. The latter includes image processing.
 - `idle-test` samples an existing manager and recovery worker.
 - `perf-report` includes live latency, scale, soak and optional idle measurements.
-- `clipboard-bench` uses the clipboard harness. `screenshot-audit` uses synthetic Retina images.
+- `clipboard-bench` uses the clipboard harness, including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
 
 ## Adding a regression
 

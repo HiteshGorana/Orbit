@@ -133,7 +133,7 @@ static id clipGroupObjects(bool *images) {
         *images = group == ClipImageData;
     if (objects)
         return MSG(id, objects, "retain");
-    ClipFormat format = {"public.utf8-plain-text", text};
+    ClipFormat format = {.type = "public.utf8-plain-text", .data = text};
     ClipItemSnap joined = {&format, 1};
     return clipBuildWriteObjectsFromSnaps(&joined, 1);
 }

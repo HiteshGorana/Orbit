@@ -19,6 +19,8 @@ enum {
 typedef struct {
     char *type; // UTI / pasteboard type string
     id data;    // retained immutable NSData
+    bool mapped;
+    unsigned char digest[32];
 } ClipFormat;
 
 typedef struct {
@@ -35,7 +37,7 @@ typedef struct {
     time_t timestamp;
     char *text; // display label / plain text preview
     size_t textLen;
-    size_t payloadBytes;
+    size_t payloadBytes, imageBytes;
     char appName[64];
     id appIcon; // retained NSImage (may be NULL)
     ClipItemSnap *snaps;
@@ -47,6 +49,7 @@ typedef struct {
 
 size_t clipUtf8Trim(const char *s, size_t len, size_t cap);
 size_t clipUtf8Copy(const char *src, char *dst, size_t cap, bool collapseWS);
+bool clipMapImage(ClipFormat *format, id data, const char *directory);
 void clipFreeSnaps(ClipItemSnap *snaps, int snapCount);
 void clipFreeItem(ClipItem *it);
 bool clipIsURL(const char *s, size_t len);

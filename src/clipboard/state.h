@@ -2,10 +2,11 @@
 #include "clipboard/item.h"
 
 enum {
-    ClipMax = 40,
-    ClipMaxImages = 6,
+    ClipMax = 200,
+    ClipMaxImages = 100,
     ClipMaxTextBytes = 64 * 1024,
-    ClipMaxImageBytes = 4 * 1024 * 1024,
+    ClipMaxImageBytes = 50 * 1024 * 1024,
+    ClipMaxCacheBytes = 1024 * 1024 * 1024,
     ClipMaxPayloadBytes = 4 * 1024 * 1024,
     ClipMaxTotalBytes = 32 * 1024 * 1024,
     ClipMaxImageDim = 16384,
