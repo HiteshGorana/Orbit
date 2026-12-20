@@ -79,7 +79,7 @@ static void menuWillOpen(id self, SEL action, id menu) {
         }
         return;
     }
-    if (menu != GET(positionItem, "submenu") && menu != browserMenu)
+    if (!GET(menu, "supermenu"))
         return;
     // AppKit chooses the opening side and creates the menu window after this callback.
     CFRunLoopPerformBlock(CFRunLoopGetMain(), (CFStringRef)NSEventTrackingRunLoopMode, ^{
@@ -96,7 +96,9 @@ static void menuWillOpen(id self, SEL action, id menu) {
           id screen = GET(window, "screen");
           if (!screen)
               return;
-          double x = submenuX(parent, child, rect(screen, "visibleFrame"));
+          id root = GET(GET(menu, "supermenu"), "supermenu");
+          CGRect ancestor = root ? rect(root, "accessibilityFrame") : CGRectZero;
+          double x = submenuX(parent, child, rect(screen, "visibleFrame"), ancestor);
           if (x != child.origin.x)
               ONE(void, window, "setFrameOrigin:", CGPoint, CGPointMake(x, child.origin.y));
           return;

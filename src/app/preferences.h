@@ -14,6 +14,7 @@ static void toggleTiling(id self, SEL action, id sender) {
         ONE(void, preferences, "removeObjectForKey:", id, STR("StartPaused"));
     bindManualKeys(&cfg);
     ONE(void, sender, "setTitle:", id, STR(tilingPaused ? "Resume Tiling" : "Pause Tiling"));
+    menuSymbol(sender, tilingPaused ? "play.fill" : "pause.fill");
     id button = GET(item, "button");
     ONE(void, button, "setAlphaValue:", double, tilingPaused ? 0.6 : 1.0);
     ONE(void, button, "setToolTip:", id, tilingPaused ? STR("Tiling paused") : NULL);

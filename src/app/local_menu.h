@@ -22,6 +22,7 @@ static void updateDeveloperMenu(id menu) {
     bool building = localBusy("local-build.lock");
     bool failed = !access(MSG(const char *, localBuildFile("local-build.failed"), "fileSystemRepresentation"), F_OK);
     ONE(void, buildStatus, "setTitle:", id, STR(building ? "Building…" : failed ? "Last Build Failed" : "Build Ready"));
+    ONE(void, buildStatus, "setHidden:", BOOL, !building && !failed);
     ONE(void, rebuildItem, "setEnabled:", BOOL, !building);
     ONE(void, autoRebuild, "setState:", long, localBusy("local-watch.lock"));
 }
@@ -102,11 +103,13 @@ static void localAction(id self, SEL action, id sender) {
     launchAfterExit(MSG(char *, bundle, "fileSystemRepresentation"), MSG(char *, log, "fileSystemRepresentation"),
                     reset);
 }
-static void developerMenu(id menu, id target) {
+static void developerMenu(id menu, id target, id revision) {
     id entry = menuEntry(menu, NULL, "Developer", NULL);
     id sub = GET(CLS("NSMenu"), "new");
     ONE(void, sub, "setDelegate:", id, target);
     ONE(void, sub, "setAutoenablesItems:", BOOL, NO);
+    if (revision)
+        ONE(void, sub, "addItem:", id, ONE(id, CLS("NSMenuItem"), "sectionHeaderWithTitle:", id, revision));
     buildStatus = menuEntry(sub, NULL, "Build Ready", NULL);
     ONE(void, buildStatus, "setEnabled:", BOOL, NO);
     rebuildItem = menuEntry(sub, target, "Rebuild & Restart", "rebuildLocal:");
@@ -117,6 +120,7 @@ static void developerMenu(id menu, id target) {
     menuEntry(sub, target, "Replay Onboarding…", "welcome:");
     menuEntry(sub, target, "Open Configuration", "openLocalConfig:");
     menuEntry(sub, target, "Open Runtime Log", "openLocalLog:");
+    ONE(void, sub, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     menuEntry(sub, target, "Reset Local Preferences…", "resetLocal:");
     ONE(void, entry, "setSubmenu:", id, sub);
     MSG(void, sub, "release");

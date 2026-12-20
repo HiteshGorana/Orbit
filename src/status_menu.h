@@ -16,8 +16,15 @@ static void addUpdates(id menu) {
 #include "app/indicator.h"
 #include "app/login.h"
 
-static double submenuX(CGRect parent, CGRect child, CGRect screen) {
+static double submenuX(CGRect parent, CGRect child, CGRect screen, CGRect root) {
     const double gap = 4;
+    // Continue outwards when AppKit would cover the original menu.
+    if (!CGRectIsEmpty(root) && CGRectIntersectsRect(root, child)) {
+        double outward = CGRectGetMidX(parent) < CGRectGetMidX(root) ? CGRectGetMinX(parent) - gap - child.size.width
+                                                                     : CGRectGetMaxX(parent) + gap;
+        if (outward >= CGRectGetMinX(screen) && outward + child.size.width <= CGRectGetMaxX(screen))
+            return outward;
+    }
     if (CGRectGetMidX(child) < CGRectGetMidX(parent)) {
         double x = CGRectGetMinX(parent) - gap - child.size.width;
         return x >= CGRectGetMinX(screen) ? fmin(child.origin.x, x) : child.origin.x;
@@ -187,12 +194,13 @@ static void menuUpdate(id self, SEL action, id menu) {
         ONE(void, updateItem, "setEnabled:", BOOL, ready);
     }
 #endif
-    if (menu != GET(item, "menu") || !CLS("SMAppService") || !loginItem)
+    if (!loginItem || menu != GET(loginItem, "menu") || !CLS("SMAppService"))
         return;
     id service = GET(CLS("SMAppService"), "mainAppService");
     updateLoginItem(loginItem, MSG(long, service, "status"));
 }
 
+static void menuSymbol(id entry, const char *symbol);
 #include "app/preferences.h"
 static id menuEntry(id menu, id target, const char *title, const char *action) {
     id entry =
@@ -201,6 +209,25 @@ static id menuEntry(id menu, id target, const char *title, const char *action) {
     ONE(void, entry, "setTarget:", id, target);
     return entry;
 }
+
+static void menuSymbol(id entry, const char *symbol) {
+    id image = ((id (*)(id, SEL, id, id))objc_msgSend)(
+        (id)CLS("NSImage"), sel_registerName("imageWithSystemSymbolName:accessibilityDescription:"), STR(symbol), NULL);
+    // Share the checkmark column so labels align and active toggles keep their checkmark.
+    ONE(void, entry, "setOffStateImage:", id, image);
+}
+
+static id toolEntry(id menu, id target, const char *title, const char *action, const char *symbol, const char *key,
+                    unsigned long modifiers) {
+    id entry = menuEntry(menu, target, title, action);
+    menuSymbol(entry, symbol);
+    if (key) {
+        ONE(void, entry, "setKeyEquivalent:", id, STR(key));
+        ONE(void, entry, "setKeyEquivalentModifierMask:", unsigned long, modifiers);
+    }
+    return entry;
+}
+
 static BOOL reopenOrbit(id self, SEL action, id sender, BOOL visible) {
     (void)self;
     (void)action;
@@ -305,20 +332,36 @@ static void menu(void) {
 #else
     id revision = ONE(id, info, "objectForKey:", id, STR("CFBundleShortVersionString"));
 #endif
+#ifndef ORBIT_LOCAL
     char label[96];
     snprintf(label, sizeof label, ORBIT_NAME "   ·   %s",
              revision ? MSG(const char *, revision, "UTF8String") : "Local");
-    id heading = menuEntry(menu, NULL, label, NULL);
-    ONE(void, heading, "setEnabled:", BOOL, NO);
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    id heading = ONE(id, CLS("NSMenuItem"), "sectionHeaderWithTitle:", id, STR(label));
+    ONE(void, menu, "addItem:", id, heading);
 #endif
-    id switcherItem = menuEntry(menu, target, "Workspace Switcher", "switcher:");
-    ONE(void, switcherItem, "setAccessibilityLabel:", id, STR("Workspace Switcher, Option Space"));
+#endif
+    // AppKit menu equivalents are local to this menu. Carbon owns the global shortcuts.
+    const unsigned long shift = 1UL << 17, control = 1UL << 18, option = 1UL << 19, command = 1UL << 20;
+    toolEntry(menu, target, "Workspace Switcher", "switcher:", "square.grid.2x2", " ", option);
+    toolEntry(menu, target, "Capture Screenshot", "capture:", "camera.viewfinder", "x", shift | command);
+    toolEntry(menu, target, "Clipboard History", "clipboard:", "clipboard", "v", control | option);
+    toolEntry(menu, target, "Scratchpad", "scratchpad:", "note.text", "n", control | option);
+    id timerEntry = toolEntry(menu, target, "Pomodoro", "pomodoro:", "timer", NULL, 0);
+    ONE(void, timerEntry, "setTag:", long, TimerVisible);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
-    id hudItem = menuEntry(menu, target, "Switching HUD", "toggleHUD:");
+    id pause = menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
+    menuSymbol(pause, tilingPaused ? "play.fill" : "pause.fill");
+    id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
+    ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    id settings = menuEntry(menu, NULL, "Preferences", NULL);
+    menuSymbol(settings, "gearshape");
+    id options = GET(CLS("NSMenu"), "new");
+    ONE(void, options, "setDelegate:", id, target);
+    ONE(void, options, "setAutoenablesItems:", BOOL, NO);
+    id hudItem = menuEntry(options, target, "Show Workspace HUD", "toggleHUD:");
     ONE(void, hudItem, "setState:", long, !hudDisabled);
-    positionItem = menuEntry(menu, NULL, "HUD Position", NULL);
+    positionItem = menuEntry(options, NULL, "HUD Position", NULL);
     id positions = GET(CLS("NSMenu"), "new");
     ONE(void, positions, "setDelegate:", id, target);
     const char *titles[] = {"Top Left", "Top Center", "Top Right"};
@@ -329,37 +372,26 @@ static void menu(void) {
     ONE(void, positionItem, "setSubmenu:", id, positions);
     ONE(void, positionItem, "setEnabled:", BOOL, !hudDisabled);
     MSG(void, positions, "release");
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    id capture = menuEntry(menu, target, "Capture Screenshot", "capture:");
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    id clipItem = menuEntry(menu, target, "Clipboard History", "clipboard:");
-    id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
-    ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    id scratchItem = menuEntry(menu, target, "Scratchpad", "scratchpad:");
-    ONE(void, scratchItem, "setAccessibilityLabel:", id, STR("Scratchpad, Control Option N"));
-    id timerEntry = menuEntry(menu, target, "Pomodoro", "pomodoro:");
-    ONE(void, timerEntry, "setTag:", long, TimerVisible);
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    id browserItem = menuEntry(menu, NULL, "Default Browser", NULL);
+    ONE(void, options, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    id browserItem = menuEntry(options, NULL, "Default Browser", NULL);
     browserMenu = GET(CLS("NSMenu"), "new");
     ONE(void, browserMenu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, browserMenu, "setDelegate:", id, target);
     ONE(void, browserItem, "setSubmenu:", id, browserMenu);
     MSG(void, browserMenu, "release");
     if (ORBIT_INSTALLABLE && CLS("SMAppService"))
-        loginItem = menuEntry(menu, target, "Start at Login", "toggleLogin:");
-    ONE(void, capture, "setAccessibilityLabel:", id, STR("Capture Screenshot, Shift Command X"));
-    ONE(void, clipItem, "setAccessibilityLabel:", id, STR("Clipboard History, Control Option V"));
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+        loginItem = menuEntry(options, target, "Start at Login", "toggleLogin:");
+    ONE(void, settings, "setSubmenu:", id, options);
+    MSG(void, options, "release");
 #ifdef ORBIT_LOCAL
-    developerMenu(menu, target);
+    developerMenu(menu, target, revision);
 #else
     menuEntry(menu, target, "Welcome to " ORBIT_NAME "…", "welcome:");
 #endif
 #ifdef ORBIT_RELEASE
     addUpdates(menu);
 #endif
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
 #if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
     if (stableInstalled())
         menuEntry(menu, target, "Switch to Stable", "switchToStable:");

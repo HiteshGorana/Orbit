@@ -531,9 +531,13 @@ int main(void) {
     assert(!hud);
     menu();
     id entries = GET(item, "menu");
-    long first = ONE(long, entries, "indexOfItem:", id, positionItem) - 1;
+    id settings = ONE(id, entries, "itemWithTitle:", id, STR("Preferences"));
+    id options = GET(settings, "submenu");
+    assert(options && GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
+    long first = menuActionIndex(options, "toggleHUD:");
+    assert(first == 0 && ONE(id, options, "itemAtIndex:", long, 1) == positionItem);
     assert(!ONE(id, entries, "itemWithTitle:", id, STR("Workspace Overview")));
-    id hudItem = ONE(id, entries, "itemAtIndex:", long, first);
+    id hudItem = ONE(id, options, "itemAtIndex:", long, first);
     id positions = GET(positionItem, "submenu");
     {
         id delegate = GET(entries, "delegate"), button = GET(item, "button"), layer = GET(button, "layer");
@@ -551,36 +555,44 @@ int main(void) {
     CGRect menuScreen = CGRectMake(-1000, 0, 1000, 800);
     CGRect parent = CGRectMake(-600, 200, 253, 222);
     CGRect left = CGRectMake(-708, 250, 113, 82), right = CGRectMake(-352, 250, 113, 82);
-    assert(submenuX(parent, left, menuScreen) == -717);
-    assert(submenuX(parent, right, menuScreen) == -343);
-    assert(submenuX(parent, left, CGRectMake(-710, 0, 710, 800)) == left.origin.x);
-    assert(submenuX(parent, right, CGRectMake(-1000, 0, 765, 800)) == right.origin.x);
+    assert(submenuX(parent, left, menuScreen, CGRectZero) == -717);
+    assert(submenuX(parent, right, menuScreen, CGRectZero) == -343);
+    assert(submenuX(parent, left, CGRectMake(-710, 0, 710, 800), CGRectZero) == left.origin.x);
+    assert(submenuX(parent, right, CGRectMake(-1000, 0, 765, 800), CGRectZero) == right.origin.x);
+    CGRect rootRight = CGRectMake(-343, 200, 250, 300);
+    CGRect rootLeft = CGRectMake(-854, 200, 250, 300);
+    assert(submenuX(parent, right, menuScreen, rootRight) == -717);
+    assert(submenuX(parent, left, menuScreen, rootLeft) == -343);
+    assert(submenuX(parent, right, CGRectMake(-710, 0, 710, 800), rootRight) == -343);
     assert(GET(positions, "delegate"));
     MSG(void, positions, "update");
     assert(
         ONE(BOOL, GET(ONE(id, positions, "itemAtIndex:", long, 0), "title"), "isEqualToString:", id, STR("Top Left")));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first - 1), "action") == sel_registerName("toggleTiling:"));
+    assert(menuActionIndex(entries, "toggleTiling:") == 6);
     assert(ONE(BOOL, GET(entries, "font"), "isEqual:", id, GET(positions, "font")));
     assert(MSG(double, entries, "minimumWidth") == 0 && MSG(double, positions, "minimumWidth") == 0);
     assert(MSG(BOOL, entries, "showsStateColumn") && MSG(BOOL, positions, "showsStateColumn"));
-    assert(ONE(BOOL, GET(hudItem, "title"), "isEqualToString:", id, STR("Switching HUD")));
+    assert(ONE(BOOL, GET(hudItem, "title"), "isEqualToString:", id, STR("Show Workspace HUD")));
     assert(MSG(long, hudItem, "state"));
     assert(MSG(long, ONE(id, positions, "itemAtIndex:", long, TopCenter), "state"));
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, first + 2), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, options, "itemAtIndex:", long, first + 2), "isSeparatorItem"));
     long last = MSG(long, entries, "numberOfItems") - 1;
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 2), "isSeparatorItem"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last - 1), "action") == sel_registerName("welcome:"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 1), "isSeparatorItem"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last - 2), "action") == sel_registerName("welcome:"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
-    id capture = ONE(id, entries, "itemAtIndex:", long, first + 3);
-    assert(MSG(SEL, capture, "action") == sel_registerName("capture:"));
-    assert(!MSG(long, GET(capture, "keyEquivalent"), "length"));
-    assert(ONE(BOOL, GET(capture, "title"), "isEqualToString:", id, STR("Capture Screenshot")));
-    if (CLS("NSMenuItemBadge"))
-        assert(!GET(capture, "badge"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 5), "action") == sel_registerName("clipboard:"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 6), "action") ==
-           sel_registerName("toggleClipboardPause:"));
-    assert(menuActionIndex(entries, "switcher:") >= 0);
+    const char *tools[] = {"switcher:", "capture:", "clipboard:", "scratchpad:", "pomodoro:"};
+    const char *keys[] = {" ", "x", "v", "n", ""};
+    const unsigned long masks[] = {1UL << 19, (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18};
+    for (long i = 0; i < 5; ++i) {
+        id tool = ONE(id, entries, "itemAtIndex:", long, i);
+        assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
+        assert(GET(tool, "offStateImage"));
+        assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
+        if (i < 4)
+            assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
+    }
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 5), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 7);
     {
         int savedN = cfg.n, savedPersistent = cfg.persistent, savedCurrent = current, savedPrevious = previous,
             savedDesktop = activeDesktop;
@@ -707,10 +719,10 @@ int main(void) {
     if (__builtin_available(macOS 13.0, *)) {
         id service = GET(CLS("SMAppService"), "mainAppService");
         assert(service);
-        id login = ONE(id, entries, "itemAtIndex:", long, menuActionIndex(entries, "toggleLogin:"));
+        id login = ONE(id, options, "itemAtIndex:", long, menuActionIndex(options, "toggleLogin:"));
         assert(MSG(SEL, login, "action") == sel_registerName("toggleLogin:"));
         ONE(void, login, "setState:", long, -1);
-        ONE(void, GET(entries, "delegate"), "menuNeedsUpdate:", id, entries);
+        ONE(void, GET(options, "delegate"), "menuNeedsUpdate:", id, options);
         assert(MSG(long, login, "state") == (MSG(long, service, "status") == LoginEnabled));
         testLogin(login);
     }
@@ -764,7 +776,7 @@ int main(void) {
             assert(fabs(CGRectGetMidX(r) - CGRectGetMidX(screen)) <= .5);
     }
     queueHUD(NULL);
-    ONE(void, entries, "performActionForItemAtIndex:", long, first);
+    ONE(void, options, "performActionForItemAtIndex:", long, first);
     assert(!hud && !MSG(BOOL, positionItem, "isEnabled") && !MSG(long, hudItem, "state"));
     hudDisabled = false;
     hudPosition = TopCenter;
@@ -772,7 +784,7 @@ int main(void) {
     preferences = ONE(id, GET(CLS("NSUserDefaults"), "alloc"), "initWithSuiteName:", id, suite);
     loadPanelPreferences();
     assert(hudDisabled && hudPosition == TopRight);
-    ONE(void, entries, "performActionForItemAtIndex:", long, first);
+    ONE(void, options, "performActionForItemAtIndex:", long, first);
     assert(MSG(BOOL, positionItem, "isEnabled") && !hudDisabled && hudPosition == TopRight);
     ONE(void, preferences, "removePersistentDomainForName:", id, suite);
     MSG(void, preferences, "release");
