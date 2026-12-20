@@ -1,0 +1,14 @@
+{
+  "lines": {
+    "covered": 3201,
+    "count": 15224
+  },
+  "functions": {
+    "covered": 197,
+    "count": 858
+  },
+  "branches": {
+    "covered": 2326,
+    "count": 9792
+  }
+}

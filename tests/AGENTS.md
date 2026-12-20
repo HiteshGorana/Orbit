@@ -12,8 +12,9 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `format-check` | Read-only C style check across source and tests |
 | `docs-check` | Standalone Python 3 check of local Markdown links, source paths and Make targets. No app build. |
 | `architecture-test` | Clang dependencies and private header ownership in `architecture/architecture.awk` |
-| `test` | Architecture and the five targets below, including a signed build |
-| `config-test` | Signed app CLI with valid and invalid TOML fixtures |
+| `test` | Architecture and the six feature targets below, including a signed build |
+| `config-test` | Signed CLI plus sanitizer checks for malformed TOML, bounds and reload |
+| `item-test` | Clipboard UTF-8, equality and partial snapshot cleanup without a panel |
 | `onboarding-test` | Starter and imported practice bindings without opening setup |
 | `tiling-test` | Isolated tree and geometry checks, then simulated windows, shortcuts and session restore |
 | `recovery-test` | Disposable recovery IPC and failure delivery |
@@ -23,7 +24,11 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `capture-test` | Graphical session, synthetic images and worker modes |
 | `overview-test` | Foreground workspace UI with substituted shortcut registration |
 | `clipboard-test` | Foreground clipboard panel and private pasteboard |
-| `verify` | Runs `test`, Python report checks, then capture, overview and clipboard suites serially |
+| `verify` | Runs `test`, Python report checks, then capture, overview, clipboard and onboarding suites serially |
+| `check` | Non-graphical lint, style, docs, guards, coverage and resource budgets |
+| `coverage`, `coverage-full` | LLVM-instrumented test or foreground verify respectively. See [coverage](../README.md#regression-checks-and-coverage) |
+| `guard-test`, `resource-test` | Synthetic gate failures and a five-second simulated soak respectively |
+| `visual-test`, `workflow-test` | Same foreground onboarding preview with rendered title checks |
 | `live-test`, `latency` | Live Accessibility calls against disposable windows, can change focus |
 | `framework-test`, `lifecycle-test` | Launch fixture apps on the desktop. See [framework setup](integration/frameworks/README.md) |
 
@@ -36,7 +41,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 
 ## Adding a regression
 
-Keep feature cases in `tiling/`, `screenshots/`, `onboarding/` or `clipboard/`. Use `integration/` for
+Keep feature cases in `tiling/`, `screenshots/`, `onboarding/`, `config/` or `clipboard/`. Use `integration/` for
 cross-process fixtures, `performance/` for measurement code and `support/` for shared helpers.
 Load TOML via `tests/fixtures/` from the repository root. Keep generated output under `build/`.
 

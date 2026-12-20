@@ -26,6 +26,8 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 - Start with the relevant row and guide. Read only the architecture section needed for cross-feature changes.
 - Locate symbols with `rg -n` and read nearby code before opening whole files. Reuse existing helpers.
 - Keep changes scoped and avoid unrelated formatting.
+- Add regression cases for fixes and exercise success, failure and cleanup for new behavior.
+  Review missed branches before changing coverage or resource budgets.
 - Choose the smallest approved target. Use `make -s <target>` to hide recipe echoes and retain diagnostics.
 - Summarize passes and report actionable failures. Expand logs only when diagnosing a problem.
 

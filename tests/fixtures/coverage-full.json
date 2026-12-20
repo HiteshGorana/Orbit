@@ -1,0 +1,5 @@
+{
+  "lines": {"covered": 81, "count": 100},
+  "functions": {"covered": 87, "count": 100},
+  "branches": {"covered": 71, "count": 100}
+}

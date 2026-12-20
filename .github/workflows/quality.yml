@@ -1,0 +1,42 @@
+name: Orbit quality
+on: pull_request
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      SIGN_IDENTITY: "-"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: build/base
+          persist-credentials: false
+      - name: Install style tools
+        run: |
+          brew list --versions llvm || brew install llvm
+          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+      - name: Measure the base on the same runner
+        run: |
+          if test -f build/base/tests/architecture/coverage_report.py; then
+            make -s -C build/base coverage
+            echo "COVERAGE_BASE=$PWD/build/base/build/coverage/totals.json" >> "$GITHUB_ENV"
+          fi
+      - name: Check source, budgets and coverage
+        run: make -s check
+      - name: Exercise desktop workflows
+        run: make -s coverage-full
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: orbit-quality
+          path: |
+            build/coverage*/html/
+            build/coverage*/totals.json
+            build/resource.json

@@ -274,6 +274,16 @@ build/Orbit.app/Contents/MacOS/Orbit --check-menu
 
 The config check prints parsed bindings without registering them. The menu check creates a temporary status item without managing windows. The sanitizer tests use simulated windows. To verify an existing numbered configuration maps Option and Option+Shift to all digits 1 through 9, run `build/model-test ~/.aerospace.toml` after `make test`.
 
+### Regression checks and coverage
+
+Run `make check` for lint, formatting, docs, guard self-tests, instrumented non-graphical tests and a five-second simulated resource check. Use `make coverage` for the instrumented tests alone. Open `build/coverage/html/index.html` for line, function and branch details. Xcode's LLVM tools merge the app and test executables, including production headers and excluding fixtures and vendor code. Separate output directories protect the normal app build.
+
+With an unlocked desktop, `make verify` adds capture, overview, clipboard and onboarding workflows. These can change focus. Run `make coverage-full` to instrument that suite and open `build/coverage-full/html/index.html`. The native preview checks title placement and rendered text bounds through every step, finishes an import and reopens to test cancellation. It simulates installation and Accessibility. Physical shortcuts, system dialogs and wallpaper appearance still need manual checks.
+
+Pull requests run both suites on macOS with ad hoc signing and publish HTML and resource reports. The non-graphical gate compares all three ratios with the checked-in baseline and, once available, the base commit measured on the same runner. Desktop coverage uses separate floors of 81% lines, 87% functions and 71% branches to allow for system-dependent paths. Review changes to the JSON files in `tests/fixtures/` against the reports. A passing aggregate can still hide a missed branch in one feature.
+
+The fixed-seed resource check allows 35 µs of process CPU per active operation and 8 MiB of footprint growth after warmup. Existing soak limits also cover descriptors, threads and Mach ports. These initial budgets catch large regressions. Use longer soak runs for gradual growth.
+
 ## Lint and formatting
 
 Use LLVM's `clang-tidy` and `clang-format` on your PATH (verified with LLVM 23.1.7).
@@ -282,5 +292,5 @@ These tools are optional for the app build.
 
 - `make lint` checks production C files and included project headers using `.clang-tidy`.
 - `make format-check` reports style differences without writing files.
-- `make format` rewrites C files and headers under `src/` and `tests/` using `.clang-format`.
+- `make format` rewrites the onboarding Objective-C fixture, C files and headers under `src/` and `tests/` using `.clang-format`.
   To limit formatting to selected files, use `make format FORMAT_FILES="src/main.c src/hotkeys.h"`.

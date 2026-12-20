@@ -2,7 +2,8 @@ CC = xcrun clang
 FLAGS = -std=c17 -D_DARWIN_C_SOURCE -fblocks -Wall -Wextra -Werror -Wno-deprecated-declarations -Isrc -Ivendor -O2
 LIBS = -framework CoreMedia -framework CoreVideo -framework CoreText -framework ImageIO -framework Cocoa -framework ServiceManagement -framework Carbon -framework ApplicationServices -lobjc
 SIGN_IDENTITY ?= Logid-C Dev
-APP = build/Orbit.app
+OUT = build
+APP = $(OUT)/Orbit.app
 BIN = $(APP)/Contents/MacOS/Orbit
 RESOURCES = resources/Orbit.icns resources/PatrickHand-Regular.ttf resources/PatrickHand-OFL.txt \
             resources/Excalifont-Regular.ttf resources/Excalifont-OFL.txt
@@ -44,88 +45,90 @@ $(BIN): $(SOURCES) $(HEADERS) vendor/toml.* Info.plist $(RESOURCES) Makefile
 	codesign --verify --strict "$(APP)"
 .PHONY: crop-test
 crop-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/crop.c -framework CoreGraphics -o build/crop-test
-	UBSAN_OPTIONS=halt_on_error=1 build/crop-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/crop.c -framework CoreGraphics -o $(OUT)/crop-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/crop-test
 
 .PHONY: text-test
 text-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/text_format.c $(LIBS) -o build/text-test
-	UBSAN_OPTIONS=halt_on_error=1 build/text-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/text_format.c $(LIBS) -o $(OUT)/text-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/text-test
 
 .PHONY: toolbar-test
 toolbar-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/toolbar.c -framework CoreGraphics -o build/toolbar-test
-	UBSAN_OPTIONS=halt_on_error=1 build/toolbar-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/toolbar.c -framework CoreGraphics -o $(OUT)/toolbar-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/toolbar-test
 
 .PHONY: readout-test
 readout-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/readout.c -framework CoreText -framework CoreFoundation -framework CoreGraphics -o build/readout-test
-	UBSAN_OPTIONS=halt_on_error=1 build/readout-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/readout.c -framework CoreText -framework CoreFoundation -framework CoreGraphics -o $(OUT)/readout-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/readout-test
 
 .PHONY: export-test
 export-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/export.c -framework ImageIO -framework CoreFoundation -framework CoreGraphics -o build/export-test
-	UBSAN_OPTIONS=halt_on_error=1 build/export-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/export.c -framework ImageIO -framework CoreFoundation -framework CoreGraphics -o $(OUT)/export-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/export-test
 
 .PHONY: drawing-test
 drawing-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/drawing.c -framework CoreFoundation -framework CoreGraphics -o build/drawing-test
-	UBSAN_OPTIONS=halt_on_error=1 build/drawing-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/drawing.c -framework CoreFoundation -framework CoreGraphics -o $(OUT)/drawing-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/drawing-test
 
 .PHONY: scroll-test
 scroll-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/scroll.c -framework CoreGraphics -o build/scroll-test
-	UBSAN_OPTIONS=halt_on_error=1 build/scroll-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/screenshots/scroll.c -framework CoreGraphics -o $(OUT)/scroll-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scroll-test
 
 .PHONY: architecture-test
 architecture-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -MM $(SOURCES) > build/architecture.d
-	@awk -v sources="$(SOURCES)" -v headers="$(HEADERS)" -f tests/architecture/architecture.awk build/architecture.d
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -MM $(SOURCES) > $(OUT)/architecture.d
+	@awk -v sources="$(SOURCES)" -v headers="$(HEADERS)" -f tests/architecture/architecture.awk $(OUT)/architecture.d
 
 .PHONY: clipboard-bench
 clipboard-bench:
-	mkdir -p build
-	$(CC) $(FLAGS) tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(LIBS) -o build/clipboard-bench
-	build/clipboard-bench --measure
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(LIBS) -o $(OUT)/clipboard-bench
+	$(OUT)/clipboard-bench --measure
 
 .PHONY: clipboard-test
 clipboard-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(LIBS) -o build/clipboard-test
-	UBSAN_OPTIONS=halt_on_error=1 build/clipboard-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(LIBS) -o $(OUT)/clipboard-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/clipboard-test
 
 .PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test
-test: architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
+test: item-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
 
 screenshot-unit-test: crop-test text-test toolbar-test readout-test export-test drawing-test scroll-test
 
 onboarding-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/onboarding/practice.c src/onboarding/onboarding.c $(CONFIG_SOURCES) $(LIBS) -o build/onboarding-test
-	UBSAN_OPTIONS=halt_on_error=1 build/onboarding-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/onboarding/practice.c src/onboarding/onboarding.c $(CONFIG_SOURCES) $(LIBS) -o $(OUT)/onboarding-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/onboarding-test
 
 tiling-test:
-	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/tiling/geometry.c $(GEOMETRY_SOURCES) $(LIBS) -o build/geometry-test
-	UBSAN_OPTIONS=halt_on_error=1 build/geometry-test
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/tiling/model.c $(MODEL_SOURCES) $(LIBS) -o build/model-test
-	UBSAN_OPTIONS=halt_on_error=1 build/model-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/tiling/geometry.c $(GEOMETRY_SOURCES) $(LIBS) -o $(OUT)/geometry-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/geometry-test
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/tiling/model.c $(MODEL_SOURCES) $(LIBS) -o $(OUT)/model-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/model-test
 
 recovery-test:
-	mkdir -p build
-	$(CC) $(FLAGS) tests/integration/ipc.c src/shared/child.c $(LIBS) -o build/ipc-test
-	build/ipc-test
-	ORBIT_WORKER_EXIT=1 build/ipc-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) tests/integration/ipc.c src/shared/child.c $(LIBS) -o $(OUT)/ipc-test
+	$(OUT)/ipc-test
+	ORBIT_WORKER_EXIT=1 $(OUT)/ipc-test
 
 config-test: all
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/config/reload.c $(CONFIG_SOURCES) $(LIBS) -o $(OUT)/reload-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/reload-test
 	$(BIN) --check-config tests/fixtures/example.toml >/dev/null
 	$(BIN) --check-config tests/fixtures/tree.toml >/dev/null
 	@status=0; $(BIN) --check-config tests/fixtures/invalid.toml || status=$$?; test "$$status" -eq 1
@@ -140,6 +143,7 @@ verify: test
 	$(MAKE) capture-test
 	$(MAKE) overview-test
 	$(MAKE) clipboard-test
+	$(MAKE) workflow-test
 
 .PHONY: live-test
 live-test: all
@@ -194,18 +198,18 @@ framework-test lifecycle-test:
 
 .PHONY: overview-test
 overview-test:
-	mkdir -p build
-	$(CC) $(FLAGS) tests/tiling/overview.c $(MANAGER_TEST_SOURCES) $(LIBS) -o build/overview-test
-	build/overview-test
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) tests/tiling/overview.c $(MANAGER_TEST_SOURCES) $(LIBS) -o $(OUT)/overview-test
+	$(OUT)/overview-test
 
 .PHONY: capture-test
 capture-test: all
-	mkdir -p build
-	$(CC) $(FLAGS) -g -fsanitize=address,undefined tests/screenshots/capture.c $(LIBS) -o build/capture-test
-	UBSAN_OPTIONS=halt_on_error=1 build/capture-test
-	$(CC) $(FLAGS) tests/screenshots/worker.c $(WORKER_TEST_SOURCES) $(LIBS) -o build/worker-test
-	build/worker-test --history
-	build/worker-test --capture </dev/null
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -g -fsanitize=address,undefined tests/screenshots/capture.c $(LIBS) -o $(OUT)/capture-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/capture-test
+	$(CC) $(FLAGS) tests/screenshots/worker.c $(WORKER_TEST_SOURCES) $(LIBS) -o $(OUT)/worker-test
+	$(OUT)/worker-test --history
+	$(OUT)/worker-test --capture </dev/null
 
 
 .PHONY: docs-check
@@ -214,7 +218,7 @@ docs-check:
 
 CLANG_FORMAT ?= clang-format
 CLANG_TIDY ?= clang-tidy
-FORMAT_FILES ?= $(SOURCES) $(HEADERS) $(sort $(shell find tests -name '*.c' -o -name '*.h'))
+FORMAT_FILES ?= $(SOURCES) $(HEADERS) tests/onboarding/workflow.m $(sort $(shell find tests -name '*.c' -o -name '*.h'))
 
 .PHONY: lint format format-check
 lint:
@@ -225,3 +229,38 @@ format:
 
 format-check:
 	@$(CLANG_FORMAT) --style=file --dry-run --Werror $(FORMAT_FILES)
+
+.PHONY: item-test coverage
+item-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/item.c src/clipboard/item.c $(LIBS) -o $(OUT)/item-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/item-test
+
+coverage: SUITE = test
+coverage-full: SUITE = verify
+.PHONY: coverage-full
+coverage coverage-full:
+	@mkdir -p build/$@
+	@rm -rf build/$@/bin build/$@/raw build/$@/html build/$@/totals.json
+	@mkdir -p build/$@/raw
+	LLVM_PROFILE_FILE="$(CURDIR)/build/$@/raw/%p-%m.profraw" $(MAKE) $(SUITE) OUT=build/$@/bin FLAGS="$(FLAGS) -O0 -fprofile-instr-generate -fcoverage-mapping"
+	xcrun llvm-profdata merge -sparse -failure-mode=any build/$@/raw/*.profraw -o build/$@/run.profdata
+	python3 -B tests/architecture/coverage_report.py build/$@
+
+.PHONY: visual-test workflow-test resource-test check
+visual-test: workflow-test
+workflow-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) tests/onboarding/workflow.m src/onboarding/onboarding.c $(CONFIG_SOURCES) $(LIBS) -o $(OUT)/workflow-test
+	$(OUT)/workflow-test
+
+resource-test:
+	@rm -f build/resource.json
+	ORBIT_SOAK_SEED=418 ORBIT_SOAK_DURATION=5 ORBIT_SOAK_OUT=build/resource.json $(MAKE) soak-test
+	python3 -B tests/performance/resource_check.py build/resource.json
+
+check: docs-check format-check lint guard-test coverage resource-test
+
+.PHONY: guard-test
+guard-test:
+	cd tests && python3 -B -m architecture.test_quality
