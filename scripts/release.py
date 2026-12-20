@@ -43,7 +43,7 @@ def output(*args):
     return subprocess.check_output(args, text=True).strip()
 
 
-def fetch_sdk(stage, channel):
+def fetch_sdk(stage):
     archive = BUILD / f"Sparkle-{SDK}.tar.xz"
     if not archive.exists():
         tmp = stage / archive.name
@@ -55,15 +55,6 @@ def fetch_sdk(stage, channel):
     sdk = stage / "sdk"
     sdk.mkdir()
     run("tar", "xf", archive, "-C", sdk)
-    keys = (sdk / "bin/generate_keys", "--account", channel.identifier)
-    if channel == DEV and os.environ.get("GITHUB_ACTIONS"):
-        # Import only on the disposable macOS runner. Keep secrets out of subprocess arguments.
-        key = stage / "dev-key"
-        key.write_text(os.environ.pop("ORBIT_DEV_SPARKLE_KEY"))
-        run(*keys, "-f", key)
-        key.unlink()
-    if output(*keys, "-p") != channel.key:
-        raise SystemExit("Missing or incorrect Orbit update signing key")
     return sdk
 
 
@@ -106,7 +97,16 @@ def build_app(stage, channel, version, identity, sdk=None):
 
 
 def package(stage, version, identity, channel=STABLE):
-    sdk = fetch_sdk(stage, channel)
+    # Do not pass the CI secret to the compiler, app, or download tools.
+    secret = None
+    if channel == DEV and os.environ.get("GITHUB_ACTIONS"):
+        secret = os.environ.pop("ORBIT_DEV_SPARKLE_KEY")
+        if not secret:
+            raise SystemExit("Missing Dev update signing key")
+    sdk = fetch_sdk(stage)
+    signing = ("--account", channel.identifier)
+    if not secret and output(sdk / "bin/generate_keys", *signing, "-p") != channel.key:
+        raise SystemExit("Missing or incorrect Orbit update signing key")
     app = build_app(stage, channel, version, identity, sdk)
     dist = stage / "dist"
     dist.mkdir()
@@ -127,7 +127,13 @@ def package(stage, version, identity, channel=STABLE):
             f"<p>{summary}</p><p>Experimental main build. Features may change.</p>")
     tag = "dev" if channel == DEV else f"v{version}"
     prefix = f"{URL}/download/{tag}/"
-    run(sdk / "bin/generate_appcast", "--account", channel.identifier,
+    if secret:
+        # Only Sparkle needs access. The private staging directory is removed on exit.
+        key = stage / "dev-key"
+        key.touch(mode=0o600)
+        key.write_text(secret)
+        signing = ("--ed-key-file", key)
+    run(sdk / "bin/generate_appcast", *signing,
         "--download-url-prefix", prefix, "--maximum-deltas", "0", dist)
     feed = dist / "appcast.xml"
     tree = ET.parse(feed)
@@ -138,7 +144,7 @@ def package(stage, version, identity, channel=STABLE):
         raise SystemExit("Unexpected channel in signed appcast")
     if item.findtext(ns + "version") != version or enclosure.get("url") != prefix + archive.name:
         raise SystemExit("Appcast version or download URL mismatch")
-    verify = (sdk / "bin/sign_update", "--account", channel.identifier, "--verify")
+    verify = (sdk / "bin/sign_update", *signing, "--verify")
     run(*verify, archive, enclosure.attrib[ns + "edSignature"])
     run(*verify, feed)
     destination = BUILD / "dev" if channel == DEV else BUILD
