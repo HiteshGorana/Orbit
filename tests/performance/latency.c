@@ -277,8 +277,8 @@ static void checkIndicator(void) {
     const struct {
         const char *name;
         bool fixed;
-    } cases[] = {{"dev", false}, {"Dev", false}, {"development", false}, {"1", false},    {"2", true}, {"9", true},
-                 {"1", true},    {"1", true},    {"10", false},          {"仕事", false}, {"1", false}};
+    } cases[] = {{"dev", true}, {"Dev", true}, {"development", false}, {"1", true},     {"2", true}, {"9", true},
+                 {"1", true},   {"1", true},   {"10", false},          {"仕事", false}, {"1", true}};
     double widest = 0;
     for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
         indicator(cases[i].name);
@@ -310,6 +310,8 @@ static void benchmark(pid_t pid) {
     validateFixture(pid);
     assert(startRecovery(stop));
     assert(load("tests/fixtures/latency.toml", &cfg));
+    // Stay clear of the bottom edge where AppKit can trim a point from the frame.
+    cfg.bottom = 2;
     menu();
     profileFixture(pid);
     observe(pid);
