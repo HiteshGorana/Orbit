@@ -111,7 +111,11 @@ Two forms of state serve different purposes.
 
 ## Capture worker
 
-The manager calls `capture_worker.h` to start `--capture`.
+The manager requests initial screen recording access before suspending shortcuts.
+If the request returns false, it leaves the system prompt alone. On subsequent attempts
+the worker checks access and offers System Settings if needed.
+The manager calls `capture_worker.h` to start `--capture`. The worker keeps its windows
+hidden and defers mouse interception until all display images arrive.
 The worker module owns the PID and saved styles. Its completion closes the reply
 descriptor before handing control back to the manager to restore shortcuts.
 Both recovery and capture use `shared/child.h` to observe process exit. If dispatch

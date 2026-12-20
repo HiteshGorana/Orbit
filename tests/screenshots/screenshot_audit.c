@@ -112,7 +112,6 @@ static void openSyntheticSession(CGImageRef img, CGRect bounds, id board) {
     editor.active = s;
     editor.finished = auditFinished;
     prepareEditor();
-    startSelection();
     received(++generation, 0, img);
     assert(s->window && s->view && GET(s->window, "contentView") == s->view);
     assert(MSG(BOOL, s->window, "isVisible"));

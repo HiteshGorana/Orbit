@@ -537,10 +537,27 @@ int main(void) {
     CGRect offscreen = editor.screens[0].frame;
     CGPoint mouse = MSG(CGPoint, CLS("NSEvent"), "mouseLocation");
     editor.screens[0].frame.origin = CGPointMake(mouse.x - 450, mouse.y - 300);
-    startSelection();
     id prepared = editor.screens[0].window;
     assert(!singleDisplayConfig());
-    assert(prepared && editor.screens[1].window && editor.monitor);
+    assert(prepared && editor.screens[1].window && !editor.monitor);
+    assert(!editor.tap && !editor.activationObserver && !MSG(BOOL, prepared, "isVisible"));
+    // The second display finishes first. Late replies from the previous
+    // session must neither start acquisition nor complete the first display.
+    CGImageRef retina = fixture(2);
+    received(token, 1, retina);
+    captureDisplays(NULL, token - 1);
+    received(token - 1, 0, retina);
+    assert(editor.ready == 1 && !editor.monitor && !editor.tap && editor.awaitingFrames);
+    for (size_t i = 0; i < editor.count; i++)
+        assert(!MSG(BOOL, editor.screens[i].window, "isOpaque"));
+    assert(!editor.screens[0].image && editor.screens[1].image == retina);
+    CGImageRelease(retina);
+    CGImageRef standard = fixture(1);
+    received(token, 0, standard);
+    assert(!editor.awaitingFrames && MSG(BOOL, prepared, "isOpaque"));
+    CGImageRelease(standard);
+    assert(editor.ready == 2 && editor.screens[1].window);
+    assert(editor.monitor && editor.screens[0].window == prepared);
     assert(editor.aim == editor.screens);
     // AppKit can restore the arrow during activation without sending a mouse move.
     MSG(void, GET(CLS("NSCursor"), "arrowCursor"), "set");
@@ -553,23 +570,6 @@ int main(void) {
     assert(CGSizeEqualToSize(cursorSize, CGSizeMake(25, 25)));
     assert(CGPointEqualToPoint(MSG(CGPoint, cursor, "hotSpot"), CGPointMake(12.5, 12.5)));
     editor.screens[0].frame = offscreen;
-    // The second display finishes first. Late replies from the previous
-    // session must neither start acquisition nor complete the first display.
-    CGImageRef retina = fixture(2);
-    received(token, 1, retina);
-    captureDisplays(NULL, token - 1);
-    received(token - 1, 0, retina);
-    assert(editor.ready == 1 && editor.monitor && editor.awaitingFrames);
-    for (size_t i = 0; i < editor.count; i++)
-        assert(!MSG(BOOL, editor.screens[i].window, "isOpaque"));
-    assert(!editor.screens[0].image && editor.screens[1].image == retina);
-    CGImageRelease(retina);
-    CGImageRef standard = fixture(1);
-    received(token, 0, standard);
-    assert(!editor.awaitingFrames && MSG(BOOL, prepared, "isOpaque"));
-    CGImageRelease(standard);
-    assert(editor.ready == 2 && editor.screens[1].window);
-    assert(editor.monitor && editor.screens[0].window == prepared);
     // Mouse moves can arrive in the key window's coordinates across displays.
     Surface *first = editor.screens, *second = first + 1;
     mouseEvent(first->window, Moved, CGPointMake(1000, 300));
@@ -653,7 +653,6 @@ int main(void) {
     editor.screens->scale = 1;
     CGImageRef image = fixture(1);
     prepareEditor();
-    startSelection();
     if (__builtin_available(macOS 26.0, *)) {
         Surface *screen = editor.screens;
         CGRect savedFrame = screen->frame;
@@ -669,14 +668,14 @@ int main(void) {
         screen->scale = 1;
     }
     receivedSingleDisplay(generation - 1, NULL);
-    assert(!editor.ready && editor.monitor && editor.awaitingFrames);
+    assert(!editor.ready && !editor.monitor && !editor.tap && editor.awaitingFrames);
+    assert(!MSG(BOOL, editor.screens->window, "isVisible"));
+    receivedSingleDisplay(generation, image);
+    assert(editor.ready == 1 && editor.monitor);
+    CGImageRelease(image);
     mouseEvent(editor.screens->window, LeftDown, CGPointMake(100, 100));
     mouseEvent(editor.screens->window, Dragged, CGPointMake(720, 460));
     mouseEvent(editor.screens->window, LeftUp, CGPointMake(720, 460));
-    assert(!editor.toolbar && CGRectEqualToRect(editor.crop, CGRectMake(100, 100, 620, 360)));
-    receivedSingleDisplay(++generation, image);
-    assert(editor.ready == 1 && editor.monitor);
-    CGImageRelease(image);
     assert(editor.toolbar && CGRectEqualToRect(editor.crop, CGRectMake(100, 100, 620, 360)));
     choosePencil(MeasurePixels);
     gesture(editor.active, CGPointMake(160, 270), CGPointMake(310, 270));
@@ -701,21 +700,18 @@ int main(void) {
     received(token, 1, NULL);
     cancelCapture();
     assert(completions == 2);
-    // Escape must discard a queued copy and any late frame.
+    // Cancellation during a system prompt must keep late frames from activating the editor.
     editor = (Editor){.finished = finished, .screens = calloc(1, sizeof(Surface)), .count = 1, .hover = -1};
     editor.screens->bounds = CGRectMake(0, 0, 900, 600);
     editor.screens->frame = offscreen;
     editor.screens->scale = 1;
     token = ++generation;
     prepareEditor();
-    startSelection();
-    mouseEvent(editor.screens->window, LeftDown, CGPointMake(30, 40));
-    mouseEvent(editor.screens->window, LeftUp, CGPointMake(150, 140));
-    assert(CGRectEqualToRect(editor.crop, CGRectMake(30, 40, 120, 100)));
-    checkKey(kVK_ANSI_C, kCGEventFlagMaskCommand);
-    assert(editor.copyWhenReady && !copyNotice);
-    checkKey(kVK_Escape, 0);
-    receivedSingleDisplay(token, NULL);
+    assert(!editor.tap && !editor.monitor && !editor.activationObserver);
+    cancelCapture();
+    image = fixture(1);
+    receivedSingleDisplay(token, image);
+    CGImageRelease(image);
     assert(!captureActive() && !editor.monitor && !editor.activationObserver && !copyNotice && completions == 3);
     checkAmbiguousScroll();
     checkScrollLines();

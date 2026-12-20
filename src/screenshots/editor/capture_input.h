@@ -11,11 +11,6 @@ static id editorKey(id event) {
                              .active = editor.active != NULL,
                              .hasCrop = !CGRectIsEmpty(editor.crop)};
     enum CaptureKeyAction action = resolveCaptureKey(state, key, mods);
-    if (editor.awaitingFrames && action != KeyEscape) {
-        if (action == KeyCopy && state.hasCrop)
-            editor.copyWhenReady = true;
-        return NULL;
-    }
     switch (action) {
     case KeyPass:
         return event;
@@ -97,8 +92,6 @@ static id route(id event) {
         if (!screen)
             return event;
     }
-    if (editor.awaitingFrames && editor.gesture == Idle && !CGRectIsEmpty(editor.crop))
-        return NULL;
     if (editor.field) {
         if (type != LeftDown)
             return event;

@@ -2,7 +2,7 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
-On macOS 14 or later, press **⇧⌘X** or choose **Capture Screenshot** above **Shortcuts** in the Orbit menu. An existing binding for that combination takes precedence. Orbit requests Screen Recording access when you first try to capture a screenshot. If needed, allow Orbit under **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen it.
+On macOS 14 or later, press **⇧⌘X** or choose **Capture Screenshot** above **Shortcuts** in the Orbit menu. An existing binding for that combination takes precedence. Orbit requests Screen Recording access when you first try to capture a screenshot. Complete the macOS prompt before selecting a region. If the editor doesn’t open after you grant access, press **⇧⌘X** again. If needed, enable the app you’re using (Orbit, Orbit Dev or Orbit Local) under **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen it.
 
 Drag a region on any one display. The badge shows the output size in pixels. Drag a handle to resize the region, or drag inside it with no drawing tool active to reposition the crop. Starting a new selection outside the region clears its annotations.
 

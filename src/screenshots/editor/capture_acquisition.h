@@ -49,8 +49,9 @@ static void received(unsigned token, size_t index, CGImageRef image) {
         ONE(void, editor.screens[i].window, "setOpaque:", BOOL, YES);
         redraw(&editor.screens[i]);
     }
-    if (editor.copyWhenReady)
-        perform(Copy);
+    // ScreenCaptureKit can still be asking for consent after preflight succeeds.
+    // Only take focus and intercept clicks once every display has delivered an image.
+    showEditor();
 }
 static void captureDisplays(id content, unsigned token) {
     if (token != generation)
@@ -149,10 +150,6 @@ static bool captureSingleDisplay(unsigned token) {
     }
     return false;
 }
-static void startSelection(void) {
-    editor.awaitingFrames = true;
-    showEditor();
-}
 void beginCapture(void (*finished)(void), id icon) {
     if (captureActive())
         return;
@@ -169,7 +166,7 @@ void beginCapture(void (*finished)(void), id icon) {
         failure("Screenshot capture requires macOS 14 or later.");
         return;
     }
-    bool authorized = CGPreflightScreenCaptureAccess() || CGRequestScreenCaptureAccess();
+    bool authorized = CGPreflightScreenCaptureAccess();
     if (generation != token)
         return;
     if (!authorized) {
@@ -197,11 +194,13 @@ void beginCapture(void (*finished)(void), id icon) {
     }
     // Bound the time that a stalled capture can suspend mode bindings.
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      if (token == generation && editor.awaitingFrames)
-          failure("Screen capture timed out. Try again.");
+      if (token == generation && editor.awaitingFrames) {
+          // A system consent prompt may still be open. Never take focus from it.
+          fprintf(stderr, "Screen capture timed out. Try again.\n");
+          cancelCapture();
+      }
     });
     if (!captureSingleDisplay(token))
         requestDisplays(token);
     prepareEditor();
-    startSelection();
 }

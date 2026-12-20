@@ -86,6 +86,17 @@ static void captureAction(id self, SEL action, id sender) {
     (void)action;
     if (quitting || captureRunning())
         return;
+    // Keep the system prompt with the long-lived manager. A false result can
+    // mean macOS is still showing it, so don't activate a second dialog over it.
+    if (__builtin_available(macOS 14.0, *)) {
+        id defaults = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+        id key = STR("RequestedScreenCaptureAccess");
+        if (!ONE(BOOL, defaults, "boolForKey:", id, key) && !CGPreflightScreenCaptureAccess()) {
+            ((void (*)(id, SEL, BOOL, id))objc_msgSend)(defaults, sel_registerName("setBool:forKey:"), YES, key);
+            if (!CGRequestScreenCaptureAccess())
+                return;
+        }
+    }
     dismissHUD();
     // Let the editor receive Escape and typing even in a custom binding mode.
     clearKeysFrom(0);

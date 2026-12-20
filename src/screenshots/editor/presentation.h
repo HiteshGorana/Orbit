@@ -18,6 +18,7 @@ static id noLayerActions(void) {
     return actions;
 }
 static void prepareEditor(void) {
+    editor.awaitingFrames = true;
     static Class windowClass, hostClass, overlayClass;
     if (!windowClass) {
         windowClass = objc_allocateClassPair(CLS("NSWindow"), "OrbitCaptureWindow", 0);

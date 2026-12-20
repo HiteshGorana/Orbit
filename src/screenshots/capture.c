@@ -61,7 +61,7 @@ typedef struct {
     CGRect cropStart, ratioBase;
     int ratio;
     bool cropping, choosingRatio;
-    bool trackingMenu, awaitingFrames, copyWhenReady;
+    bool trackingMenu, awaitingFrames;
     CFIndex caret;
     bool draftAll;
     id contextPanel, actions[ActionCount], swatch, layerPanel, rows[LayerCount];

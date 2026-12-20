@@ -15,6 +15,7 @@ Read this guide for changes to `src/capture_worker.h` as well.
 - `src/capture_worker.c` owns the PID and style exchange. Keep menu and shortcut restoration in the manager.
 - Launch capture workers through `src/capture_worker.h`.
   Keep worker stdout available for the style reply. Send diagnostics to stderr.
+- Keep editor windows hidden and input hooks inactive until all capture frames arrive so macOS consent stays clickable.
 - Preserve redactions in previews and both ordinary and scrolling exports.
   Check the final pixels when changing cropping, scaling or compositing.
 - Keep selection handles, toolbars and other editor controls out of exported images.

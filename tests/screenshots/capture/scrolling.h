@@ -216,7 +216,6 @@ static void checkScrollOutput(bool horizontal, bool reverse) {
     CGRect start = CGRectMake(horizontal && reverse ? 300 : 0, !horizontal && reverse ? 300 : 0, 900, 600);
     CGImageRef first = fixture(1); // Deliberately unrelated frozen desktop.
     prepareEditor();
-    startSelection();
     received(++generation, 0, first);
     CGImageRelease(first);
     id board = GET(CLS("NSPasteboard"), "pasteboardWithUniqueName");
