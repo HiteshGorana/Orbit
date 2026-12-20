@@ -11,12 +11,12 @@ In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the 
 | ⌥ Z | Undo the last layout change |
 | ⌥ ⇧ Z | Redo the last undone change |
 | ⇧ ⌘ X | Capture and annotate a screenshot |
-| ⌥ 1 or ⌥ 2 | Switch to the numbered workspace |
-| ⌃ ⌥ 1 or ⌃ ⌥ 2 | Send the focused window there and stay on the current workspace |
+| ⌥ 1–9 | Switch to the numbered workspace |
+| ⌃ ⌥ 1–9 | Send the focused window there and stay on the current workspace |
 | ⌥ S | Prepare a split perpendicular to the current group for the next window |
 | ⌥ ⇧ S | Swap with the next window in depth-first order, wrapping at the end |
 | ⌥ D | Switch to the `dev` workspace, creating it if needed |
-| ⌃ ⌥ D | Send the focused window to `dev` |
+| ⌥ ⇧ D | Send the focused window to `dev` |
 | ⌥ ⇧ ; then Esc | Enter service mode, reload the config, and return to main mode |
 
 When a resize binding exits service mode, the HUD shows the direction and amount, such as **Grow width by 50**. A smart resize omits the axis.
@@ -25,7 +25,7 @@ When a resize binding exits service mode, the HUD shows the direction and amount
 
 1. Start with two tiled windows side by side on workspace 1.
 2. Focus the right window, press **⌥ S**, then open a third window. The two right windows should stack vertically while the left window keeps its full height.
-3. Press **⌥ ⇧ S** to swap windows. Press **⌃ ⌥ D** to send the focused window to `dev`.
+3. Press **⌥ ⇧ S** to swap windows. Press **⌥ ⇧ D** to send the focused window to `dev`.
 4. Press **⌥ D** to follow it. The menu bar should show `D`. Press **⌥ 1** to return.
 
 ## Manual tiling

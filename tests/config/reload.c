@@ -40,6 +40,6 @@ int main(void) {
     }
     assert(valid(&cfg, "resize width -10000"));
     assert(valid(&cfg, "swap --swap-focus --wrap-around right"));
-    assert(load(NULL, &cfg) && cfg.n == 2 && cfg.pad == 30);
+    assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 50);
     return 0;
 }

@@ -87,8 +87,8 @@ With the recommended settings, try these shortcuts. Open **Shortcuts** in the me
 
 | Shortcut | Action |
 | --- | --- |
-| ⌥ 1 or ⌥ 2 | Switch workspaces |
-| ⌃ ⌥ 1 or ⌃ ⌥ 2 | Send the focused window to that workspace |
+| ⌥ 1–9 | Switch workspaces |
+| ⌃ ⌥ 1–9 | Send the focused window to that workspace |
 | ⌥ Z / ⌥ ⇧ Z | Undo or redo a layout change |
 | ⌃ ⌥ V | Open Clipboard History |
 | ⌃ ⌥ N | Show or hide Scratchpad |

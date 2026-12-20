@@ -7,21 +7,73 @@ Orbit reads `~/.config/orbit/config.toml`. On the first regular launch after upg
 Without a file, Orbit uses these defaults. To customize them, create the directory, save this example as `~/.config/orbit/config.toml` and restart.
 
 ```toml
-persistent-workspaces = ["1", "2"]
+enable-normalization-flatten-containers = true
+enable-normalization-opposite-orientation-for-nested-containers = true
+accordion-padding = 30
+default-root-container-layout = "tiles"
+default-root-container-orientation = "auto"
+persistent-workspaces = ["1", "2", "3", "4", "5", "6", "7", "8", "9"]
+
+gaps.inner.horizontal = 6
+gaps.inner.vertical = 6
+gaps.outer.left = 0
+gaps.outer.bottom = 0
+gaps.outer.top = 0
+gaps.outer.right = 0
 
 [mode.main.binding]
-alt-1 = "workspace 1"
-alt-2 = "workspace 2"
-ctrl-alt-1 = "move-node-to-workspace 1"
-ctrl-alt-2 = "move-node-to-workspace 2"
 alt-s = "split opposite"
 alt-shift-s = "swap --wrap-around dfs-next"
 alt-d = "workspace dev"
-ctrl-alt-d = "move-node-to-workspace dev"
+alt-shift-d = "move-node-to-workspace dev"
+alt-slash = "layout tiles horizontal vertical"
+alt-comma = "layout accordion horizontal vertical"
+alt-h = "focus left"
+alt-j = "focus down"
+alt-k = "focus up"
+alt-l = "focus right"
+alt-shift-h = "move left"
+alt-shift-j = "move down"
+alt-shift-k = "move up"
+alt-shift-l = "move right"
+alt-minus = "resize smart -50"
+alt-equal = "resize smart +50"
+alt-1 = "workspace 1"
+alt-2 = "workspace 2"
+alt-3 = "workspace 3"
+alt-4 = "workspace 4"
+alt-5 = "workspace 5"
+alt-6 = "workspace 6"
+alt-7 = "workspace 7"
+alt-8 = "workspace 8"
+alt-9 = "workspace 9"
+ctrl-alt-1 = "move-node-to-workspace 1"
+ctrl-alt-2 = "move-node-to-workspace 2"
+ctrl-alt-3 = "move-node-to-workspace 3"
+ctrl-alt-4 = "move-node-to-workspace 4"
+ctrl-alt-5 = "move-node-to-workspace 5"
+ctrl-alt-6 = "move-node-to-workspace 6"
+ctrl-alt-7 = "move-node-to-workspace 7"
+ctrl-alt-8 = "move-node-to-workspace 8"
+ctrl-alt-9 = "move-node-to-workspace 9"
+ctrl-alt-left = "workspace --wrap-around prev"
+ctrl-alt-right = "workspace --wrap-around next"
+alt-f = "fullscreen"
+alt-shift-f = "layout floating tiling"
+alt-b = "balance-sizes"
+alt-tab = "workspace-back-and-forth"
+alt-shift-tab = "move-workspace-to-monitor --wrap-around next"
 alt-shift-semicolon = "mode service"
 
 [mode.service.binding]
 esc = ["reload-config", "mode main"]
+r = ["flatten-workspace-tree", "mode main"]
+f = ["layout floating tiling", "mode main"]
+backspace = ["close-all-windows-but-current", "mode main"]
+alt-shift-h = ["join-with left", "mode main"]
+alt-shift-j = ["join-with down", "mode main"]
+alt-shift-k = ["join-with up", "mode main"]
+alt-shift-l = ["join-with right", "mode main"]
 ```
 
 If you import a configuration, include at least one shortcut in `[mode.main.binding]`. To inspect the parsed bindings without registering shortcuts, run this from the repository root after building.

@@ -4,7 +4,7 @@ Default and built-in keyboard shortcuts for Orbit. Window management bindings ar
 
 ## First launch
 
-The recommended settings provide **⌥1**, **⌥2** and **⌥D** for workspaces 1, 2 and dev. Add **⌃** to move the focused window there. **⌥S** splits in the opposite direction and **⌥⇧S** swaps with the next window. **⌥⇧;** enters service mode, where Escape reloads settings and returns to main mode. The longer list below includes examples that require a custom configuration.
+The recommended settings configure persistent workspaces `1`–`9` with 6 px inner gaps, plus the `dev` workspace and the bindings listed under Workspaces, Move Windows, Direction Keys, Layout and Service Mode below (**⌥1–9** / **⌥D** to switch, **⌃⌥1–9** / **⌥⇧D** to move, **⌥⇧;** for service mode). Undo (**⌥Z**) and Redo (**⌥⇧Z**) are built in.
 
 ## Workspaces
 
@@ -24,7 +24,7 @@ The recommended settings provide **⌥1**, **⌥2** and **⌥D** for workspaces 
 
 | Action | Shortcut |
 | --- | --- |
-| Move to `dev` | `⌃ ⌥ D` |
+| Move to `dev` | `⌥ ⇧ D` |
 | Move to workspace `1`–`9` | `⌃ ⌥ 1`–`9` |
 
 ## Direction Keys (`H` Left, `J` Down, `K` Up, `L` Right)
