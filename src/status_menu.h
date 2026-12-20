@@ -9,7 +9,7 @@ static void addUpdates(id menu) {
     id controller = GET(CLS("SPUStandardUpdaterController"), "alloc");
     SEL init = sel_registerName("initWithUpdaterDelegate:userDriverDelegate:");
     updateController = ((id (*)(id, SEL, id, id))objc_msgSend)(controller, init, NULL, NULL);
-    updateItem = menuEntry(menu, updateController, "Check for Updates…", "checkForUpdates:");
+    updateItem = menuEntry(menu, updateController, UPDATE_TITLE, "checkForUpdates:");
 }
 #endif
 
@@ -205,6 +205,36 @@ static BOOL reopenOrbit(id self, SEL action, id sender, BOOL visible) {
 }
 
 #include "app/welcome_hint.h"
+#ifdef ORBIT_DEV
+#include <spawn.h>
+extern char **environ;
+
+static bool stableInstalled(void) {
+    id bundle = ONE(id, CLS("NSBundle"), "bundleWithPath:", id, STR("/Applications/Orbit.app"));
+    return ONE(BOOL, GET(bundle, "bundleIdentifier"), "isEqualToString:", id, STR(OTHER_ID));
+}
+
+static void switchToStable(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    if (!stableInstalled())
+        return;
+    // Older stable builds cannot wait for our manager lock. Launch only after normal exit.
+    char pid[32];
+    snprintf(pid, sizeof pid, "%d", getpid());
+    char *args[] = {"/bin/sh",
+                    "-c",
+                    "i=0; while kill -0 \"$1\" 2>/dev/null; do i=$((i+1)); [ $i -lt 100 ] || exit 1; "
+                    "/bin/sleep 0.1; done; exec /usr/bin/open /Applications/Orbit.app",
+                    "orbit-switch",
+                    pid,
+                    NULL};
+    pid_t child;
+    if (!posix_spawn(&child, args[0], NULL, NULL, args, environ))
+        stop();
+}
+#endif
 static void menu(void) {
     item = ONE(id, GET(CLS("NSStatusBar"), "systemStatusBar"), "statusItemWithLength:", double, -1.);
     MSG(id, item, "retain");
@@ -235,6 +265,9 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("popoverDidClose:"), (IMP)timerClosed, "v@:@");
     class_addMethod(cls, sel_registerName("applicationShouldHandleReopen:hasVisibleWindows:"), (IMP)reopenOrbit,
                     __OBJC_BOOL_IS_BOOL ? "B@:@B" : "c@:@c");
+#ifdef ORBIT_DEV
+    class_addMethod(cls, sel_registerName("switchToStable:"), (IMP)switchToStable, "v@:@");
+#endif
     objc_registerClassPair(cls);
     id target = GET(cls, "new");
     ONE(void, app, "setDelegate:", id, target);
@@ -243,6 +276,20 @@ static void menu(void) {
     loadPanelPreferences();
     ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, menu, "setDelegate:", id, target);
+#if defined(ORBIT_DEV) || defined(ORBIT_RELEASE)
+    id info = GET(GET(CLS("NSBundle"), "mainBundle"), "infoDictionary");
+#ifdef ORBIT_DEV
+    id revision = ONE(id, info, "objectForKey:", id, STR("OrbitRevision"));
+#else
+    id revision = ONE(id, info, "objectForKey:", id, STR("CFBundleShortVersionString"));
+#endif
+    char label[96];
+    snprintf(label, sizeof label, ORBIT_NAME "   ·   %s",
+             revision ? MSG(const char *, revision, "UTF8String") : "Local");
+    id heading = menuEntry(menu, NULL, label, NULL);
+    ONE(void, heading, "setEnabled:", BOOL, NO);
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+#endif
     menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
     id hudItem = menuEntry(menu, target, "Switching HUD", "toggleHUD:");
     ONE(void, hudItem, "setState:", long, !hudDisabled);
@@ -280,11 +327,15 @@ static void menu(void) {
     ONE(void, capture, "setAccessibilityLabel:", id, STR("Capture Screenshot, Shift Command X"));
     ONE(void, clipItem, "setAccessibilityLabel:", id, STR("Clipboard History, Control Option V"));
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    menuEntry(menu, target, "Welcome to Orbit…", "welcome:");
+    menuEntry(menu, target, "Welcome to " ORBIT_NAME "…", "welcome:");
 #ifdef ORBIT_RELEASE
     addUpdates(menu);
 #endif
-    menuEntry(menu, target, "Quit Orbit", "quit:");
+#ifdef ORBIT_DEV
+    if (stableInstalled())
+        menuEntry(menu, target, "Switch to Stable", "switchToStable:");
+#endif
+    menuEntry(menu, target, "Quit " ORBIT_NAME, "quit:");
     ONE(void, item, "setMenu:", id, menu);
     MSG(void, menu, "release");
     loadPomodoro(timerEntry);

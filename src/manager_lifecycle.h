@@ -84,7 +84,9 @@ static void trapSignal(int sig) {
 static int acquireManagerLock(const char *file) {
     int fd = open(file, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
     if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) {
+        int error = errno;
         close(fd);
+        errno = error;
         return -1;
     }
     return fd;
@@ -93,7 +95,7 @@ static int acquireManagerLock(const char *file) {
 static void startupError(const char *reason) {
     fprintf(stderr, "%s\n", reason);
     id alert = GET(CLS("NSAlert"), "new");
-    ONE(void, alert, "setMessageText:", id, STR("Orbit couldn’t start"));
+    ONE(void, alert, "setMessageText:", id, STR(ORBIT_NAME " couldn’t start"));
     ONE(void, alert, "setInformativeText:", id, STR(reason));
     ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
     MSG(long, alert, "runModal");
@@ -111,6 +113,8 @@ static void saveSetup(SetupResult result) {
         toggleLogin(NULL, NULL, loginItem);
 }
 
+#include "app/channel_switch.h"
+
 static int runManager(const char *home, id pool, const SetupResult *choices) {
     id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace"), apps = GET(workspace, "runningApplications");
     unsigned long count = MSG(unsigned long, apps, "count");
@@ -122,7 +126,15 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     char lock[PATH_MAX];
     // Share the manager lock with AeroC so both cannot tile the same windows.
     snprintf(lock, sizeof lock, "%s/Library/Caches/local.aeroc.lock", home);
-    if (acquireManagerLock(lock) < 0) {
+    int managerLock = acquireManagerLock(lock);
+    if (managerLock < 0 && errno == EWOULDBLOCK) {
+        enum Handoff result = confirmHandoff();
+        if (result == HandoffCancelled)
+            return 0;
+        if (result == HandoffReady)
+            managerLock = acquireManagerLock(lock);
+    }
+    if (managerLock < 0) {
         startupError("Orbit couldn’t lock the window manager. Check whether Orbit or AeroC is already running.");
         return 2;
     }

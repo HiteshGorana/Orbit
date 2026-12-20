@@ -53,5 +53,8 @@ before linking another copy of the same translation unit.
 Clean up child processes, temporary files and UI resources on failure as well as success.
 A simulated shortcut or direct callback cannot establish physical keyboard behavior.
 
+The main workflow builds both local channels and runs `python3 tests/integration/channels.py`
+with temporary homes to check configuration and bundle isolation. Scratchpad tests cover both paths.
+
 For release changes, `make package VERSION=0.1.0` builds and verifies local artifacts using
 the maintainer's Keychain. Never use `make release` as a test. It runs `make test` and publishes publicly.

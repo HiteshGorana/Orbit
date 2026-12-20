@@ -234,6 +234,8 @@ scratchpad-test:
 	mkdir -p $(OUT)
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-test
+	$(CC) $(FLAGS) -DORBIT_DEV -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-dev-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-dev-test
 
 .PHONY: item-test coverage
 item-test:
@@ -277,6 +279,16 @@ release package:
 	python3 scripts/release.py $@
 
 release-executable:
-	$(CC) $(FLAGS) -DORBIT_RELEASE -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
+	$(CC) $(FLAGS) -DORBIT_RELEASE $(CHANNEL_FLAGS) -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
 		$(SOURCES) vendor/toml.c $(LIBS) -F"$(SPARKLE)" -framework Sparkle \
-		-Wl,-rpath,@executable_path/../Frameworks -o "$(BIN)"
+		-Wl,-rpath,@executable_path/../Frameworks -o "$(APP_BINARY)"
+
+.PHONY: dev dev-build dev-executable
+dev: dev-build
+	open "build/Orbit Dev.app"
+
+dev-build:
+	python3 scripts/release.py local
+
+dev-executable:
+	$(CC) $(FLAGS) -DORBIT_DEV $(SOURCES) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"

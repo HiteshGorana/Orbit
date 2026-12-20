@@ -2,7 +2,7 @@
 
 static void renderWelcome(void) {
     picture(setup.view, indicatorImage(), CGRectMake(270, 251, 44, 44));
-    centered("Welcome to Orbit", 216, 23, .3);
+    centered("Welcome to " ORBIT_NAME, 216, 23, .3);
     centered("Arrange windows automatically. Switch workspaces with your keyboard.", 190, 14, 0);
     welcomePreview();
     if (offerInstall()) {
@@ -25,7 +25,7 @@ static void configOption(bool starter) {
         if (enabled)
             snprintf(detail, sizeof detail, "%d workspaces · %d shortcuts", setup.fileSpaces, setup.fileBindings);
         else
-            strlcpy(detail, "Orbit couldn’t read this configuration.", sizeof detail);
+            strlcpy(detail, ORBIT_NAME " couldn’t read this configuration.", sizeof detail);
         caption(setup.view, detail, CGRectMake(95, 163, 286, 18), 13, -1);
         id path = caption(setup.view, "", CGRectMake(371, 175, 154, 20), 12, -1);
         ONE(void, path, "setStringValue:", id,
@@ -57,7 +57,7 @@ static void renderConfiguration(void) {
 static void renderAccess(void) {
     setup.granted = setupHasAccess();
     centered("Allow window management", 230, 22, .3);
-    centered("Orbit uses Accessibility to move and resize windows.", 199, 14, 0);
+    centered(ORBIT_NAME " uses Accessibility to move and resize windows.", 199, 14, 0);
     surface(setup.view, CGRectMake(116, 116, 352, 56), 12, uiInkColor(.045), setupColor("separatorColor"));
     symbol("accessibility", CGRectMake(136, 129, 30, 30), uiInkColor(1));
     caption(setup.view, setup.granted ? "Accessibility granted" : "Accessibility required",
@@ -67,7 +67,7 @@ static void renderAccess(void) {
         primary("Continue", Forward);
     } else {
         centered(isPreview() ? "Preview only. Your Mac’s permissions won’t change."
-                             : "Turn on Orbit in System Settings, then return here.",
+                             : "Turn on " ORBIT_NAME " in System Settings, then return here.",
                  77, 13, -1);
         primary(isPreview() ? "Simulate Access" : "Open System Settings", Settings);
         if (!isPreview())
@@ -117,7 +117,7 @@ static void renderReady(void) {
     updateTilingPreview();
     caption(setup.view, "✓   Switching HUD", CGRectMake(x + 14, 129, 180, 20), 13, 0);
     uiDivider(setup.view, CGRectMake(x + 12, 121, 177, 1));
-    caption(setup.view, "Welcome to Orbit…", CGRectMake(x + 34, 94, 162, 20), 13, 0);
+    caption(setup.view, "Welcome to " ORBIT_NAME "…", CGRectMake(x + 34, 94, 162, 20), 13, 0);
     if (!replay) {
         uiDivider(setup.view, CGRectMake(286, 86, 1, 143));
         if (CLS("SMAppService"))
@@ -125,10 +125,10 @@ static void renderReady(void) {
         setupSwitch("Enable automatic tiling", Automatic, 146, setup.result.automatic);
         caption(setup.view, "Arranges your open windows.", CGRectMake(320, 122, 230, 20), 13, -1);
     }
-    centered(isPreview() ? "Preview only. Start Orbit closes this window without saving."
-                         : "Click the workspace number in the menu bar to find Orbit.",
+    centered(isPreview() ? "Preview only. Start " ORBIT_NAME " closes this window without saving."
+                         : "Click the workspace number in the menu bar to find " ORBIT_NAME ".",
              55, 13, -1);
-    primary(replay ? "Done" : "Start Orbit", Finish);
+    primary(replay ? "Done" : "Start " ORBIT_NAME, Finish);
 }
 
 static void setupFooter(void) {

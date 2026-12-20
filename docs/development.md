@@ -6,6 +6,30 @@
 
 See [Architecture](../ARCHITECTURE.md) for process lifetimes, state ownership and dependencies, and the [test map](../tests/AGENTS.md) for suite coverage and desktop effects.
 
+## Development channel
+
+Use `make dev SIGN_IDENTITY=-` to build and open **Orbit Dev** from your checkout.
+Use `make dev-build SIGN_IDENTITY=-` to build without launching. Quit an existing Dev copy first.
+A local Dev build shares Dev preferences and notes with the downloaded Dev app. Local builds have no updater.
+`make all` continues to build with the stable identity. Use Dev to keep everyday settings separate.
+
+| | Stable | Dev |
+| --- | --- | --- |
+| Bundle ID | `local.orbit.manager` | `local.orbit.dev` |
+| Configuration | AeroSpace discovery | `~/.orbit-dev.toml` using the same syntax |
+| Notes under Application Support | `Orbit/scratchpad.txt` | `Orbit Dev/scratchpad.txt` |
+| Published updates | Daily from the latest stable release | Hourly from the rolling dev prerelease |
+
+The system pasteboard remains shared. Each manager holds its own in-memory clipboard history.
+Enable Start at Login for only your preferred channel. To switch, open the other app and confirm
+after setup. Older stable versions require **Switch to Stable** in Dev or quitting Dev first.
+
+The [Dev workflow](../.github/workflows/dev.yml) checks main pushes, builds a universal ad hoc
+app and signs the feed and archive with the dedicated `ORBIT_DEV_SPARKLE_KEY` Actions secret.
+Only the current main revision publishes. The numbered ZIP goes up before the feed switches to it.
+The dev tag anchors the download URL. Use the menu revision or prerelease notes to identify the code.
+The stable signing identity and Sparkle key stay on the signing Mac. Keep both channels’ keys distinct.
+
 ## Build and test
 
 Run `make onboarding SIGN_IDENTITY=-` to preview first launch repeatedly. The preview detects your configuration, simulates moving to Applications and lets you choose **Simulate Access** even if Accessibility is already granted. **Start Orbit** closes the preview without saving settings, registering shortcuts or starting window management. Use **Show Me** if another running window manager owns the shortcuts.

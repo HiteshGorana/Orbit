@@ -20,7 +20,13 @@ int main(void) {
     assert(!mkdir("Library", 0700));
     assert(!mkdir("Library/Application Support", 0700));
     expect(scratchNoteLoad(home), "");
-    const char *path = "Library/Application Support/Orbit/scratchpad.txt";
+#ifdef ORBIT_DEV
+    const char *folder = "Library/Application Support/Orbit Dev";
+#else
+    const char *folder = "Library/Application Support/Orbit";
+#endif
+    char path[PATH_MAX];
+    snprintf(path, sizeof path, "%s/scratchpad.txt", folder);
     expect(scratchNoteCounts(STR("")), "");
     expect(scratchNoteCounts(STR("🎯")), "1 word · 1 char");
     expect(scratchNoteCounts(STR("go\tα\r\n🎯 ")), "3 words · 8 chars");
@@ -50,7 +56,7 @@ int main(void) {
     assert(!mkdir(path, 0700));
     assert(!scratchNoteLoad(home) && !scratchNoteSave(home, STR("test")));
     assert(!rmdir(path));
-    assert(!rmdir("Library/Application Support/Orbit"));
+    assert(!rmdir(folder));
     assert(!rmdir("Library/Application Support"));
     assert(!rmdir("Library"));
     assert(!chdir("/") && !rmdir(home));

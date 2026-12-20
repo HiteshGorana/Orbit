@@ -157,9 +157,14 @@ See the [test map](tests/AGENTS.md) for fixture boundaries and desktop effects.
 
 ## Release updates
 
-Only release builds link the bundled Sparkle framework. The manager owns one updater controller
-in `status_menu.h`. Workers and onboarding never start it. Sparkle checks the latest GitHub
-Release feed daily, validates the signed feed and archive and requests user approval to install.
+The shared channel header selects product strings, install destination and note directory.
+Dev uses its own TOML file, bundle preferences, login item and permission identity.
+Opening the other channel when the lock is busy offers a normal termination request,
+then retries the same exclusive lock. Cancellation leaves the manager alone.
+The Dev menu can return to an installed stable copy after Dev exits.
+
+Only distributed builds link the bundled Sparkle framework. The manager owns one updater controller
+in `status_menu.h`. Workers and onboarding never start it. Sparkle checks the stable feed daily or the Dev prerelease feed hourly, validates the signed feed and archive and requests user approval to install.
 Normal AppKit termination triggers Orbit's existing session and worker cleanup.
-The signing Mac builds both architectures and holds the private key. See the
+The signing Mac holds the stable key. The main workflow uses a separate Dev key. See the
 [release guide](docs/development.md#publishing-a-release).

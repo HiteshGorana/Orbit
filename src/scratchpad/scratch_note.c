@@ -1,4 +1,5 @@
 #include "scratchpad/scratch_note.h"
+#include "shared/channel.h"
 #include "shared/native.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -12,7 +13,7 @@
 static bool scratchPath(const char *home, char *path) {
     if (!home || !*home)
         return false;
-    int n = snprintf(path, PATH_MAX, "%s/Library/Application Support/Orbit", home);
+    int n = snprintf(path, PATH_MAX, "%s/Library/Application Support/" ORBIT_NAME, home);
     if (n < 0 || n + sizeof "/scratchpad.txt.XXXXXX" > PATH_MAX || (mkdir(path, 0700) && errno != EEXIST))
         return false;
     return strlcat(path, "/scratchpad.txt", PATH_MAX) < PATH_MAX;

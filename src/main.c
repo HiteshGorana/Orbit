@@ -5,6 +5,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include "shared/channel.h"
 #include "shared/ui.h"
 #include "capture_worker.h"
 #include <signal.h>
@@ -111,9 +112,13 @@ int main(int argc, char **argv) {
     const char *home = getenv("HOME");
     if (!home)
         return 1;
+#ifdef ORBIT_DEV
+    snprintf(path, sizeof path, "%s/.orbit-dev.toml", home);
+#else
     snprintf(path, sizeof path, "%s/.aerospace.toml", home);
     if (access(path, F_OK) && errno == ENOENT)
         snprintf(path, sizeof path, "%s/.config/aerospace/aerospace.toml", home);
+#endif
     if (check && argc == 3)
         strlcpy(path, argv[2], sizeof path);
     bool missing = access(path, F_OK) && errno == ENOENT && !(check && argc == 3);

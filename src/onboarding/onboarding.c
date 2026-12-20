@@ -1,4 +1,5 @@
 #include "onboarding/onboarding.h"
+#include "shared/channel.h"
 #include "shared/ui.h"
 #include <dispatch/dispatch.h>
 #include <errno.h>
@@ -188,7 +189,7 @@ SetupResult runOnboarding(SetupRequest request) {
         GET(CLS("NSWindow"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"),
         CGRectMake(0, 0, SetupWidth, SetupHeight + TitleHeight), 3 | (1UL << 15), 2, NO); // Full-size content view
     setupGlass();
-    ONE(void, setup.window, "setTitle:", id, STR(isPreview() ? "Orbit — Preview" : "Orbit"));
+    ONE(void, setup.window, "setTitle:", id, STR(isPreview() ? ORBIT_NAME " — Preview" : ORBIT_NAME));
     ONE(void, setup.window, "setReleasedWhenClosed:", BOOL, NO);
     ONE(void, setup.window, "setDelegate:", id, setup.target);
     if (request.mode == SetupAfterInstall)

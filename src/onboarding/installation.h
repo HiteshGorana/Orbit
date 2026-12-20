@@ -1,6 +1,6 @@
 #pragma once
 
-static const char installPath[] = "/Applications/Orbit.app";
+static const char installPath[] = "/Applications/" ORBIT_NAME ".app";
 
 static bool offerInstall(void) {
     if (setup.request.mode != SetupFirstLaunch && !isPreview())
@@ -27,7 +27,7 @@ static void installOrbit(void) {
     id source = GET(GET(CLS("NSBundle"), "mainBundle"), "bundlePath");
     id destination = STR(installPath);
     if (ONE(BOOL, files, "fileExistsAtPath:", id, destination)) {
-        installError(STR("Orbit is already in Applications"),
+        installError(STR(ORBIT_NAME " is already in Applications"),
                      STR("The existing app hasn’t been replaced. Open it from Applications or choose Use Here."));
         return;
     }
@@ -37,7 +37,7 @@ static void installOrbit(void) {
         id error = NULL;
         if (!((BOOL (*)(id, SEL, id, id, id *))objc_msgSend)(files, sel_registerName("copyItemAtPath:toPath:error:"),
                                                              source, destination, &error)) {
-            installError(STR("Couldn’t install Orbit in Applications"),
+            installError(STR("Couldn’t install " ORBIT_NAME " in Applications"),
                          error ? GET(error, "localizedDescription") : STR("Choose Use Here to continue."));
             return;
         }
@@ -57,6 +57,7 @@ static void installOrbit(void) {
         }
     }
     if (result || !WIFEXITED(status) || WEXITSTATUS(status))
-        installError(STR("Orbit is in Applications"), STR("Open Orbit from Applications to finish setup."));
+        installError(STR(ORBIT_NAME " is in Applications"),
+                     STR("Open " ORBIT_NAME " from Applications to finish setup."));
     MSG(void, app, "abortModal");
 }

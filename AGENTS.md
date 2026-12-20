@@ -48,7 +48,8 @@ from live desktop and physical input checks.
 - Start production include paths at `src/`. Keep C basenames unique and private headers with their owner.
 - Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](docs/development.md#lint-and-formatting).
 - Prefer event callbacks and stop timers when idle to preserve low idle CPU usage.
-- Preserve AeroSpace configuration compatibility.
+- Preserve AeroSpace configuration compatibility. Keep Stable and Dev identities, signing keys and feeds separate.
+  See [Development channel](docs/development.md#development-channel).
 - Keep global shortcut registration and dispatch in `src/hotkeys.h`.
 - Keep the shared `local.aeroc.lock` in `src/manager_lifecycle.h` so Orbit and AeroC cannot manage windows simultaneously.
 - Keep browser discovery and selection in `src/status_menu.h`. Handle both HTTP and HTTPS.

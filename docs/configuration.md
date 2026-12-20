@@ -2,7 +2,9 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
-Orbit checks `~/.aerospace.toml` first and falls back to `~/.config/aerospace/aerospace.toml`. With neither file present, Orbit uses the following defaults. To customize them, save a copy as `~/.aerospace.toml` and restart.
+[Orbit Dev](development.md#development-channel) reads only `~/.orbit-dev.toml` and uses an orange badge. Its notes live in `~/Library/Application Support/Orbit Dev/scratchpad.txt`.
+
+Stable Orbit checks `~/.aerospace.toml` first and falls back to `~/.config/aerospace/aerospace.toml`. With neither file present, Orbit uses the following defaults. To customize them, save a copy as `~/.aerospace.toml` and restart.
 
 ```toml
 persistent-workspaces = ["1", "2"]

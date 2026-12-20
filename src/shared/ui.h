@@ -50,7 +50,11 @@ static inline id indicatorImage(void) {
           CGContextRef ctx = MSG(CGContextRef, GET(CLS("NSGraphicsContext"), "currentContext"), "CGContext");
           CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
           const CGFloat fills[][8] = {
+#ifdef ORBIT_DEV
+              {1, .32, .03, 1, 1, .77, .25, 1},
+#else
               {.28, .70, 1, 1, .65, .89, 1, 1},
+#endif
               {.79, .81, .85, 1, 1, 1, 1, 1},
               {.69, .71, .75, 1, .90, .91, .94, 1},
           };

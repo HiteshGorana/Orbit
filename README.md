@@ -4,6 +4,10 @@
 <h1 align="center">Orbit</h1>
 <p align="center"><strong>A keyboard-driven tiling window manager for macOS</strong></p>
 <p align="center">
+  <a href="https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip"><strong>Download Orbit</strong></a> ·
+  <a href="https://github.com/HiteshGorana/Orbit/releases/download/dev/OrbitDev.zip">Orbit Dev (experimental)</a>
+</p>
+<p align="center">
   <a href="docs/assets/orbit-demo.mp4">48-second demo</a> ·
   <a href="#screenshots">Screenshots</a> ·
   <a href="#quick-start">Quick start</a> ·
@@ -46,7 +50,11 @@ The interactive tutorial lets you practice switching workspaces and moving windo
 2. Open Orbit from Applications. This build is locally signed and **not notarized by Apple**. If macOS cannot verify the developer, only continue if you trust the download. After trying to open it, use **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
 3. Follow [First launch](#first-launch). You may need to grant Accessibility again when replacing another build.
 
-Release builds check GitHub daily via Sparkle and ask before installing. Click the workspace number → **Check for Updates…** to check manually. Source builds require manual updates.
+Stable releases check GitHub daily via Sparkle and ask before installing. Click the workspace number → **Check for Updates…** to check manually. Source builds require manual updates.
+
+### Try Orbit Dev
+
+[Orbit Dev](https://github.com/HiteshGorana/Orbit/releases/tag/dev) follows verified builds of `main` and checks hourly. Install the orange **Orbit Dev.app** alongside Orbit using the same steps above. It has separate settings, notes and permissions. macOS may ask for Accessibility again after a Dev update. Only one app can manage windows at a time. Choose **Switch to Stable** in Dev to reopen Orbit from Applications.
 
 ### Build from source
 
