@@ -1,0 +1,77 @@
+#pragma once
+#include <ApplicationServices/ApplicationServices.h>
+#include <Carbon/Carbon.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define SPACES 32
+#define WINDOWS 512
+#define KEYS 256
+#define ACTIONS 12
+typedef struct {
+    char mode[32], cmd[ACTIONS][160];
+    unsigned key, mods;
+    int count;
+} Binding;
+typedef struct {
+    int persistent, count, n, left, right, top, bottom, x, y, pad;
+    char names[SPACES][32];
+    bool vertical, accordion, automatic, flatten, opposite;
+    // Only the first count bindings are initialized and copied on reload.
+    Binding binds[KEYS];
+} Config;
+extern Config cfg;
+const char *bindingKeyName(unsigned key);
+bool load(const char *path, Config *out);
+int space(const Config *c, const char *name);
+bool valid(const Config *c, const char *cmd);
+void runBinding(const Binding *binding);
+void endResize(void);
+void runResizes(const char **commands, int count);
+void command(const char *cmd);
+CFDataRef saveSession(void);
+CFDictionaryRef saveDesktops(void);
+void loadSession(CFPropertyListRef data);
+void refresh(void);
+typedef enum {
+    ManualLeft,
+    ManualRight,
+    ManualTop,
+    ManualBottom,
+    ManualTopLeft,
+    ManualTopRight,
+    ManualBottomLeft,
+    ManualBottomRight,
+    ManualMaximize,
+    ManualCenter,
+    ManualRestore,
+    ManualGrow,
+    ManualShrink,
+    ManualCount
+} ManualAction;
+void manualTile(ManualAction action);
+extern bool tilingPaused;
+void setTilingPaused(bool paused);
+void environmentChanged(void);
+void startDesktops(void);
+void desktopChanged(void);
+void restore(void);
+void indicator(const char *s);
+void mode(const char *name);
+void reload(void);
+void normalizeAll(void);
+
+extern int current;
+int screens(CGRect *rects);
+void schedule(void);
+void observe(pid_t pid);
+void followActivation(pid_t pid);
+void forget(pid_t pid);
+bool startRecovery(void (*failed)(void));
+void discardProcess(pid_t pid);
+int recoveryWorker(void);
+bool remember(pid_t pid, CGWindowID id, CGRect frame);
+void discard(pid_t pid, CGWindowID id);
+extern AXError _AXUIElementGetWindow(AXUIElementRef element, CGWindowID *identifier);

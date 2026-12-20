@@ -1,0 +1,208 @@
+#pragma once
+
+static void beginSession(void) {
+    CFPropertyListRef data = CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV2"), kCFPreferencesCurrentApplication);
+    loadSession(data ? data : CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV1"), kCFPreferencesCurrentApplication));
+    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), NULL, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV1"), NULL, kCFPreferencesCurrentApplication);
+}
+static void finishSession(void) {
+    CFDictionaryRef data = saveDesktops();
+    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
+    if (data)
+        CFRelease(data);
+    restore();
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+}
+static void stop(void) {
+    if (quitting)
+        return;
+    quitting = true;
+    stopClipboard();
+    clipClosePanel(false);
+    stopMenuKeyTap();
+    stopCaptureWorker();
+    finishSession();
+    ONE(void, app, "terminate:", id, NULL);
+}
+static void quitAction(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    stop();
+}
+static void quitNotice(id self, SEL action, id note) {
+    (void)self;
+    (void)action;
+    (void)note;
+    closePomodoro();
+    clipClosePanel(false);
+    stopClipboard();
+    stopMenuKeyTap();
+    dismissHUD();
+    if (!quitting) {
+        quitting = true;
+        stopCaptureWorker();
+        finishSession();
+    }
+}
+
+static bool isAeroSpace(id running) {
+    id name = GET(running, "bundleIdentifier");
+    return name && ONE(BOOL, name, "hasPrefix:", id, STR("bobko.aerospace"));
+}
+static void track(id running) {
+    if (isAeroSpace(running)) {
+        fprintf(stderr, "Quit AeroSpace before starting Orbit.\n");
+        stop();
+        return;
+    }
+    if (MSG(long, running, "activationPolicy") == 0)
+        observe(MSG(pid_t, running, "processIdentifier"));
+}
+static void listenNotification(id center, const char *name, void (^cb)(id)) {
+    ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
+        center, sel_registerName("addObserverForName:object:queue:usingBlock:"), STR(name), NULL,
+        GET(CLS("NSOperationQueue"), "mainQueue"), cb);
+}
+
+static dispatch_source_t signalSources[2];
+static int signalCount;
+static void trapSignal(int sig) {
+    signal(sig, SIG_IGN);
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_SIGNAL, sig, 0, dispatch_get_main_queue());
+    dispatch_source_set_event_handler(source, ^{
+      stop();
+    });
+    dispatch_resume(source);
+    if (signalCount < 2)
+        signalSources[signalCount++] = source;
+}
+
+static int acquireManagerLock(const char *file) {
+    int fd = open(file, O_CREAT | O_RDWR | O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd >= 0 && flock(fd, LOCK_EX | LOCK_NB)) {
+        close(fd);
+        return -1;
+    }
+    return fd;
+}
+
+static void startupError(const char *reason) {
+    fprintf(stderr, "%s\n", reason);
+    id alert = GET(CLS("NSAlert"), "new");
+    ONE(void, alert, "setMessageText:", id, STR("Orbit couldn’t start"));
+    ONE(void, alert, "setInformativeText:", id, STR(reason));
+    ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
+    MSG(long, alert, "runModal");
+    MSG(void, alert, "release");
+}
+
+static void saveSetup(SetupResult result) {
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), result.preferStarter,
+                                                STR("PreferStarter"));
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), YES,
+                                                STR("SetupComplete"));
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), !result.automatic,
+                                                STR("StartPaused"));
+    if (loginItem && result.login != (MSG(long, GET(CLS("SMAppService"), "mainAppService"), "status") == LoginEnabled))
+        toggleLogin(NULL, NULL, loginItem);
+}
+
+static int runManager(const char *home, id pool, const SetupResult *choices) {
+    id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace"), apps = GET(workspace, "runningApplications");
+    unsigned long count = MSG(unsigned long, apps, "count");
+    for (unsigned long i = 0; i < count; i++)
+        if (isAeroSpace(ONE(id, apps, "objectAtIndex:", unsigned long, i))) {
+            startupError("Quit AeroSpace before starting Orbit.");
+            return 2;
+        }
+    char lock[PATH_MAX];
+    // Share the manager lock with AeroC so both cannot tile the same windows.
+    snprintf(lock, sizeof lock, "%s/Library/Caches/local.aeroc.lock", home);
+    if (acquireManagerLock(lock) < 0) {
+        startupError("Orbit couldn’t lock the window manager. Check whether Orbit or AeroC is already running.");
+        return 2;
+    }
+    tilingPaused = choices ? !choices->automatic : ONE(BOOL, preferences, "boolForKey:", id, STR("StartPaused"));
+    EventTypeSpec spec[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};
+    if (InstallApplicationEventHandler(hotkey, 2, spec, NULL, NULL) || !bindMode(&cfg, "main")) {
+        startupError("Orbit couldn’t register keyboard shortcuts. Check your main mode bindings.");
+        return 4;
+    }
+    if (!startRecovery(stop)) {
+        startupError("Orbit couldn’t start window recovery.");
+        return 5;
+    }
+    menu();
+    if (choices) {
+        saveSetup(*choices);
+        dispatch_async(dispatch_get_main_queue(), ^{
+          showMenuHint();
+        });
+    }
+    startClipboard();
+    startDesktops();
+    beginSession();
+    trapSignal(SIGTERM);
+    trapSignal(SIGINT);
+    id center = GET(workspace, "notificationCenter");
+    listenNotification(center, "NSWorkspaceActiveSpaceDidChangeNotification", ^(id note) {
+      (void)note;
+      stopCaptureWorker();
+      dismissHUD();
+      if (sessionLocked)
+          return;
+      desktopChanged();
+      restoreServiceHUD();
+    });
+    listenNotification(center, "NSWorkspaceDidWakeNotification", ^(id note) {
+      (void)note;
+      stopCaptureWorker();
+      if (!sessionLocked)
+          environmentChanged();
+    });
+    void (^onLock)(id) = ^(id note) {
+      (void)note;
+      sessionLocked = true;
+      clipCancelPaste();
+      clipClosePanel(false);
+      stopClipboard();
+      stopCaptureWorker();
+      dismissHUD();
+    };
+    void (^onUnlock)(id) = ^(id note) {
+      (void)note;
+      sessionLocked = false;
+      clipResetBaseline();
+      startClipboard();
+      stopCaptureWorker();
+      desktopChanged();
+      id currentApps = GET(workspace, "runningApplications");
+      unsigned long nApps = MSG(unsigned long, currentApps, "count");
+      for (unsigned long i = 0; i < nApps; i++)
+          track(ONE(id, currentApps, "objectAtIndex:", unsigned long, i));
+      environmentChanged();
+    };
+    id dist = GET(CLS("NSDistributedNotificationCenter"), "defaultCenter");
+    listenNotification(center, "NSWorkspaceSessionDidResignActiveNotification", onLock);
+    listenNotification(dist, "com.apple.screenIsLocked", onLock);
+    listenNotification(center, "NSWorkspaceSessionDidBecomeActiveNotification", onUnlock);
+    listenNotification(dist, "com.apple.screenIsUnlocked", onUnlock);
+    void (^activate)(id) = ^(id note) {
+      id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
+      clipAppActivated(MSG(pid_t, running, "processIdentifier"));
+      track(running);
+      if (!sessionLocked && !quitting && running && MSG(long, running, "activationPolicy") == 0)
+          followActivation(MSG(pid_t, running, "processIdentifier"));
+    };
+    listenNotification(center, "NSWorkspaceDidLaunchApplicationNotification", ^(id note) {
+      track(ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey));
+    });
+    listenNotification(center, "NSWorkspaceDidActivateApplicationNotification", activate);
+    for (unsigned long i = 0; i < count; i++)
+        track(ONE(id, apps, "objectAtIndex:", unsigned long, i));
+    MSG(void, pool, "drain");
+    MSG(void, app, "run");
+    return 0;
+}

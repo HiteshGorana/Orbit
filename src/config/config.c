@@ -1,0 +1,201 @@
+#include "orbit.h"
+#include "toml.h"
+#include "config/defaults.h"
+
+Config cfg;
+int space(const Config *c, const char *name) {
+    for (int i = 0; i < c->n; i++)
+        if (!strcmp(c->names[i], name))
+            return i;
+    return -1;
+}
+bool valid(const Config *c, const char *cmd) {
+    const char *fixed[] = {"fullscreen",
+                           "undo",
+                           "redo",
+                           "fullscreen on",
+                           "fullscreen off",
+                           "fullscreen --no-outer-gaps",
+                           "split horizontal",
+                           "split vertical",
+                           "split opposite",
+                           "layout horizontal",
+                           "layout vertical",
+                           "layout tiles",
+                           "layout accordion",
+                           "layout floating",
+                           "layout tiling",
+                           "layout h_tiles",
+                           "layout v_tiles",
+                           "layout h_accordion",
+                           "layout v_accordion",
+                           "balance-sizes",
+                           "layout tiles horizontal vertical",
+                           "layout accordion horizontal vertical",
+                           "layout floating tiling",
+                           "workspace-back-and-forth",
+                           "workspace --wrap-around prev",
+                           "workspace --wrap-around next",
+                           "move-workspace-to-monitor --wrap-around next",
+                           "flatten-workspace-tree",
+                           "close-all-windows-but-current",
+                           "reload-config",
+                           NULL};
+    for (int i = 0; fixed[i]; i++)
+        if (!strcmp(cmd, fixed[i]))
+            return true;
+    if (!strncmp(cmd, "swap ", 5)) {
+        const char *arg = cmd + 5;
+        bool wrap = false, focus = false;
+        while (!strncmp(arg, "--", 2)) {
+            if (!wrap && !strncmp(arg, "--wrap-around ", 14)) {
+                wrap = true;
+                arg += 14;
+            } else if (!focus && !strncmp(arg, "--swap-focus ", 13)) {
+                focus = true;
+                arg += 13;
+            } else
+                return false;
+        }
+        return !strcmp(arg, "dfs-prev") || !strcmp(arg, "dfs-next") || !strcmp(arg, "left") || !strcmp(arg, "right") ||
+               !strcmp(arg, "up") || !strcmp(arg, "down");
+    }
+    char a[64], b[64], extra;
+    if (sscanf(cmd, "%63s %63s %c", a, b, &extra) == 2) {
+        if (strlen(cmd) != strlen(a) + strlen(b) + 1 || cmd[strlen(a)] != ' ')
+            return false;
+        if (!strcmp(a, "workspace") || !strcmp(a, "move-node-to-workspace"))
+            return *b != '-' && strlen(b) < sizeof c->names[0];
+        if (!strcmp(a, "mode")) {
+            for (int i = 0; i < c->count; i++)
+                if (!strcmp(c->binds[i].mode, b))
+                    return true;
+        }
+        if (!strcmp(a, "move") || !strcmp(a, "focus") || !strcmp(a, "join-with"))
+            return !strcmp(b, "left") || !strcmp(b, "right") || !strcmp(b, "up") || !strcmp(b, "down");
+    }
+    if (!strncmp(cmd, "resize ", 7) && sscanf(cmd + 7, "%63s %63s %c", a, b, &extra) == 2 &&
+        (!strcmp(a, "smart") || !strcmp(a, "width") || !strcmp(a, "height") || !strcmp(a, "smart-opposite")) &&
+        strlen(cmd) == 8 + strlen(a) + strlen(b) && (*b == '+' || *b == '-')) {
+        char *end;
+        long v = strtol(b, &end, 10);
+        return !*end && v && v >= -10000 && v <= 10000;
+    }
+    return false;
+}
+#include "config/shortcuts.h"
+
+static bool take(toml_datum_t d, char *dest, size_t size) {
+    if (!d.ok)
+        return false;
+    bool ok = *d.u.s && strlcpy(dest, d.u.s, size) < size;
+    free(d.u.s);
+    return ok;
+}
+static int number(toml_table_t *t, const char *key, int fallback) {
+    if (!t || !toml_key_exists(t, key))
+        return fallback;
+    toml_datum_t d = toml_int_in(t, key);
+    return d.ok && d.u.i >= 0 && d.u.i < 10000 ? (int)d.u.i : -1;
+}
+static bool parse(toml_table_t *t, Config *c) {
+    toml_array_t *ws = toml_array_in(t, "persistent-workspaces");
+    c->n = ws ? toml_array_nelem(ws) : 9;
+    if (ws && c->n == 0) {
+        ws = NULL;
+        c->n = 1;
+    }
+    if (c->n < 1 || c->n > SPACES)
+        return false;
+    for (int i = 0; i < c->n; i++) {
+        if (ws) {
+            if (!take(toml_string_at(ws, i), c->names[i], 32) || space(c, c->names[i]) != i)
+                return false;
+        } else
+            snprintf(c->names[i], 32, "%d", i + 1);
+    }
+    c->persistent = c->n;
+    toml_datum_t flat = toml_bool_in(t, "enable-normalization-flatten-containers");
+    toml_datum_t opposite = toml_bool_in(t, "enable-normalization-opposite-orientation-for-nested-containers");
+    c->flatten = !flat.ok || flat.u.b;
+    c->opposite = !opposite.ok || opposite.u.b;
+    toml_table_t *g = toml_table_in(t, "gaps"), *in = g ? toml_table_in(g, "inner") : NULL,
+                 *out = g ? toml_table_in(g, "outer") : NULL;
+    c->x = number(in, "horizontal", 0);
+    c->y = number(in, "vertical", 0);
+    c->left = number(out, "left", 0);
+    c->right = number(out, "right", 0);
+    c->top = number(out, "top", 0);
+    c->bottom = number(out, "bottom", 0);
+    c->pad = number(t, "accordion-padding", 30);
+    if ((c->x | c->y | c->left | c->right | c->top | c->bottom | c->pad) < 0)
+        return false;
+    toml_datum_t d = toml_string_in(t, "default-root-container-orientation");
+    c->automatic = !d.ok || !strcmp(d.u.s, "auto");
+    c->vertical = d.ok && !strcmp(d.u.s, "vertical");
+    if (d.ok)
+        free(d.u.s);
+    d = toml_string_in(t, "default-root-container-layout");
+    c->accordion = d.ok && !strcmp(d.u.s, "accordion");
+    if (d.ok)
+        free(d.u.s);
+    toml_table_t *m = toml_table_in(t, "mode");
+    if (!m || !toml_table_in(m, "main"))
+        return false;
+    const char *name, *key;
+    for (int i = 0; (name = toml_key_in(m, i)); i++) {
+        toml_table_t *mt = toml_table_in(m, name), *bt = mt ? toml_table_in(mt, "binding") : NULL;
+        if (!bt)
+            return false;
+        for (int k = 0; (key = toml_key_in(bt, k)); k++) {
+            if (c->count >= KEYS)
+                return false;
+            Binding *b = &c->binds[c->count++];
+            memset(b, 0, sizeof *b);
+            if (strlcpy(b->mode, name, 32) >= 32 || !shortcut(key, b)) {
+                fprintf(stderr, "Invalid shortcut %s\n", key);
+                return false;
+            }
+            toml_array_t *arr = toml_array_in(bt, key);
+            b->count = arr ? toml_array_nelem(arr) : 1;
+            if (b->count < 1 || b->count > ACTIONS)
+                return false;
+            for (int j = 0; j < b->count; j++)
+                if (!take(arr ? toml_string_at(arr, j) : toml_string_in(bt, key), b->cmd[j], 160))
+                    return false;
+        }
+    }
+    for (int i = 0; i < c->count; i++)
+        for (int j = 0; j < c->binds[i].count; j++)
+            if (!valid(c, c->binds[i].cmd[j])) {
+                fprintf(stderr, "Unsupported command: %s\n", c->binds[i].cmd[j]);
+                return false;
+            }
+    return c->count > 0;
+}
+bool load(const char *path, Config *out) {
+    char err[256];
+    toml_table_t *t;
+    if (!path) {
+        t = parseStarter(err, sizeof err);
+        path = "Orbit defaults";
+    } else {
+        FILE *f = fopen(path, "r");
+        if (!f) {
+            perror(path);
+            return false;
+        }
+        t = toml_parse_file(f, err, sizeof err);
+        fclose(f);
+    }
+    if (!t) {
+        fprintf(stderr, "%s\n", err);
+        return false;
+    }
+    memset(out, 0, offsetof(Config, binds));
+    bool ok = parse(t, out);
+    toml_free(t);
+    if (!ok)
+        fprintf(stderr, "Invalid or unsupported configuration: %s\n", path);
+    return ok;
+}

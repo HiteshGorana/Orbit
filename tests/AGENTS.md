@@ -1,0 +1,47 @@
+# Working on Orbit tests
+
+Follow the [root approval and isolation rules](../AGENTS.md#test-approval).
+Run Make targets from the repository root. Check aggregate prerequisites before
+requesting approval so the user knows which checks use the foreground desktop.
+
+## Choose the narrowest target
+
+| Make target | Coverage and environment |
+| --- | --- |
+| `lint` | Clang-Tidy checks on production translation units and project headers |
+| `format-check` | Read-only C style check across source and tests |
+| `docs-check` | Standalone Python 3 check of local Markdown links, source paths and Make targets. No app build. |
+| `architecture-test` | Clang dependencies and private header ownership in `architecture/architecture.awk` |
+| `test` | Architecture and the five targets below, including a signed build |
+| `config-test` | Signed app CLI with valid and invalid TOML fixtures |
+| `onboarding-test` | Starter and imported practice bindings without opening setup |
+| `tiling-test` | Simulated window model, layout, shortcuts and session restore |
+| `recovery-test` | Disposable recovery IPC and failure delivery |
+| `screenshot-unit-test` | All seven focused screenshot checks in the next two rows |
+| `crop-test`, `text-test`, `toolbar-test`, `readout-test` | Focused editor geometry, text, controls and readout |
+| `export-test`, `drawing-test`, `scroll-test` | Image encoding, drawing and synthetic stitching |
+| `capture-test` | Graphical session, synthetic images and worker modes |
+| `overview-test` | Foreground workspace UI with substituted shortcut registration |
+| `clipboard-test` | Foreground clipboard panel and private pasteboard |
+| `verify` | Runs `test`, Python report checks, then capture, overview and clipboard suites serially |
+| `live-test`, `latency` | Live Accessibility calls against disposable windows, can change focus |
+| `framework-test`, `lifecycle-test` | Launch fixture apps on the desktop. See [framework setup](integration/frameworks/README.md) |
+
+## Benchmarks and audits
+
+- `scale` and `soak-test` exercise simulated workloads. The latter includes image processing.
+- `idle-test` samples an existing manager and recovery worker.
+- `perf-report` includes live latency, scale, soak and optional idle measurements.
+- `clipboard-bench` uses the clipboard harness. `screenshot-audit` uses synthetic Retina images.
+
+## Adding a regression
+
+Keep feature cases in `tiling/`, `screenshots/`, `onboarding/` or `clipboard/`. Use `integration/` for
+cross-process fixtures, `performance/` for measurement code and `support/` for shared helpers.
+Load TOML via `tests/fixtures/` from the repository root. Keep generated output under `build/`.
+
+Use the existing mock callbacks for deterministic failures. Some fixtures include
+production C files directly to replace callbacks. Check the Makefile source lists
+before linking another copy of the same translation unit.
+Clean up child processes, temporary files and UI resources on failure as well as success.
+A simulated shortcut or direct callback cannot establish physical keyboard behavior.

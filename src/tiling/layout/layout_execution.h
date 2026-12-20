@@ -1,0 +1,121 @@
+#pragma once
+
+static void resizeTile(Window *w, const char *cmd) {
+    char dim[64];
+    int delta;
+    if (!w->full && w->leaf && sscanf(cmd + 7, "%63s %d", dim, &delta) == 2) {
+        LayoutState before = beginEdit();
+        resizeNode(w->leaf, dim, delta);
+        finishEdit(before, cmd, w);
+    }
+}
+static void layoutWithResizes(const char **remaining, int count) {
+    displayCount = screens(displays);
+    if (!displayCount)
+        return;
+    Workspace *s = &spaces[current];
+    if (s->screen >= displayCount)
+        s->screen = 0;
+    CGRect screen = displays[s->screen], area = screen;
+    if (!s->initialized) {
+        s->initialized = true;
+        s->root.index = -1;
+        s->root.vertical = cfg.automatic ? screen.size.height > screen.size.width : cfg.vertical;
+        s->root.accordion = cfg.accordion;
+    }
+    area.origin.x += cfg.left;
+    area.origin.y += cfg.top;
+    area.size.width = fmax(1, area.size.width - cfg.left - cfg.right);
+    area.size.height = fmax(1, area.size.height - cfg.top - cfg.bottom);
+    CGRect edge = displays[0];
+    for (int k = 1; k < displayCount; k++)
+        if (CGRectGetMaxX(displays[k]) > CGRectGetMaxX(edge))
+            edge = displays[k];
+    CGPoint corner = CGPointMake(CGRectGetMaxX(edge) - 1, CGRectGetMaxY(edge) - 1);
+    int focused = selected();
+    AttachBatch batch = {0};
+    bool constrained = false;
+    for (int i = 0; i < n; i++) {
+        Window *w = &wins[i];
+        if (w->desktop != activeDesktop || w->minimized)
+            continue;
+        if (w->ws != current) {
+            park(w, corner);
+            continue;
+        }
+        if (tilingPaused) {
+            // Switching workspaces still parks windows. Restore their manual frames on return.
+            if (w->hidden)
+                place(w, CGRectIsEmpty(w->last) ? w->original : w->last);
+            continue;
+        }
+        if (w->full && i != focused) {
+            w->full = false;
+            if (w->floating)
+                place(w, w->floatingFrame);
+        }
+        if (w->floating) {
+            if (w->full)
+                place(w, w->noGaps ? screen : area);
+            else if (w->hidden)
+                place(w, w->floatingFrame);
+        } else {
+            if (!w->leaf)
+                attach(i, &batch);
+            constrained |= w->minimum.width > 0 || w->minimum.height > 0;
+        }
+    }
+    if (tilingPaused)
+        return;
+    normalize(&s->root);
+    prepare(&s->root, focused);
+    if (constrained) {
+        CGSize m = measureMinimum(&s->root);
+        if (m.width > area.size.width) {
+            area.size.width = fmin(screen.size.width, m.width);
+            area.origin.x = fmin(area.origin.x, CGRectGetMaxX(screen) - area.size.width);
+        }
+        if (m.height > area.size.height) {
+            area.size.height = fmin(screen.size.height, m.height);
+            area.origin.y = fmin(area.origin.y, CGRectGetMaxY(screen) - area.size.height);
+        }
+    }
+    // Each resize depends on rounded spans and minimum sizes from the
+    // preceding one. Recompute those spans without writing intermediate frames.
+    for (int j = 0; j < count && focused >= 0; j++) {
+        render(&s->root, area, area, screen, false, constrained);
+        resizeTile(&wins[focused], remaining[j]);
+    }
+    render(&s->root, area, area, screen, true, constrained);
+}
+static void layout(void) { layoutWithResizes(NULL, 0); }
+void setTilingPaused(bool paused) {
+    if (tilingPaused == paused)
+        return;
+    tilingPaused = paused;
+    endResize();
+    for (int i = 0; i < n; i++) {
+        Window *w = &wins[i];
+        w->checkFrame = false;
+        w->manualPrevious = CGRectZero;
+        // A parked window still needs its saved frame if we pause again before returning.
+        if (!paused && !w->hidden && (!w->floating || w->full))
+            w->last = CGRectZero;
+    }
+    if (!paused)
+        layout();
+}
+void runResizes(const char **commands, int count) {
+    if (tilingPaused)
+        return;
+    int i = selected();
+    if (i < 0 || !count)
+        return;
+    if (spaces[current].initialized)
+        prepare(&spaces[current].root, i);
+    resizeTile(&wins[i], commands[0]);
+    layoutWithResizes(commands + 1, count - 1);
+    if (!displayCount)
+        for (int j = 1; j < count; j++)
+            resizeTile(&wins[i], commands[j]);
+}

@@ -1,0 +1,671 @@
+// Exercise the display without registering any global shortcuts.
+#include "orbit.h"
+#include <assert.h>
+static bool rejectManualKeys;
+static int mainRegistrations;
+static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, EventTargetRef target, OptionBits flags,
+                              EventHotKeyRef *ref) {
+    (void)target;
+    (void)flags;
+    if (key.id == 0)
+        mainRegistrations++;
+    if (key.id >= KEYS + 2) {
+        if (code == kVK_ANSI_X || code == kVK_ANSI_H)
+            assert(mods == (cmdKey | shiftKey));
+        else if (code == kVK_ANSI_V)
+            assert(mods == (controlKey | optionKey));
+        else {
+            assert((mods & (controlKey | optionKey)) == (controlKey | optionKey));
+            if (rejectManualKeys)
+                return eventHotKeyExistsErr;
+        }
+    }
+    *ref = (EventHotKeyRef)(uintptr_t)(code + 1);
+    return noErr;
+}
+#define RegisterEventHotKey localRegister
+#define UnregisterEventHotKey(ref) ((void)(ref))
+#define main managerMain
+#include "main.c"
+#undef main
+#include "tiling/windows.c"
+#include "../support/shortcut_queue.h"
+
+static void waitForDisplay(double seconds) {
+    // AppKit can stop a run loop early after dismissing a transient popover.
+    uint64_t end = timerNow() + (uint64_t)(seconds * NSEC_PER_SEC);
+    uint64_t now;
+    while ((now = timerNow()) < end)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, (end - now) / 1e9, false);
+}
+static void checkHUDLabel(const char *expected) {
+    id labels = GET(GET(hud, "contentView"), "subviews");
+    id icon = ONE(id, labels, "objectAtIndex:", long, 0);
+    assert(GET(icon, "image") && GET(icon, "image") == GET(GET(item, "button"), "image"));
+    assert(rect(icon, "frame").size.width == 28);
+    id label = ONE(id, labels, "objectAtIndex:", long, 1);
+    assert(ONE(BOOL, GET(label, "stringValue"), "isEqualToString:", id, STR(expected)));
+    assert(ONE(BOOL, GET(label, "textColor"), "isEqual:", id, activeColor()));
+    assert(rect(label, "frame").size.width >= MSG(CGSize, GET(label, "cell"), "cellSize").width);
+}
+static long status, nextStatus = LoginEnabled;
+static int registrations, removals;
+static long fakeStatus(id self, SEL action) {
+    (void)self;
+    (void)action;
+    return status;
+}
+static BOOL fakeChange(id self, SEL operation, id *error) {
+    if (operation == sel_registerName("unregisterAndReturnError:")) {
+        removals++;
+        status = 0;
+        return YES;
+    }
+    registrations++;
+    status = nextStatus;
+    if (status != LoginEnabled)
+        *error = self;
+    return status == LoginEnabled;
+}
+static void testLogin(id login) {
+    __block int approvals = 0, failures = 0;
+    Class cls = objc_allocateClassPair(CLS("NSObject"), "TestLoginService", 0);
+    class_addMethod(cls, sel_registerName("status"), (IMP)fakeStatus, "q@:");
+    class_addMethod(cls, sel_registerName("registerAndReturnError:"), (IMP)fakeChange, "B@:^@");
+    class_addMethod(cls, sel_registerName("unregisterAndReturnError:"), (IMP)fakeChange, "B@:^@");
+    objc_registerClassPair(cls);
+    id service = GET(cls, "new");
+    void (^toggle)(void) = ^{
+      changeLogin(
+          service, login,
+          ^{
+            approvals++;
+          },
+          ^(id error) {
+            assert(error == service);
+            failures++;
+          });
+    };
+    toggle();
+    assert(registrations == 1 && MSG(long, login, "state") == 1);
+    toggle();
+    assert(removals == 1 && !MSG(long, login, "state"));
+    nextStatus = LoginRequiresApproval;
+    toggle();
+    assert(approvals == 1 && !failures && ONE(BOOL, GET(login, "title"), "hasPrefix:", id, STR("Approve")));
+    toggle();
+    assert(approvals == 2 && registrations == 2 && removals == 1 && !failures);
+    status = nextStatus = 0;
+    toggle();
+    assert(failures == 1 && approvals == 2 && registrations == 3);
+    assert(!MSG(long, login, "state") && ONE(BOOL, GET(login, "title"), "isEqualToString:", id, STR("Start at Login")));
+    MSG(void, service, "release");
+}
+static void testServiceModeHotkeys(void) {
+    mode("service");
+    int esc = 0;
+    while (esc < cfg.count && (!refs[esc] || cfg.binds[esc].key != kVK_Escape || cfg.binds[esc].mods))
+        esc++;
+    assert(esc < cfg.count);
+    EventRef press;
+    assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &press));
+    assert(captureKey);
+    EventHotKeyID key = {0x41455243, KeySlots};
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(bindingFor(press, NULL) == &captureBinding);
+    assert(historyKey);
+    key.id = KeySlots + 1;
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(bindingFor(press, NULL) == &historyBinding);
+    assert(clipboardKey);
+    key.id = KeySlots + 2;
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(bindingFor(press, NULL) == &clipboardBinding);
+    key.id = (UInt32)esc;
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    strlcpy(path, "tests/fixtures/example.toml", sizeof path);
+    strlcpy(cfg.binds[0].cmd[0], "workspace 2", sizeof cfg.binds[0].cmd[0]);
+    pending = true; // Suppress live window discovery during the fixture reload.
+    int before = mainRegistrations;
+    assert(!hotkey(NULL, press, NULL));
+    // reload-config binds main once and the following mode main binds it again.
+    assert(mainRegistrations == before + 2 && !strcmp(boundMode, "main"));
+    waitForDisplay(.06);
+    checkHUDLabel("Main Mode");
+    id panel = hud;
+    cfg.binds[cfg.count++] =
+        (Binding){.mode = "service", .key = kVK_ANSI_R, .count = 2, .cmd = {"flatten-workspace-tree", "mode main"}};
+    key.id = 2;
+    assert(!strcmp(cfg.binds[key.id].cmd[0], "mode service"));
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(!hotkey(NULL, press, NULL));
+    waitForDisplay(.8);
+    assert(hud == panel && inService());
+    checkHUDLabel("Service Mode");
+    key.id = cfg.count - 1;
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(!hotkey(NULL, press, NULL));
+    cfg.count--;
+    waitForDisplay(.06);
+    assert(hud == panel && !inService());
+    checkHUDLabel("Layout Flattened");
+    waitForDisplay(.75);
+    assert(!hud);
+    ReleaseEvent(press);
+    pending = false;
+    assert(!strcmp(cfg.binds[0].cmd[0], "workspace 1"));
+    clearKeysFrom(0);
+    defaultAvailable[0] = defaultAvailable[1] = false;
+    boundMode[0] = path[0] = 0;
+}
+static void checkTimerColor(id expected) {
+    id title = GET(GET(item, "button"), "attributedTitle");
+    id tint = ((id (*)(id, SEL, id, unsigned long, void *))objc_msgSend)(
+        title, sel_registerName("attribute:atIndex:effectiveRange:"), NSForegroundColorAttributeName,
+        MSG(unsigned long, title, "length") - 1, NULL);
+    assert(ONE(BOOL, expected, "isEqual:", id, tint));
+    assert(ONE(BOOL, expected, "isEqual:", id, GET(pomo.time, "textColor")));
+}
+static void checkPomodoro(id entries, long index) {
+    id entry = ONE(id, entries, "itemAtIndex:", long, index);
+    assert(!MSG(long, entry, "state") && !countdown[0] && !pomo.source);
+    ONE(void, entries, "performActionForItemAtIndex:", long, index);
+    waitForDisplay(.05);
+    assert(MSG(long, entry, "state") && countdown[0] && !pomo.source);
+    assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("25:00")));
+    id button = GET(item, "button");
+    indicator("development");
+    indicator("3");
+    indicator("4");
+    waitForDisplay(.05);
+    CGRect f = timerRect(button);
+    assert(f.origin.x > 20 && CGRectContainsRect(rect(button, "bounds"), f));
+    assert(pomo.clickMonitor && GET(item, "menu") == entries);
+    // Invoke the workspace action and observe actual native menu tracking.
+    __block bool opened = false;
+    CFRunLoopTimerRef cancel =
+        CFRunLoopTimerCreateWithHandler(NULL, CFAbsoluteTimeGetCurrent() + .3, 0, 0, 0, ^(CFRunLoopTimerRef timer) {
+          (void)timer;
+          opened = true;
+          MSG(void, entries, "cancelTracking");
+        });
+    CFRunLoopAddTimer(CFRunLoopGetMain(), cancel, (CFStringRef)NSEventTrackingRunLoopMode);
+    for (int i = 0; i < 3; i++) {
+        CGPoint point = CGPointMake(i == 1 ? 10 : CGRectGetMidX(f), CGRectGetMidY(f));
+        point = ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(button, sel_registerName("convertPoint:toView:"),
+                                                                  point, NULL);
+        id event = ((id (*)(id, SEL, long, CGPoint, unsigned long, double, long, id, long, long, float))objc_msgSend)(
+            (id)CLS("NSEvent"),
+            sel_registerName("mouseEventWithType:location:modifierFlags:timestamp:"
+                             "windowNumber:context:eventNumber:clickCount:pressure:"),
+            i == 1 ? 3 : 1, point, i == 2 ? 1UL << 18 : 0, 0, MSG(long, GET(button, "window"), "windowNumber"), NULL, 1,
+            1, 1.f);
+        ONE(void, app, "sendEvent:", id, event);
+        if (i == 0) {
+            CFRunLoopTimerInvalidate(cancel);
+            CFRelease(cancel);
+            assert(opened && GET(item, "menu") == entries && !pomo.popover);
+        } else if (i == 1) {
+            waitForDisplay(.05);
+            assert(MSG(BOOL, pomo.popover, "isShown"));
+            assert(pomo.outsideMonitor);
+            timerOutsideClick(pomo.generation);
+            waitForDisplay(.05);
+            assert(!pomo.popover && !pomo.outsideMonitor);
+        }
+    }
+    waitForDisplay(.05);
+    assert(MSG(BOOL, pomo.popover, "isShown"));
+    // Check the floating-point arguments received across the Objective-C ABI.
+    SEL symbol = sel_registerName("configurationWithPointSize:weight:");
+    Method factory = class_getClassMethod(CLS("NSImageSymbolConfiguration"), symbol);
+    IMP original = method_getImplementation(factory);
+    __block bool medium = false;
+    IMP probe = imp_implementationWithBlock((id) ^ id(id receiver, double size, double weight) {
+        medium = size == 13 && fabs(weight - .23) < 1e-6;
+        return ((id (*)(id, SEL, double, double))original)(receiver, symbol, size, .23);
+    });
+    method_setImplementation(factory, probe);
+    timerSymbol(pomo.play, "play.fill", "Play");
+    method_setImplementation(factory, original);
+    imp_removeBlock(probe);
+    assert(medium);
+    id bar = GET(pomo.play, "superview");
+    assert(rect(bar, "frame").size.width == 265 && rect(bar, "frame").size.height == 40);
+    assert(MSG(BOOL, pomo.modePicker, "pullsDown"));
+    CGRect modeFrame = rect(pomo.modePicker, "frame");
+    id paused = GET(pomo.time, "textColor");
+    assert(MSG(double, paused, "alphaComponent") >= .75);
+    CGRect controls[TimerSettings + 1];
+    for (int tag = TimerMode; tag <= TimerSettings; tag++)
+        controls[tag] = rect(ONE(id, bar, "viewWithTag:", long, tag), "frame");
+    for (int tag = TimerPlay; tag <= TimerSettings; tag++) {
+        id control = ONE(id, bar, "viewWithTag:", long, tag);
+        assert(MSG(BOOL, control, "isEnabled") && GET(control, "contentTintColor"));
+        assert(GET(control, "accessibilityLabel"));
+    }
+    id target = GET(entry, "target");
+    for (int mode = LongBreak; mode >= FocusTime; mode--) {
+        ONE(void, pomo.modePicker, "selectItemAtIndex:", long, mode + 1);
+        ONE(void, target, "pomodoro:", id, pomo.modePicker);
+        assert(pomo.mode == mode);
+        for (int tag = TimerMode; tag <= TimerSettings; tag++)
+            assert(CGRectEqualToRect(controls[tag], rect(ONE(id, bar, "viewWithTag:", long, tag), "frame")));
+        assert(MSG(CGSize, GET(pomo.time, "cell"), "cellSize").width <= rect(pomo.time, "frame").size.width);
+        id header = ONE(id, pomo.modePicker, "itemAtIndex:", long, 0);
+        assert(ONE(BOOL, GET(header, "title"), "isEqualToString:", id, STR(timerNames[mode])));
+        CGRect picker = rect(pomo.modePicker, "frame");
+        assert(CGRectGetMinX(picker) >= CGRectGetMaxX(rect(pomo.time, "frame")));
+        assert(CGRectGetMaxX(picker) < 178);
+        assert(CGRectEqualToRect(modeFrame, picker) && rect(bar, "frame").size.width == TimerWidth);
+        assert(ONE(BOOL, paused, "isEqual:", id, GET(pomo.time, "textColor")));
+    }
+    id gear = ONE(id, bar, "viewWithTag:", long, TimerSettings);
+    ONE(void, gear, "performClick:", id, NULL);
+    waitForDisplay(.21);
+    assert(pomo.settingsView && rect(bar, "frame").origin.y == SettingsHeight);
+    assert(ONE(BOOL, GET(gear, "contentTintColor"), "isEqual:", id, timerAccent(false)));
+    for (int i = 0; i < 2; i++) {
+        ONE(void, gear, "performClick:", id, NULL);
+        waitForDisplay(.21);
+        assert(MSG(BOOL, pomo.settingsView, "isHiddenOrHasHiddenAncestor") == (i == 0));
+        assert(ONE(BOOL, GET(gear, "contentTintColor"), "isEqual:", id, timerAccent(false)) == (i == 1));
+        for (int tag = TimerMode; tag <= TimerSettings; tag++)
+            assert(CGRectEqualToRect(controls[tag], rect(ONE(id, bar, "viewWithTag:", long, tag), "frame")));
+    }
+    expandTimer(target, false);
+    waitForDisplay(.07);
+    expandTimer(target, true);
+    waitForDisplay(.22);
+    assert(!MSG(BOOL, pomo.settingsView, "isHiddenOrHasHiddenAncestor"));
+    assert(GET(pomo.settingsView, "superview") == GET(bar, "superview"));
+    assert(CGRectGetMinY(rect(pomo.settingsView, "frame")) == 0);
+    assert(CGRectGetMaxY(rect(pomo.settingsView, "frame")) == CGRectGetMinY(rect(bar, "frame")));
+    CGRect separator = rect(GET(GET(pomo.settingsView, "subviews"), "lastObject"), "frame");
+    double intervalY = CGRectGetMidY(rect(timerSetting(TimerField, BreakInterval), "frame"));
+    double autoBreakY = CGRectGetMidY(rect(pomo.tracks[0], "frame"));
+    assert(fabs(CGRectGetMidY(separator) - (intervalY + autoBreakY) / 2) <= 1);
+    assert(ONE(BOOL, GET(pomo.tracks[0], "fillColor"), "isEqual:", id, GET(CLS("NSColor"), "systemGrayColor")));
+    assert(ONE(BOOL, GET(pomo.tracks[1], "fillColor"), "isEqual:", id, GET(CLS("NSColor"), "systemBlueColor")));
+    for (int key = FocusTime; key <= BreakInterval; key++) {
+        id field = timerSetting(TimerField, key);
+        assert(field && MSG(BOOL, field, "isEditable"));
+        id minus = timerSetting(TimerMinus, key);
+        id plus = timerSetting(TimerPlus, key);
+        assert(MSG(BOOL, minus, "isContinuous") && MSG(BOOL, plus, "isContinuous"));
+        assert(MSG(long, field, "alignment") == 1);
+        assert(2 * CGRectGetMidX(rect(field, "frame")) ==
+               CGRectGetMidX(rect(minus, "frame")) + CGRectGetMidX(rect(plus, "frame")));
+        assert(MSG(BOOL, plus, "showsBorderOnlyWhileMouseInside"));
+        int initial = pomo.settings[key];
+        ONE(void, plus, "performClick:", id, NULL);
+        assert(pomo.settings[key] == initial + 1);
+        ONE(void, minus, "performClick:", id, NULL);
+        assert(pomo.settings[key] == initial);
+        ONE(void, field, "setStringValue:", id, STR("2x"));
+        ONE(void, target, "pomodoro:", id, field);
+        assert(MSG(long, field, "integerValue") == initial);
+        ONE(void, field, "setIntegerValue:", long, 1);
+        ONE(void, target, "pomodoro:", id, field);
+        assert(!MSG(BOOL, minus, "isEnabled"));
+        ONE(void, field, "setIntegerValue:", long, initial);
+        ONE(void, target, "pomodoro:", id, field);
+        assert(MSG(BOOL, minus, "isEnabled"));
+    }
+    id duration = timerSetting(TimerField, FocusTime);
+    id plus = timerSetting(TimerPlus, FocusTime);
+    for (int i = 0; i < 8; i++)
+        ONE(void, target, "pomodoro:", id, plus);
+    assert(pomo.settings[FocusTime] == 37);
+    for (int i = 0; i < 12; i++)
+        ONE(void, target, "pomodoro:", id, plus);
+    assert(pomo.settings[FocusTime] == 90 && !MSG(BOOL, plus, "isEnabled"));
+    ONE(void, duration, "selectText:", id, NULL);
+    id editor = GET(duration, "currentEditor");
+    assert(editor);
+    ONE(void, editor, "setString:", id, STR("23"));
+    finishTimerEditing();
+    assert(pomo.settings[FocusTime] == 23 && MSG(BOOL, plus, "isEnabled"));
+    for (int tag = AutoBreak; tag <= TimerSound; tag++) {
+        id toggle = ONE(id, pomo.settingsView, "viewWithTag:", long, tag);
+        CGRect frame = rect(toggle, "frame");
+        assert(MSG(long, toggle, "controlSize") == 2);
+        assert(CGRectGetMaxX(frame) == TimerWidth - 9 && CGRectGetMaxY(frame) < 60);
+    }
+    ONE(void, duration, "setStringValue:", id, STR("15"));
+    ONE(void, target, "pomodoro:", id, duration);
+    assert(pomo.remaining == 900ULL * NSEC_PER_SEC);
+    ONE(void, target, "pomodoro:", id, ONE(id, pomo.settingsView, "viewWithTag:", long, TimerSound));
+    assert(ONE(BOOL, GET(pomo.tracks[1], "fillColor"), "isEqual:", id, GET(CLS("NSColor"), "systemGrayColor")));
+    assert(!pomo.settings[TimerSound] &&
+           !MSG(long, ONE(id, pomo.settingsView, "viewWithTag:", long, TimerSound), "state"));
+    ONE(void, pomo.play, "performClick:", id, NULL);
+    assert(pomo.source);
+    id focusColor = GET(pomo.time, "textColor");
+    checkTimerColor(timerAccent(false));
+    assert(!ONE(BOOL, paused, "isEqual:", id, focusColor));
+    waitForDisplay(1.15);
+    assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("14:59")));
+    tickPomodoro(pomo.deadline - 1);
+    assert(ONE(BOOL, GET(pomo.time, "stringValue"), "isEqualToString:", id, STR("00:01")));
+    tickPomodoro(pomo.deadline);
+    assert(!pomo.source && pomo.mode == ShortBreak && pomo.completed == 1);
+    ONE(void, target, "pomodoro:", id, ONE(id, pomo.settingsView, "viewWithTag:", long, AutoBreak));
+    assert(pomo.settings[AutoBreak] && MSG(long, ONE(id, pomo.settingsView, "viewWithTag:", long, AutoBreak), "state"));
+    ONE(void, pomo.modePicker, "selectItemAtIndex:", long, FocusTime + 1);
+    ONE(void, target, "pomodoro:", id, pomo.modePicker);
+    for (int i = 2; i <= 4; i++) {
+        playPomodoro();
+        tickPomodoro(pomo.deadline + NSEC_PER_SEC);
+        assert(pomo.source && pomo.mode == (i == 4 ? LongBreak : ShortBreak));
+        checkTimerColor(timerAccent(true));
+        assert(!ONE(BOOL, focusColor, "isEqual:", id, GET(pomo.time, "textColor")));
+        assert(!ONE(BOOL, paused, "isEqual:", id, GET(pomo.time, "textColor")));
+        assert(pomo.remaining == (i == 4 ? 899ULL : 299ULL) * NSEC_PER_SEC);
+        tickPomodoro(pomo.deadline);
+        assert(!pomo.source && pomo.mode == FocusTime);
+    }
+    assert(!pomo.completed);
+    playPomodoro();
+    playPomodoro();
+    checkTimerColor(paused);
+    assert(!pomo.source && pomo.remaining < 900ULL * NSEC_PER_SEC);
+    playPomodoro();
+    ONE(void, ONE(id, bar, "viewWithTag:", long, TimerReset), "performClick:", id, NULL);
+    assert(!pomo.source && pomo.remaining == 900ULL * NSEC_PER_SEC);
+    playPomodoro();
+    uint64_t deadline = pomo.deadline;
+    // Opening the workspace menu is an outside interaction even when Orbit stays inactive.
+    ONE(void, target, "menuWillOpen:", id, entries);
+    waitForDisplay(.05);
+    assert(!pomo.popover && !pomo.outsideMonitor && pomo.source && pomo.deadline == deadline);
+    unsigned old = pomo.generation;
+    openTimer(target, button);
+    id windows[] = {GET(pomo.time, "window"), GET(button, "window")};
+    for (int i = 0; i < 2; i++) {
+        id event = ((id (*)(id, SEL, long, CGPoint, unsigned long, double, long, id, long, long, float))objc_msgSend)(
+            (id)CLS("NSEvent"),
+            sel_registerName("mouseEventWithType:location:modifierFlags:timestamp:"
+                             "windowNumber:context:eventNumber:clickCount:pressure:"),
+            1, CGPointMake(5, 5), 0, 0, MSG(long, windows[i], "windowNumber"), NULL, 1, 1, 1.f);
+        assert(timerLocalClick(target, event) == event);
+        waitForDisplay(.05);
+        assert((pomo.popover != NULL) == (i == 0));
+    }
+    openTimer(target, button);
+    expandTimer(target, true);
+    timerOutsideClick(old);
+    assert(pomo.popover && pomo.outsideMonitor && pomo.settingsView);
+    id shortField = timerSetting(TimerField, ShortBreak);
+    ONE(void, shortField, "selectText:", id, NULL);
+    ONE(void, GET(shortField, "currentEditor"), "setString:", id, STR("7"));
+    timerOutsideClick(pomo.generation);
+    waitForDisplay(.05);
+    assert(pomo.settings[ShortBreak] == 7);
+    assert(!pomo.popover && !pomo.outsideMonitor && pomo.source && pomo.deadline == deadline);
+    openTimer(target, button);
+    ONE(void, entries, "performActionForItemAtIndex:", long, index);
+    assert(!pomo.clickMonitor && !pomo.outsideMonitor && !countdown[0] && !pomo.popover && !pomo.source &&
+           !MSG(long, entry, "state"));
+    assert(GET(item, "menu") == entries);
+    loadPomodoro(entry);
+    assert(pomo.settings[ShortBreak] == 7 && pomo.settings[FocusTime] == 15 && pomo.settings[AutoBreak] &&
+           !pomo.settings[TimerSound]);
+}
+
+int main(void) {
+    alarm(22);
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
+    app = GET(CLS("NSApplication"), "sharedApplication");
+    ONE(BOOL, app, "setActivationPolicy:", long, 1);
+    MSG(void, app, "finishLaunching");
+    checkQueueOrder();
+    assert(CFEqual(actionTitle("resize smart +50"), CFSTR("Grow by 50")));
+    assert(CFEqual(actionTitle("resize smart-opposite -25"), CFSTR("Shrink smart-opposite by 25")));
+    assert(CFEqual(actionTitle("resize width +00000000000000000000000000000005"), CFSTR("Grow width by 5")));
+    assert(CFEqual(actionTitle("resize height -10000"), CFSTR("Shrink height by 10000")));
+    assert(load("tests/fixtures/example.toml", &cfg));
+    id suite = GET(GET(CLS("NSUUID"), "UUID"), "UUIDString");
+    preferences = ONE(id, GET(CLS("NSUserDefaults"), "alloc"), "initWithSuiteName:", id, suite);
+    // A shortcut can run without a status item in the disposable live manager.
+    queueHUD(NULL);
+    waitForDisplay(0.05);
+    assert(!hud);
+    menu();
+    id entries = GET(item, "menu");
+    long first = ONE(long, entries, "indexOfItem:", id, positionItem) - 1;
+    assert(!ONE(id, entries, "itemWithTitle:", id, STR("Workspace Overview")));
+    id hudItem = ONE(id, entries, "itemAtIndex:", long, first);
+    id positions = GET(positionItem, "submenu");
+    {
+        id delegate = GET(entries, "delegate"), button = GET(item, "button"), layer = GET(button, "layer");
+        id image = GET(button, "image"), title = GET(button, "title");
+        CGRect frame = rect(button, "frame");
+        assert(delegate && MSG(CGColorRef, layer, "backgroundColor") && MSG(double, layer, "cornerRadius") == 11. &&
+               MSG(BOOL, layer, "masksToBounds"));
+        assert(
+            ONE(BOOL, GET(GET(button, "appearance"), "name"), "isEqualToString:", id, STR("NSAppearanceNameDarkAqua")));
+        ONE(void, delegate, "menuWillOpen:", id, entries);
+        assert(!MSG(double, layer, "borderWidth") && MSG(CGColorRef, layer, "backgroundColor"));
+        assert(GET(button, "image") == image && ONE(BOOL, title, "isEqual:", id, GET(button, "title")));
+        assert(CGRectEqualToRect(frame, rect(button, "frame")));
+    }
+    CGRect menuScreen = CGRectMake(-1000, 0, 1000, 800);
+    CGRect parent = CGRectMake(-600, 200, 253, 222);
+    CGRect left = CGRectMake(-708, 250, 113, 82), right = CGRectMake(-352, 250, 113, 82);
+    assert(submenuX(parent, left, menuScreen) == -717);
+    assert(submenuX(parent, right, menuScreen) == -343);
+    assert(submenuX(parent, left, CGRectMake(-710, 0, 710, 800)) == left.origin.x);
+    assert(submenuX(parent, right, CGRectMake(-1000, 0, 765, 800)) == right.origin.x);
+    assert(GET(positions, "delegate"));
+    MSG(void, positions, "update");
+    assert(
+        ONE(BOOL, GET(ONE(id, positions, "itemAtIndex:", long, 0), "title"), "isEqualToString:", id, STR("Top Left")));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first - 1), "action") == sel_registerName("toggleTiling:"));
+    assert(ONE(BOOL, GET(entries, "font"), "isEqual:", id, GET(positions, "font")));
+    assert(MSG(double, entries, "minimumWidth") == 0 && MSG(double, positions, "minimumWidth") == 0);
+    assert(MSG(BOOL, entries, "showsStateColumn") && MSG(BOOL, positions, "showsStateColumn"));
+    assert(ONE(BOOL, GET(hudItem, "title"), "isEqualToString:", id, STR("Switching HUD")));
+    assert(MSG(long, hudItem, "state"));
+    assert(MSG(long, ONE(id, positions, "itemAtIndex:", long, TopCenter), "state"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, first + 2), "isSeparatorItem"));
+    long last = MSG(long, entries, "numberOfItems") - 1;
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 1), "isSeparatorItem"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
+    id capture = ONE(id, entries, "itemAtIndex:", long, first + 3);
+    assert(MSG(SEL, capture, "action") == sel_registerName("capture:"));
+    assert(!MSG(long, GET(capture, "keyEquivalent"), "length"));
+    assert(ONE(BOOL, GET(capture, "title"), "isEqualToString:", id, STR("Capture Screenshot")));
+    if (CLS("NSMenuItemBadge"))
+        assert(!GET(capture, "badge"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 4), "action") == sel_registerName("history:"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 6), "action") == sel_registerName("clipboard:"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 7), "action") ==
+           sel_registerName("toggleClipboardPause:"));
+    checkPomodoro(entries, first + 9);
+    testServiceModeHotkeys();
+    setTilingPaused(true);
+    assert(!boundMode[0] && manualForID(0) == ManualCount);
+    bindManualKeys(&cfg);
+    for (int k = 0; k <= ShiftPlus; k++)
+        assert(manualIDs[k] == KeySlots);
+    setTilingPaused(false);
+    strlcpy(boundMode, "main", sizeof boundMode);
+    id pauseItem = ONE(id, entries, "itemAtIndex:", long, first - 2);
+    ONE(void, entries, "performActionForItemAtIndex:", long, first - 2);
+    for (int k = 0; k <= ShiftPlus; k++) {
+        EventRef press;
+        assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &press));
+        EventHotKeyID idKey = {0x41455243, ManualBase + k};
+        assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof idKey, &idKey));
+        ManualAction action = ManualCount;
+        assert(!bindingFor(press, &action) && action == (ManualAction)(k == ShiftPlus ? ManualGrow : k));
+        ReleaseEvent(press);
+    }
+    rejectManualKeys = true;
+    bindManualKeys(&cfg);
+    rejectManualKeys = false;
+    Binding savedBindings[2] = {cfg.binds[0], cfg.binds[1]};
+    cfg.binds[0] = (Binding){.mode = "main",
+                             .mods = controlKey | optionKey,
+                             .key = kVK_LeftArrow,
+                             .count = 1,
+                             .cmd = {"workspace --wrap-around prev"}};
+    cfg.binds[1] = (Binding){.mode = "main",
+                             .mods = controlKey | optionKey,
+                             .key = kVK_RightArrow,
+                             .count = 1,
+                             .cmd = {"workspace --wrap-around next"}};
+    bindManualKeys(&cfg);
+    EventRef arrows[2];
+    for (unsigned i = 0; i < 2; i++) {
+        assert(!refs[ManualBase + i]);
+        assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &arrows[i]));
+        EventHotKeyID key = {0x41455243, i};
+        assert(!SetEventParameter(arrows[i], kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+        ManualAction action = ManualCount;
+        assert(!bindingFor(arrows[i], &action) && action == (i ? ManualRight : ManualLeft));
+        assert(!bindingFor(arrows[i], NULL));
+    }
+    assert(tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Resume Tiling")));
+    ONE(void, entries, "performActionForItemAtIndex:", long, first - 2);
+    for (int k = 0; k <= ShiftPlus; k++)
+        assert(manualIDs[k] == KeySlots);
+    for (int i = 0; i < 2; i++) {
+        ManualAction action = ManualCount;
+        assert(bindingFor(arrows[i], &action) == &cfg.binds[i] && action == ManualCount);
+        ReleaseEvent(arrows[i]);
+        cfg.binds[i] = savedBindings[i];
+    }
+    for (int k = ManualBase; k < KeySlots; k++)
+        assert(!refs[k]);
+    assert(!tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Pause Tiling")));
+    if (__builtin_available(macOS 13.0, *)) {
+        id service = GET(CLS("SMAppService"), "mainAppService");
+        assert(service);
+        id login = ONE(id, entries, "itemAtIndex:", long, 0);
+        assert(MSG(SEL, login, "action") == sel_registerName("toggleLogin:"));
+        ONE(void, login, "setState:", long, -1);
+        ONE(void, GET(entries, "delegate"), "menuNeedsUpdate:", id, entries);
+        assert(MSG(long, login, "state") == (MSG(long, service, "status") == LoginEnabled));
+        testLogin(login);
+    }
+    CGRect screen = rect(GET(CLS("NSScreen"), "mainScreen"), "visibleFrame");
+    // Run the existing Option+1 binding with no real windows attached.
+    n = 0;
+    EventRef event;
+    assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &event));
+    EventHotKeyID key = {0x41455243, 0};
+    assert(!SetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(!hotkey(NULL, event, NULL));
+    waitForDisplay(.1);
+    assert(!hud);
+    strlcpy(cfg.names[2], "3", sizeof cfg.names[2]);
+    cfg.n = 3;
+    strlcpy(cfg.binds[0].cmd[0], "workspace 3", sizeof cfg.binds[0].cmd[0]);
+    assert(!hotkey(NULL, event, NULL));
+    waitForDisplay(.4);
+    assert(current == 2 && hud && MSG(BOOL, hud, "isVisible"));
+    assert(!MSG(BOOL, hud, "isKeyWindow") && MSG(BOOL, hud, "ignoresMouseEvents"));
+    checkHUDLabel("3");
+    id panel = hud, backdrop = GET(hud, "contentView");
+    CGRect frame = rect(hud, "frame");
+    assert(!MSG(BOOL, hud, "hasShadow"));
+    assert(MSG(BOOL, GET(backdrop, "layer"), "masksToBounds"));
+    strlcpy(cfg.names[1], "dev", sizeof cfg.names[1]);
+    strlcpy(cfg.binds[0].cmd[0], "workspace dev", sizeof cfg.binds[0].cmd[0]);
+    assert(!hotkey(NULL, event, NULL));
+    ReleaseEvent(event);
+    waitForDisplay(.4);
+    assert(hud == panel && current == 1);
+    checkHUDLabel("D");
+    assert(GET(hud, "contentView") == backdrop && CGRectEqualToRect(frame, rect(hud, "frame")));
+    assert(!strcmp(cfg.names[current], "dev"));
+    waitForDisplay(.45);
+    assert(!hud);
+    for (long i = TopLeft; i <= TopRight; i++) {
+        ONE(void, positions, "performActionForItemAtIndex:", long, i);
+        for (long j = TopLeft; j <= TopRight; j++)
+            assert(MSG(long, ONE(id, positions, "itemAtIndex:", long, j), "state") == (i == j));
+        queueHUD(NULL);
+        waitForDisplay(.1);
+        assert(hud);
+        CGRect r = rect(hud, "frame");
+        assert(CGRectGetMaxY(r) == CGRectGetMaxY(screen) - 24);
+        if (i == TopLeft)
+            assert(CGRectGetMinX(r) == CGRectGetMinX(screen) + 24);
+        else if (i == TopRight)
+            assert(CGRectGetMaxX(r) == CGRectGetMaxX(screen) - 24);
+        else
+            assert(fabs(CGRectGetMidX(r) - CGRectGetMidX(screen)) <= .5);
+    }
+    queueHUD(NULL);
+    ONE(void, entries, "performActionForItemAtIndex:", long, first);
+    assert(!hud && !MSG(BOOL, positionItem, "isEnabled") && !MSG(long, hudItem, "state"));
+    hudDisabled = false;
+    hudPosition = TopCenter;
+    MSG(void, preferences, "release");
+    preferences = ONE(id, GET(CLS("NSUserDefaults"), "alloc"), "initWithSuiteName:", id, suite);
+    loadPanelPreferences();
+    assert(hudDisabled && hudPosition == TopRight);
+    ONE(void, entries, "performActionForItemAtIndex:", long, first);
+    assert(MSG(BOOL, positionItem, "isEnabled") && !hudDisabled && hudPosition == TopRight);
+    ONE(void, preferences, "removePersistentDomainForName:", id, suite);
+    MSG(void, preferences, "release");
+    // Enabling flattening via reload() must normalize inactive workspaces before any removal.
+    char tmp[] = "/tmp/orbit-reload-XXXXXX";
+    int fd = mkstemp(tmp);
+    assert(fd >= 0);
+    close(fd);
+    Config savedCfg = cfg;
+    char savedPath[sizeof path];
+    strlcpy(savedPath, path, sizeof savedPath);
+    FILE *f = fopen(tmp, "w");
+    assert(f);
+    fputs("enable-normalization-flatten-containers = false\n"
+          "enable-normalization-opposite-orientation-for-nested-containers = true\n"
+          "[mode.main.binding]\nalt-1 = 'workspace 1'\nalt-2 = 'workspace 2'\n",
+          f);
+    fclose(f);
+    assert(load(tmp, &cfg));
+    strlcpy(path, tmp, sizeof path);
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
+    current = 1;
+    Workspace *inactive = &desktops[0].workspaces[0];
+    inactive->initialized = true;
+    Node *root = &inactive->root;
+    root->index = -1;
+    root->vertical = false;
+    Node *leaves[3];
+    for (int i = 0; i < 3; i++) {
+        leaves[i] = calloc(1, sizeof *leaves[i]);
+        leaves[i]->index = i;
+        leaves[i]->weight = 1;
+        insertNode(root, NULL, leaves[i]);
+    }
+    Node *group = wrap(leaves[0], true);
+    detach(leaves[1]);
+    insertNode(group, NULL, leaves[1]);
+    detach(leaves[2]);
+    insertNode(group, NULL, leaves[2]);
+    assert(!root->vertical && root->first == group && root->last == group);
+    f = fopen(tmp, "w");
+    assert(f);
+    fputs("enable-normalization-flatten-containers = true\n"
+          "enable-normalization-opposite-orientation-for-nested-containers = true\n"
+          "[mode.main.binding]\nalt-1 = 'workspace 1'\nalt-2 = 'workspace 2'\n",
+          f);
+    fclose(f);
+    reload();
+    assert(cfg.flatten && root->vertical && root->first == leaves[0] && root->last == leaves[2]);
+    for (int i = 0; i < 3; i++) {
+        assert(leaves[i]->parent == root);
+        free(leaves[i]);
+    }
+    unlink(tmp);
+    cfg = savedCfg;
+    strlcpy(path, savedPath, sizeof path);
+    MSG(void, pool, "drain");
+    puts("HUD, Pomodoro, menu toggles, positions, preference reload and cleanup passed");
+}

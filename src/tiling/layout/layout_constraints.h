@@ -1,0 +1,133 @@
+#pragma once
+
+static void prepare(Node *x, int focused) {
+    if (x->index >= 0) {
+        Window *w = &wins[x->index];
+        x->visible = !w->minimized;
+        x->recent = focused == x->index ? UINT64_MAX : w->recent;
+        return;
+    }
+    x->visible = false;
+    x->recent = 0;
+    if (x->parent && cfg.opposite)
+        x->vertical = !x->parent->vertical;
+    for (Node *c = x->first; c; c = c->next) {
+        prepare(c, focused);
+        if (!c->visible)
+            continue;
+        x->visible = true;
+        if (c->recent > x->recent)
+            x->recent = c->recent;
+    }
+}
+// Hard bounds exclude optional gaps. Accordion children intentionally share space.
+static CGSize measureMinimum(Node *x) {
+    if (x->index >= 0) {
+        CGSize m = wins[x->index].minimum;
+        return x->minimum = CGSizeMake(fmax(1, m.width), fmax(1, m.height));
+    }
+    CGSize m = CGSizeZero;
+    for (Node *c = x->first; c; c = c->next) {
+        if (!c->visible)
+            continue;
+        CGSize child = measureMinimum(c);
+        m.width = x->vertical || x->accordion ? fmax(m.width, child.width) : m.width + child.width;
+        m.height = !x->vertical || x->accordion ? fmax(m.height, child.height) : m.height + child.height;
+    }
+    return x->minimum = m;
+}
+
+// Freeze undersized children and divide the remaining points in the original
+// weight ratios. Each pass fixes at least one child. span is scratch until sliced.
+static double fit(Node *x, double usable, double total) {
+    while (total > 0 && usable > 0) {
+        double scale = usable / total;
+        bool fixed = false;
+        total = 0;
+        for (Node *c = x->first; c; c = c->next) {
+            if (!c->visible || c->span)
+                continue;
+            if (c->limit > scale * c->weight) {
+                c->span = c->limit;
+                usable -= c->limit;
+                fixed = true;
+            } else
+                total += c->weight;
+        }
+        if (!fixed)
+            return scale;
+    }
+    return 0;
+}
+static void render(Node *x, CGRect area, CGRect full, CGRect screen, bool commit, bool constrained) {
+    if (!x->visible)
+        return;
+    if (x->index >= 0) {
+        Window *w = &wins[x->index];
+        if (commit) {
+            if (constrained) {
+                area.size.width = fmax(area.size.width, w->minimum.width);
+                area.size.height = fmax(area.size.height, w->minimum.height);
+            }
+            place(w, w->full ? (w->noGaps ? screen : full) : area);
+        }
+        return;
+    }
+    bool v = x->vertical;
+    int count = 0, active = 0;
+    double total = 0;
+    for (Node *c = x->first; c; c = c->next)
+        if (c->visible) {
+            if (c->recent == x->recent && x->recent)
+                active = count;
+            count++;
+            total += c->weight;
+            if (constrained && !x->accordion) {
+                c->limit = v ? c->minimum.height : c->minimum.width;
+                c->span = 0;
+            } else
+                c->limit = 1;
+        }
+    double extent = v ? area.size.height : area.size.width;
+    double required = constrained ? (v ? x->minimum.height : x->minimum.width) : count;
+    double gap = fmin(v ? cfg.y : cfg.x, fmax(0, floor((extent - required) / fmax(1, count - 1))));
+    double pad = fmin(cfg.pad, fmax(0, floor((extent - (constrained ? required : 1)) / 2)));
+    double usable = extent - gap * (count - 1), offset = 0;
+    double scale = constrained && !x->accordion ? fit(x, usable, total) : 0;
+    int idx = 0;
+    for (Node *c = x->first; c; c = c->next) {
+        if (!c->visible)
+            continue;
+        CGRect tile;
+        if (x->accordion) {
+            double left = pad, right = pad;
+            if (count == 1)
+                left = right = 0;
+            else if (!idx)
+                left = 0;
+            else if (idx == count - 1)
+                right = 0;
+            else if (idx == active - 1) {
+                left = 0;
+                right = 2 * pad;
+            } else if (idx == active + 1) {
+                left = 2 * pad;
+                right = 0;
+            }
+            tile = slice(area, v, left, extent - left - right);
+        } else if (constrained && required > extent) {
+            // Impossible fit: share the deficit as overlap, anchoring oversized
+            // tiles at the leading edge. Never ask for less than a known floor.
+            double start = offset - idx * (required - extent) / fmax(1, count - 1);
+            tile = slice(area, v, fmax(0, fmin(start, extent - c->limit)), c->limit);
+            offset += c->limit;
+        } else {
+            double length = constrained ? fmax(c->limit, scale * c->weight) : usable * c->weight / total;
+            tile = slice(area, v, offset, length);
+            offset += length + gap;
+        }
+        c->span = v ? tile.size.height : tile.size.width;
+        render(c, tile, full, screen, commit, constrained);
+        idx++;
+    }
+}

@@ -1,0 +1,131 @@
+# Orbit architecture
+
+Orbit uses one executable for the menu bar manager and its helper processes.
+Start at `src/main.c` to trace an invocation. Start at the owning C file below
+to trace a feature. Paths in this guide are relative to `src/` unless noted.
+
+## Compilation and dependencies
+
+The Makefile discovers C files recursively and compiles each as a separate translation unit.
+Many headers contain static functions that share their owner's file-local state.
+Including one in a second unit can silently create a second copy of that state.
+Read the owner's include order before moving a function or adding a forward declaration.
+
+| Translation unit | Responsibility |
+| --- | --- |
+| `main.c` | Process selection, manager, hotkeys, menus, clipboard and Pomodoro |
+| `config/config.c` | TOML parsing, starter configuration and shortcut names |
+| `onboarding/onboarding.c` | Setup UI, installation, permissions and practice |
+| `tiling/windows.c` | Window identity, desktop state, AX interactions and layout execution |
+| `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |
+| `recovery.c` | Manager channel and crash recovery worker |
+| `screenshots/capture.c` | Capture, editing, export and screenshot history |
+
+`orbit.h` carries common manager types and declarations. The editor has a narrower
+interface in `screenshots/capture.h`. Setup communicates through `onboarding/onboarding.h`.
+Keep implementation details behind those boundaries when extending an API.
+
+The repository's `tests/architecture/architecture.awk` checks Clang's transitive
+dependencies. It maps object names to sources by basename and checks header owners,
+unused headers and production C files included by other C files. The shared header
+table documents which translation units may use each interface.
+
+## Configuration and setup
+
+Worker flags branch before normal startup. The manager looks for `~/.aerospace.toml`
+first and falls back to `~/.config/aerospace/aerospace.toml` when the first is absent.
+The parser loads built-in defaults through `load(NULL, &cfg)`. This lets setup offer
+a starter configuration without overwriting the user's TOML.
+
+- `--check-config [file]` parses and prints bindings before creating the normal manager.
+- `--check-menu` exercises menu construction separately from window management.
+- `--preview-onboarding` returns after setup. The preview never commits setup choices.
+- `--continue-setup` selects the post-install path after moving to Applications.
+
+A first launch with an invalid file can still offer defaults. A returning user
+who has lost Accessibility access gets the access-only flow. Canceling setup exits
+before manager startup. Accepted first-launch choices travel in `SetupResult`
+until the manager reaches `saveSetup`. This avoids marking setup complete when
+shortcut registration or recovery startup fails.
+
+## Manager lifecycle
+
+1. `runManager` in `manager_lifecycle.h` checks for AeroSpace and acquires the
+   shared AeroC lock. Holding its descriptor prevents competing managers.
+2. The manager chooses the paused state, installs the Carbon hotkey handler,
+   binds the main mode and starts the recovery worker.
+3. It builds the menu, saves accepted setup choices, starts clipboard recording
+   when enabled, initializes desktops and consumes the saved workspace session.
+4. It installs signal and workspace observers, tracks running apps and enters
+   the AppKit event loop. New applications are also checked for AeroSpace.
+
+Workspace notifications arrive on the main queue. Activation feeds both the pending
+clipboard paste and window focus handling. A Space change stops capture and dismisses
+the HUD before updating the active desktop. Wake triggers an environment refresh.
+
+Locking cancels paste, closes the clipboard panel, stops recording and capture,
+and dismisses the HUD. Unlock resets the clipboard baseline and refreshes desktop
+and application tracking. This avoids replaying clipboard changes from a locked session.
+
+Quit actions and termination notifications converge on guarded cleanup. SIGINT and
+SIGTERM reach `stop` through main-queue dispatch sources. `finishSession` saves
+desktop state before restoring frames and synchronizing preferences.
+
+## Window state and recovery
+
+`tiling/windows.c` keeps a managed window array and a set of native desktops.
+Each desktop has its own active and previous workspace and workspace trees.
+A workspace holds its root, screen and focus. A managed window tracks its AX
+references, original frame, last frame and layout node ownership.
+
+Follow an operation from `hotkeys.h` into the workspace or layout command,
+then through layout execution and frame placement. AX calls can return before
+the target app settles. The correction path checks actual frames and accounts
+for app minimum sizes. Keep mutations serialized on the main queue.
+
+Two forms of state serve different purposes.
+
+- A normal exit saves the logical layout under `WorkspaceSessionV2`.
+  `beginSession` accepts the older V1 fallback and clears consumed session keys.
+- The recovery worker keeps original frames in memory, keyed by PID and window ID.
+  The manager sends atomic records through a pipe before moving windows.
+  EOF reaches the worker even after a manager crash, so it can restore remaining
+  records. A failed channel schedules manager shutdown on the main queue to avoid
+  interrupting a scan or tree update midway.
+
+## Capture and history workers
+
+`capture_worker.h` spawns the executable with `--capture` or `--history`.
+The manager tracks the child PID and exit source. Each child runs its own AppKit
+loop so editor windows and capture resources share the worker's lifetime.
+
+For capture, the manager writes saved styles to the child's stdin. The child
+restores them before opening the editor and returns updated styles on stdout
+at completion. Each direction uses a bounded atomic write. History opens directly
+without the style exchange. A termination request wakes the main run loop so
+the worker can abort a modal alert or cancel an active capture.
+
+Screenshot history uses storage under `~/Library/Application Support/Orbit`.
+The serial history queue handles background work and hands results to the main
+queue for display. Review both rendering and export when changing annotations.
+
+## Clipboard history
+
+`clipboard.h` polls the pasteboard change count while recording is active.
+A serial clipboard queue builds snapshots and the main queue accepts results
+into the in-memory history. A copy can contain several items with several
+formats each. Paste restoration depends on completeness and continued ownership
+of the pasteboard generation. Delayed paste also depends on the active application.
+
+## Native UI
+
+`shared/native.h` wraps Objective-C runtime calls. Match the return and argument
+types to the selector, especially for structures. `shared/ui.h` supplies the
+adaptive glass, labels, dividers and transitions used across native surfaces.
+Keep view construction in feature code and reuse shared styling primitives.
+
+`status_menu.h` connects menu actions to feature owners. Pomodoro's deadline
+and timer live in `pomodoro.h`. Its popover and menu bar display consume the
+same countdown, so a workspace indicator refresh need not advance the clock.
+
+See the [test map](tests/AGENTS.md) for fixture boundaries and desktop effects.

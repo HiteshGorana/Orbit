@@ -1,0 +1,141 @@
+#include "orbit.h"
+#include "onboarding/onboarding.h"
+#include <ctype.h>
+#include <dispatch/dispatch.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <mach-o/dyld.h>
+#include "shared/ui.h"
+#include "screenshots/capture.h"
+#include <signal.h>
+#include <spawn.h>
+#include <strings.h>
+#include <sys/file.h>
+#include <sys/wait.h>
+#include <unistd.h>
+extern char **environ;
+extern id const NSWorkspaceApplicationKey, NSEventTrackingRunLoopMode;
+
+static id app, item;
+static char path[PATH_MAX];
+static bool useStarter;
+static char boundMode[32];
+static bool pending, quitting, deferIndicator, sessionLocked;
+
+static void stop(void);
+static bool captureRunning(void);
+static void captureAction(id self, SEL action, id sender);
+static void quitAction(id self, SEL action, id sender);
+static void quitNotice(id self, SEL action, id note);
+static void listenNotification(id center, const char *name, void (^cb)(id));
+
+#include "app/workspace_panels.h"
+
+void schedule(void) {
+    if (pending || quitting || sessionLocked)
+        return;
+    pending = true;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      pending = false;
+      if (!quitting && !sessionLocked)
+          refresh();
+    });
+}
+
+int screens(CGRect *out) {
+    id list = GET(CLS("NSScreen"), "screens");
+    int count = (int)MSG(unsigned long, list, "count");
+    if (count > SPACES)
+        count = SPACES;
+    double height = CGDisplayBounds(CGMainDisplayID()).size.height;
+    for (int i = 0; i < count; i++) {
+        id screen = ONE(id, list, "objectAtIndex:", unsigned long, i);
+        out[i] = rect(screen, "visibleFrame");
+        out[i].origin.y = height - CGRectGetMaxY(out[i]);
+    }
+    return count;
+}
+
+#include "clipboard.h"
+#include "hotkeys.h"
+#include "capture_worker.h"
+#include "status_menu.h"
+#include "manager_lifecycle.h"
+#include "app/diagnostics.h"
+
+int main(int argc, char **argv) {
+    if (argc == 2 && !strcmp(argv[1], "--recovery-worker"))
+        return recoveryWorker();
+    if (argc == 2 && (!strcmp(argv[1], "--capture") || !strcmp(argv[1], "--history")))
+        return runCaptureWorker(!strcmp(argv[1], "--history"));
+    bool smoke = argc == 2 && !strcmp(argv[1], "--check-menu");
+    bool check = argc >= 2 && !strcmp(argv[1], "--check-config");
+    bool resumeSetup = argc == 2 && !strcmp(argv[1], "--continue-setup");
+    bool previewSetup = argc == 2 && !strcmp(argv[1], "--preview-onboarding");
+    if (argc > 1 && !check && !smoke && !resumeSetup && !previewSetup) {
+        fprintf(stderr, "Usage: Orbit [--check-config [file]]\n");
+        return 1;
+    }
+    const char *home = getenv("HOME");
+    if (!home)
+        return 1;
+    snprintf(path, sizeof path, "%s/.aerospace.toml", home);
+    if (access(path, F_OK) && errno == ENOENT)
+        snprintf(path, sizeof path, "%s/.config/aerospace/aerospace.toml", home);
+    if (check && argc == 3)
+        strlcpy(path, argv[2], sizeof path);
+    bool missing = access(path, F_OK) && errno == ENOENT && !(check && argc == 3);
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
+    preferences = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    bool first = previewSetup || (!check && !smoke && !ONE(BOOL, preferences, "boolForKey:", id, STR("SetupComplete")));
+    useStarter = missing || (!check && !first && ONE(BOOL, preferences, "boolForKey:", id, STR("PreferStarter")));
+    bool validFile = load(useStarter ? NULL : path, &cfg);
+    if (!validFile && !(first && !useStarter && load(NULL, &cfg))) {
+        if (!check && !smoke) {
+            app = GET(CLS("NSApplication"), "sharedApplication");
+            char reason[PATH_MAX + 64];
+            snprintf(reason, sizeof reason, "Orbit couldn’t load its configuration at %s.", path);
+            startupError(reason);
+        }
+        MSG(void, pool, "drain");
+        return 1;
+    }
+    if (check) {
+        printConfiguration();
+        MSG(void, pool, "drain");
+        return 0;
+    }
+    app = GET(CLS("NSApplication"), "sharedApplication");
+    ONE(BOOL, app, "setActivationPolicy:", long, 1);
+    SetupRequest request = {.mode = resumeSetup ? SetupAfterInstall : SetupFirstLaunch,
+                            .config = &cfg,
+                            .configPath = missing ? NULL : path,
+                            .validFile = validFile};
+    if (previewSetup) {
+        // Never enter runManager or commit the choices made in this process.
+        request.mode = SetupPreview;
+        runOnboarding(request);
+        MSG(void, pool, "drain");
+        return 0;
+    }
+    if (smoke) {
+        bool ok = checkMenu();
+        MSG(void, pool, "drain");
+        return !ok;
+    }
+    SetupResult choices = {0};
+    if (first || !AXIsProcessTrusted()) {
+        if (!first)
+            request.mode = SetupAccessOnly;
+        request.loginEnabled = MSG(long, GET(CLS("SMAppService"), "mainAppService"), "status") == LoginEnabled;
+        choices = runOnboarding(request);
+        if (!choices.accepted) {
+            MSG(void, pool, "drain");
+            return 0;
+        }
+        if (first)
+            useStarter = missing || choices.preferStarter;
+    }
+    return runManager(home, pool, first ? &choices : NULL);
+}

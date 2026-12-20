@@ -1,0 +1,64 @@
+# Working on Orbit
+
+Orbit is a macOS menu bar app written in C17. It calls AppKit through the Objective-C runtime.
+Build from the repository root with `make all` to produce `build/Orbit.app`.
+See [README.md](README.md#build-and-test) for signing and first-launch preview instructions.
+
+## Before editing
+
+Read the relevant guide below, including when the entry point lives outside its directory.
+For changes spanning features, follow each affected guide.
+Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state ownership.
+
+| Task | Entry points under src/ | Guide |
+| --- | --- | --- |
+| Startup, session and menus | `main.c`, `manager_lifecycle.h`, `status_menu.h`, `app/` | [Lifecycle](ARCHITECTURE.md#manager-lifecycle) |
+| Window management and recovery | `tiling/windows.c`, `tiling/frames/frame_placement.h`, `recovery.c` | [Tiling](src/tiling/AGENTS.md) |
+| Capture, editing and history | `capture_worker.h`, `screenshots/capture.c`, `screenshots/toolbar/` | [Screenshots](src/screenshots/AGENTS.md) |
+| Clipboard recording and panel | `clipboard.h`, `clipboard/search.h`, `clipboard/panel.h` | [Clipboard](src/clipboard/AGENTS.md) |
+| Configuration and shortcuts | `config/defaults.h`, `config/config.c`, `hotkeys.h` | [Configuration](ARCHITECTURE.md#configuration-and-setup) |
+| Setup and permissions | `onboarding/pages.h`, `onboarding/practice.h`, `onboarding/access.h` | [Setup](ARCHITECTURE.md#configuration-and-setup) |
+| Timer and shared controls | `pomodoro.h`, `pomodoro/`, `shared/` | [UI](ARCHITECTURE.md#native-ui) |
+| Test code, fixtures and Makefile targets | `tests/` | [Tests](tests/AGENTS.md) |
+
+## Work efficiently
+
+- Start with the relevant row and guide. Read only the architecture section needed for cross-feature changes.
+- Locate symbols with `rg -n` and read nearby code before opening whole files. Reuse existing helpers.
+- Keep changes scoped and avoid unrelated formatting.
+- Choose the smallest approved target. Use `make -s <target>` to hide recipe echoes and retain diagnostics.
+- Summarize passes and report actionable failures. Expand logs only when diagnosing a problem.
+
+## Test approval
+
+Run tests and benchmarks only with explicit user approval for the current task.
+Run only the approved targets. This rule overrides any other testing instructions.
+Building with `make all` and writing regression tests need no approval.
+Use disposable processes for recovery tests, private pasteboards for clipboard tests
+and temporary directories for screenshot history. Distinguish simulated checks
+from live desktop and physical input checks.
+
+## Shared conventions
+
+- Start production include paths at `src/`. Keep C basenames unique and private headers with their owner.
+- Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](README.md#lint-and-formatting).
+- Prefer event callbacks and stop timers when idle to preserve low idle CPU usage.
+- Preserve AeroSpace configuration compatibility.
+- Keep global shortcut registration and dispatch in `src/hotkeys.h`.
+- Keep the shared `local.aeroc.lock` in `src/manager_lifecycle.h` so Orbit and AeroC cannot manage windows simultaneously.
+- Keep browser discovery and selection in `src/status_menu.h`. Handle both HTTP and HTTPS.
+- Keep Pomodoro controls and timer state in `src/pomodoro.h`. Use a monotonic deadline and one main-queue timer during playback.
+  Keep countdown updates independent of workspace changes.
+
+## Before finishing every task
+
+1. Compare the result with the request and check for unintended changes.
+2. Review the affected docs against the final code. Update them in the same task.
+   - User-visible changes go in [README.md](README.md), shortcut changes in [SHORTCUTS.md](SHORTCUTS.md)
+     and accepted configuration syntax or compatibility changes in [COMPATIBILITY.md](COMPATIBILITY.md).
+   - Update [ARCHITECTURE.md](ARCHITECTURE.md) for lifecycle, dependencies or state ownership.
+   - Update the relevant AGENTS.md for feature boundaries and [test guidance](tests/AGENTS.md) for targets or workflows.
+3. Fix outdated examples, commands and references after moves. Keep one source of truth.
+   Skip edits if the docs still match. Resolve known discrepancies before claiming completion.
+4. Verify with approved targets only. For docs, prefer `make docs-check` alongside a review of meaning.
+5. Report verification and any remaining limitations, including checks skipped.

@@ -1,0 +1,30 @@
+# Clipboard history
+
+This feature is compiled into `main.c`. Start with `src/clipboard.h` for recording,
+pasteboard ownership checks, activation tracking and delayed paste.
+
+## Find the owner
+
+- `state.h` defines shared state. `item.h` manages item resources.
+- `snapshot.h` filters pasteboard types and copies immutable format data.
+- `storage.h` handles equality and retention. `search.h` filters the visible list.
+- `paste_formats.h` builds pasteboard representations from stored items.
+- `panel_lifecycle.h`, `keyboard.h` and `list_events.h` handle panel interactions.
+- `layout.h`, `render.h` and `thumbnail.h` control presentation.
+
+## Preserve these invariants
+
+- Read through `clipCurrentPasteboard` so isolated fixtures can supply a private board.
+- Keep concealed, transient and auto-generated content out of history.
+- Preserve item boundaries and representations. A display label cannot reconstruct a copy.
+- Recheck the generation after reading. Discard stale asynchronous results.
+- Restore only complete snapshots while the clipboard generation still matches.
+  A user copy during a pending paste must survive.
+- Check the destination app before sending paste. Cancel pending work on session lock.
+  Reset the recording baseline on unlock.
+
+## Regression coverage
+
+See [test guidance](../../tests/AGENTS.md) and follow root approval rules.
+Add cases in `tests/clipboard/clipboard.c`. For paste changes, cover an intervening
+copy, an incomplete snapshot and a destination change.

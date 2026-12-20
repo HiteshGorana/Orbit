@@ -1,0 +1,13 @@
+persistent-workspaces = ["1"]
+enable-normalization-flatten-containers = true
+enable-normalization-opposite-orientation-for-nested-containers = true
+[mode.main.binding]
+alt-s = "split opposite"
+alt-shift-s = "swap --wrap-around dfs-next"
+alt-d = "workspace dev"
+alt-shift-d = "move-node-to-workspace dev"
+alt-ctrl-f = "fullscreen --no-outer-gaps"
+alt-r = "resize smart-opposite -50"
+alt-a = "layout v_accordion"
+alt-z = "undo"
+alt-shift-z = "redo"

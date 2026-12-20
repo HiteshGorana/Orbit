@@ -1,0 +1,28 @@
+# Window management
+
+Read this guide for changes to `src/recovery.c` and manager session handling as well.
+
+## Find the owner
+
+- `windows.c` owns managed windows, native desktops and the active workspace mapping.
+- `discovery/` handles Accessibility (AX) observations, focus and window lifetime.
+- `tree.c` and `tree.h` implement the layout tree. `layout/` applies commands and constraints.
+- `frames/` handles AX access, placement and correction after an app responds.
+- `workspaces/` handles desktop switches, workspace commands and session persistence.
+
+## Preserve these invariants
+
+- Change managed window state on the main queue. Recheck delayed work after a window disappears.
+- Scope active and previous workspaces, focus and trees to the native desktop.
+  Exercise switching between desktops with the same workspace number.
+- A window owns a node through either its attached leaf or its detached spare.
+  Preserve ownership across floating changes, workspace moves and window array compaction.
+- Record original frames through `src/recovery.c` before moving windows.
+  Keep recovery keyed by process and window ID. Forget stale records on termination.
+- Save the layout before restoring frames on shutdown. Keep repeated quit notifications safe.
+
+## Regression coverage
+
+See [test guidance](../../tests/AGENTS.md) and follow root approval rules.
+Start with `tests/tiling/model.c` for geometry, commands and restore behavior.
+Use `tests/integration/ipc.c` for channel failures and `tests/tiling/overview.c` for panel behavior.

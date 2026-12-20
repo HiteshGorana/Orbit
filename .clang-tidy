@@ -1,0 +1,12 @@
+Checks: >
+  -*,
+  bugprone-branch-clone,
+  bugprone-sizeof-expression,
+  bugprone-suspicious-memset-usage,
+  bugprone-suspicious-semicolon,
+  bugprone-macro-repeated-side-effects,
+  bugprone-multiple-statement-macro,
+  bugprone-undefined-memory-manipulation,
+  bugprone-incorrect-roundings
+WarningsAsErrors: '*'
+HeaderFilterRegex: '(^|/)src/'

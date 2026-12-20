@@ -1,0 +1,330 @@
+#pragma once
+
+static const Binding defaults[] = {
+    {.key = kVK_ANSI_Z, .mods = optionKey, .count = 1, .cmd = {"undo"}},
+    {.key = kVK_ANSI_Z, .mods = optionKey | shiftKey, .count = 1, .cmd = {"redo"}},
+};
+static const struct {
+    unsigned key;
+    const char *title;
+} manualKeys[ManualCount] = {
+    [ManualLeft] = {kVK_LeftArrow, "Left half"},
+    [ManualRight] = {kVK_RightArrow, "Right half"},
+    [ManualTop] = {kVK_UpArrow, "Top half"},
+    [ManualBottom] = {kVK_DownArrow, "Bottom half"},
+    [ManualTopLeft] = {kVK_ANSI_U, "Top-left quarter"},
+    [ManualTopRight] = {kVK_ANSI_I, "Top-right quarter"},
+    [ManualBottomLeft] = {kVK_ANSI_J, "Bottom-left quarter"},
+    [ManualBottomRight] = {kVK_ANSI_K, "Bottom-right quarter"},
+    [ManualMaximize] = {kVK_Return, "Maximize"},
+    [ManualCenter] = {kVK_ANSI_C, "Center"},
+    [ManualRestore] = {kVK_Delete, "Restore previous frame"},
+    [ManualGrow] = {kVK_ANSI_Equal, "Make larger"},
+    [ManualShrink] = {kVK_ANSI_Minus, "Make smaller"},
+};
+enum { ManualBase = KEYS + 2, ShiftPlus = ManualCount, KeySlots = ManualBase + ManualCount + 1 };
+static EventHotKeyRef refs[KeySlots], captureKey, historyKey, clipboardKey;
+static const Binding historyBinding = {
+    .key = kVK_ANSI_H, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Screenshot History"}};
+static const Binding captureBinding = {
+    .key = kVK_ANSI_X, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Capture Screenshot"}};
+static const Binding clipboardBinding = {
+    .key = kVK_ANSI_V, .mods = controlKey | optionKey, .count = 1, .cmd = {"Clipboard History"}};
+static const struct {
+    const Binding *binding;
+    EventHotKeyRef *ref;
+    const char *warn;
+} builtinKeys[] = {
+    {&captureBinding, &captureKey, "Capture shortcut unavailable. Use the menu bar.\n"},
+    {&historyBinding, &historyKey, "History shortcut unavailable. Use the menu bar.\n"},
+    {&clipboardBinding, &clipboardKey, "Clipboard shortcut unavailable. Use the menu bar.\n"},
+};
+
+static bool defaultAvailable[2];
+
+static void clearKeysFrom(int first) {
+    for (int i = first; i < KeySlots; i++)
+        if (refs[i]) {
+            UnregisterEventHotKey(refs[i]);
+            refs[i] = NULL;
+        }
+}
+// Reuse the existing Carbon registration when a configured key has a manual action.
+static unsigned manualIDs[ShiftPlus + 1];
+static ManualAction manualForID(unsigned key) {
+    if (tilingPaused && boundMode[0] && key < KeySlots)
+        for (unsigned k = 0; k <= ShiftPlus; k++)
+            if (manualIDs[k] == key)
+                return k == ShiftPlus ? ManualGrow : (ManualAction)k;
+    return ManualCount;
+}
+static void bindManualKeys(const Config *config) {
+    clearKeysFrom(ManualBase);
+    for (int k = 0; k <= ShiftPlus; k++)
+        manualIDs[k] = KeySlots;
+    if (!tilingPaused || !boundMode[0])
+        return;
+    for (int k = 0; k <= ShiftPlus; k++) {
+        unsigned code = manualKeys[k == ShiftPlus ? ManualGrow : k].key;
+        unsigned mods = controlKey | optionKey | (k == ShiftPlus ? shiftKey : 0);
+        for (int i = 0; i < config->count; i++) {
+            const Binding *b = &config->binds[i];
+            if (b->key == code && b->mods == mods && !strcmp(b->mode, boundMode)) {
+                manualIDs[k] = i;
+                break;
+            }
+        }
+        if (manualIDs[k] != KeySlots)
+            continue;
+        EventHotKeyID key = {0x41455243, ManualBase + k};
+        if (!RegisterEventHotKey(code, mods, key, GetApplicationEventTarget(), 0, &refs[key.id]))
+            manualIDs[k] = key.id;
+        else
+            fprintf(stderr, "Manual shortcut unavailable: %s\n", manualKeys[k == ShiftPlus ? ManualGrow : k].title);
+    }
+}
+static bool bindMode(const Config *config, const char *name) {
+    enum { BuiltinCount = (int)(sizeof builtinKeys / sizeof *builtinKeys) };
+    bool usedBuiltin[BuiltinCount] = {0};
+    for (int k = 0; k < BuiltinCount; k++)
+        if (*builtinKeys[k].ref) {
+            UnregisterEventHotKey(*builtinKeys[k].ref);
+            *builtinKeys[k].ref = NULL;
+        }
+    clearKeysFrom(0);
+    bool any = false;
+    for (int i = 0; i < config->count; i++) {
+        const Binding *b = &config->binds[i];
+        if (strcmp(b->mode, name))
+            continue;
+        for (int k = 0; k < BuiltinCount; k++)
+            usedBuiltin[k] |= b->key == builtinKeys[k].binding->key && b->mods == builtinKeys[k].binding->mods;
+        EventHotKeyID key = {0x41455243, (UInt32)i};
+        OSStatus err = RegisterEventHotKey(b->key, b->mods, key, GetApplicationEventTarget(), 0, &refs[i]);
+        if (err) {
+            fprintf(stderr, "Shortcut registration failed: %s (%d)\n", b->cmd[0], (int)err);
+            clearKeysFrom(0);
+            return false;
+        }
+        any = true;
+    }
+    if (any && !strcmp(name, "main"))
+        for (int k = 0; k < 2; k++) {
+            const Binding *d = &defaults[k];
+            bool used = false;
+            for (int i = 0; i < config->count; i++) {
+                const Binding *b = &config->binds[i];
+                if (strcmp(b->mode, name))
+                    continue;
+                used |= b->key == d->key && b->mods == d->mods;
+                for (int j = 0; j < b->count; j++)
+                    used |= !strcmp(b->cmd[j], d->cmd[0]);
+            }
+            EventHotKeyID key = {0x41455243, KEYS + k};
+            defaultAvailable[k] =
+                !used && !RegisterEventHotKey(d->key, d->mods, key, GetApplicationEventTarget(), 0, &refs[KEYS + k]);
+            if (!used && !defaultAvailable[k])
+                fprintf(stderr, "Default %s shortcut unavailable.\n", d->cmd[0]);
+        }
+    if (any) {
+        strlcpy(boundMode, name, sizeof boundMode);
+        bindManualKeys(config);
+        // Explicit bindings take precedence over built-in shortcuts.
+        for (int k = 0; k < BuiltinCount; k++) {
+            EventHotKeyID key = {0x41455243, (UInt32)(KeySlots + k)};
+            if (!usedBuiltin[k] && RegisterEventHotKey(builtinKeys[k].binding->key, builtinKeys[k].binding->mods, key,
+                                                       GetApplicationEventTarget(), 0, builtinKeys[k].ref))
+                fputs(builtinKeys[k].warn, stderr);
+        }
+    }
+    return any;
+}
+void mode(const char *name) {
+    if (!bindMode(&cfg, name) && !bindMode(&cfg, "main"))
+        stop();
+}
+void reload(void) {
+    static Config next;
+    if (!load(useStarter ? NULL : path, &next))
+        return;
+    if (cfg.persistent != next.persistent || memcmp(cfg.names, next.names, cfg.persistent * sizeof cfg.names[0])) {
+        fprintf(stderr, "Workspace list changed; restart Orbit.\n");
+        return;
+    }
+    for (int i = next.n; i < cfg.n; i++)
+        strlcpy(next.names[i], cfg.names[i], sizeof next.names[i]);
+    next.n = cfg.n;
+    bool wasFlatten = cfg.flatten;
+    if (bindMode(&next, "main"))
+        memcpy(&cfg, &next, offsetof(Config, binds) + next.count * sizeof next.binds[0]);
+    else
+        mode("main");
+    if (!wasFlatten && cfg.flatten)
+        normalizeAll();
+    schedule();
+}
+
+static const Binding *bindingFor(EventRef event, ManualAction *manual) {
+    EventHotKeyID key;
+    if (GetEventClass(event) != kEventClassKeyboard || GetEventKind(event) != kEventHotKeyPressed ||
+        GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof key, NULL, &key) ||
+        key.signature != 0x41455243)
+        return NULL;
+    if (key.id >= KeySlots && key.id < KeySlots + (unsigned)(sizeof builtinKeys / sizeof *builtinKeys))
+        return builtinKeys[key.id - KeySlots].binding;
+    ManualAction action = manualForID(key.id);
+    if (action != ManualCount) {
+        if (manual)
+            *manual = action;
+        return NULL;
+    }
+    if (key.id == KEYS || key.id == KEYS + 1)
+        return &defaults[key.id - KEYS];
+    return key.id < (unsigned)cfg.count ? &cfg.binds[key.id] : NULL;
+}
+static Boolean firstEvent(EventRef event, void *context) {
+    (void)event;
+    (void)context;
+    return true;
+}
+static bool singleResize(const Binding *b) { return b && b->count == 1 && !strncmp(b->cmd[0], "resize ", 7); }
+static id actionTitle(const char *cmd) {
+    static const struct {
+        const char *cmd, *title;
+    } names[] = {{"workspace-back-and-forth", "Last workspace"},
+                 {"workspace --wrap-around prev", "Previous workspace"},
+                 {"workspace --wrap-around next", "Next workspace"},
+                 {"move-workspace-to-monitor --wrap-around next", "Move to next display"},
+                 {"layout floating tiling", "Float or tile"},
+                 {"layout tiles horizontal vertical", "Cycle tiles"},
+                 {"layout accordion horizontal vertical", "Cycle accordion"},
+                 {"fullscreen", "Toggle full screen"},
+                 {"fullscreen --no-outer-gaps", "Full screen without gaps"},
+                 {"balance-sizes", "Balance window sizes"},
+                 {"flatten-workspace-tree", "Flatten layout"},
+                 {"close-all-windows-but-current", "Close other windows"},
+                 {"reload-config", "Reload configuration"},
+                 {"swap --wrap-around dfs-next", "Swap with next"},
+                 {"swap --wrap-around dfs-prev", "Swap with previous window (wrap around)"},
+                 {"split opposite", "Opposite split"}};
+    for (size_t i = 0; i < sizeof names / sizeof *names; i++)
+        if (!strcmp(cmd, names[i].cmd))
+            return STR(names[i].title);
+    char text[192], axis[64];
+    int delta;
+    if (!strncmp(cmd, "workspace ", 10))
+        snprintf(text, sizeof text, "Switch to %s", cmd + 10);
+    else if (!strncmp(cmd, "move-node-to-workspace ", 23))
+        snprintf(text, sizeof text, "To %s", cmd + 23);
+    else if (!strncmp(cmd, "mode ", 5))
+        snprintf(text, sizeof text, "Enter %s mode", cmd + 5);
+    else if (!strncmp(cmd, "resize ", 7) && sscanf(cmd + 7, "%63s %d", axis, &delta) == 2) {
+        const char *verb = delta > 0 ? "Grow" : "Shrink";
+        if (!strcmp(axis, "smart"))
+            snprintf(text, sizeof text, "%s by %d", verb, abs(delta));
+        else
+            snprintf(text, sizeof text, "%s %s by %d", verb, axis, abs(delta));
+    } else if (!strncmp(cmd, "join-with ", 10))
+        snprintf(text, sizeof text, "Join %s", cmd + 10);
+    else {
+        strlcpy(text, cmd, sizeof text);
+        text[0] = (char)toupper((unsigned char)text[0]);
+    }
+    return STR(text);
+}
+static id serviceExitTitle(const Binding *binding) {
+    for (int i = binding->count - 1; i >= 0; i--) {
+        const char *cmd = binding->cmd[i];
+        if (!strncmp(cmd, "mode ", 5) || !strcmp(cmd, "reload-config"))
+            continue;
+        if (tilingPaused && strncmp(cmd, "workspace", 9) && strncmp(cmd, "move-node-to-workspace ", 23))
+            continue;
+        if (!strcmp(cmd, "flatten-workspace-tree"))
+            return STR("Layout Flattened");
+        if (!strcmp(cmd, "balance-sizes"))
+            return STR("Sizes Balanced");
+        return actionTitle(cmd);
+    }
+    return !strcmp(boundMode, "main") ? STR("Main Mode") : STR(boundMode);
+}
+
+static const Binding *lastMenuBuiltin;
+static uint64_t lastMenuBuiltinNs;
+
+static bool runBuiltin(const Binding *binding) {
+    if (binding == &clipboardBinding)
+        toggleClipboard();
+    else if (binding == &captureBinding || binding == &historyBinding)
+        captureAction(NULL, binding == &historyBinding ? sel_registerName("history:") : NULL, NULL);
+    else
+        return false;
+    return true;
+}
+
+static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
+    (void)handler;
+    (void)ctx;
+    if (GetEventKind(event) == kEventHotKeyReleased) {
+        endResize();
+        return noErr;
+    }
+    ManualAction action = ManualCount;
+    const Binding *binding = bindingFor(event, &action);
+    if (onboardingHandlesKey(binding))
+        return noErr;
+    if (captureRunning())
+        return noErr;
+    if (binding && binding == lastMenuBuiltin && lastMenuBuiltinNs &&
+        clock_gettime_nsec_np(CLOCK_MONOTONIC) - lastMenuBuiltinNs < 250ULL * NSEC_PER_MSEC) {
+        lastMenuBuiltin = NULL;
+        return noErr;
+    }
+    if (runBuiltin(binding))
+        return noErr;
+    if (action != ManualCount) {
+        manualTile(action);
+        return noErr;
+    }
+    if (!binding)
+        return eventNotHandledErr;
+    if (singleResize(binding) && !pending) {
+        // Only inspect the head. Never cross a mode switch, focus change or
+        // unrelated event. Bound each turn even with a continuous producer.
+        enum { limit = 8 };
+        const char *commands[limit] = {binding->cmd[0]};
+        int count = 1;
+        EventQueueRef queue = GetMainEventQueue();
+        while (count < limit) {
+            EventRef next = FindSpecificEventInQueue(queue, firstEvent, NULL);
+            if (!next)
+                break;
+            const Binding *b = bindingFor(next, NULL);
+            if (!singleResize(b) || RemoveEventFromQueue(queue, next))
+                break;
+            commands[count++] = b->cmd[0];
+        }
+        runResizes(commands, count);
+    } else {
+        // A reload can replace cfg mid-binding. Snapshot only the active actions.
+        Binding copy;
+        copy.count = binding->count;
+        memcpy(copy.cmd, binding->cmd, copy.count * sizeof copy.cmd[0]);
+        // Publish only the final workspace of this binding. Never wait for
+        // another event, and keep layout and focus changes in command order.
+        bool outer = deferIndicator;
+        deferIndicator = copy.count > 1;
+        int before = current;
+        bool wasService = inService();
+        runBinding(&copy);
+        if (wasService != inService() && !hudDisabled)
+            queueHUD(wasService ? serviceExitTitle(&copy) : NULL);
+        else if (current != before && !wasService)
+            queueHUD(NULL);
+        if (deferIndicator) {
+            deferIndicator = false;
+            indicator(cfg.names[current]);
+        }
+        deferIndicator = outer;
+    }
+    return noErr;
+}

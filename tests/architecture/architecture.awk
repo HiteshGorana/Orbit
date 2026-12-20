@@ -1,0 +1,56 @@
+# Read Clang's -MM output so indirect includes count too.
+function fail(message) {
+    print "architecture: " message > "/dev/stderr"
+    failed = 1
+}
+BEGIN {
+    # Clang names its dependency targets by basename, even for nested sources.
+    count = split(sources, files)
+    for (i = 1; i <= count; i++) {
+        name = files[i]
+        sub(/^.*\//, "", name)
+        sub(/\.c$/, "", name)
+        if (name in source) fail("duplicate source basename: " files[i])
+        source[name] = files[i]
+    }
+    module["app"] = module["clipboard"] = module["pomodoro"] = "main"
+    module["screenshots"] = "capture"
+    module["tiling"] = "windows"
+    module["onboarding"] = "onboarding"
+    module["config"] = "config"
+
+    shared["src/orbit.h"] = "main windows config tree recovery onboarding"
+    shared["src/tiling/tree.h"] = "tree windows"
+    shared["src/shared/ui.h"] = "main capture onboarding"
+    shared["src/shared/native.h"] = "main capture onboarding"
+    shared["src/onboarding/onboarding.h"] = "main onboarding"
+    shared["src/screenshots/capture.h"] = "main capture"
+}
+/^[^ ]+\.o:/ {
+    unit = $1
+    sub(/\.o:$/, "", unit)
+}
+{
+    for (i = 1; i <= NF; i++) {
+        file = $i
+        if (file !~ /^src\//) continue
+        if (file ~ /\.c$/ && file != source[unit])
+            fail(unit ".c includes " file)
+        if (file !~ /\.h$/) continue
+        split(file, path, "/")
+        if (file in shared) {
+            if (!index(" " shared[file] " ", " " unit " "))
+                fail(unit ".c cannot depend on " file)
+        } else if (path[2] in module && module[path[2]] != unit)
+            fail(file " belongs to " module[path[2]] ".c, not " unit ".c")
+        else if (file in owner && owner[file] != unit)
+            fail(file " is private but included by " owner[file] ".c and " unit ".c")
+        owner[file] = unit
+    }
+}
+END {
+    count = split(headers, files)
+    for (i = 1; i <= count; i++)
+        if (!(files[i] in owner)) fail(files[i] " is unused by the production build")
+    exit failed
+}
