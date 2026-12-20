@@ -58,3 +58,5 @@ with temporary homes to check configuration and bundle isolation. `python3 tests
 
 For release changes, `make package VERSION=0.1.0` builds and verifies local artifacts using
 the maintainer's Keychain. Never use `make release` as a test. It runs `make test` and publishes publicly.
+
+Run `python3 tests/release/notarization.py` to check Stable signing preconditions and simulated notary command sequencing without contacting Apple.

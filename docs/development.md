@@ -91,5 +91,13 @@ The public key and pinned Sparkle archive checksum live in [the release script](
    release tagged at the checked commit. Keep the latest release's ZIP and feed together.
    Ordinary pushes do not publish. Do not edit a signed feed or reuse a version.
 
-Local signatures do not provide Apple notarization. Test Gatekeeper and Accessibility on a second Mac.
+For Apple notarization, install a Developer ID Application certificate with its private key
+and save a notarytool Keychain profile using `xcrun notarytool store-credentials Orbit`.
+Before both packaging and publication, export `ORBIT_NOTARY_PROFILE=Orbit` and set
+`SIGN_IDENTITY` in the environment to the full Developer ID Application certificate name.
+The Stable packager signs the app and embedded Sparkle code with hardened runtime,
+submits to Apple, staples the ticket and checks Gatekeeper before generating the feed.
+Validate upgrades from the previous signing identity on a separate Mac.
+
+Without the profile, Stable retains local signing. Local signatures do not provide Apple notarization. Test Gatekeeper and Accessibility on a second Mac.
 Users moving from source builds must install the release manually once.

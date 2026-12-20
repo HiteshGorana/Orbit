@@ -60,6 +60,27 @@ def fetch_sdk(stage):
     return sdk
 
 
+def sign_for_notarization(app, identity):
+    framework = app / "Contents/Frameworks/Sparkle.framework"
+    version = framework / "Versions/Current"
+    services = version / "XPCServices"
+    # Sign embedded executables inside out, keeping Sparkle's sandbox entitlements.
+    flags = ("codesign", "--force", "--timestamp", "--options", "runtime", "--sign", identity)
+    for nested in (services / "Downloader.xpc", services / "Installer.xpc",
+                   version / "Autoupdate", version / "Updater.app", framework):
+        run(*flags, "--preserve-metadata=entitlements", nested)
+    run(*flags, app)
+
+
+def notarize(app, profile):
+    submission = app.parent / "submission.zip"
+    run("ditto", "-c", "-k", "--keepParent", app, submission)
+    run("xcrun", "notarytool", "submit", submission, "--keychain-profile", profile, "--wait")
+    run("xcrun", "stapler", "staple", app)
+    run("xcrun", "stapler", "validate", app)
+    run("spctl", "--assess", "--type", "execute", app)
+
+
 def build_app(stage, channel, version, identity, sdk=None):
     app = stage / f"{channel.name}.app"
     contents = app / "Contents"
@@ -96,7 +117,10 @@ def build_app(stage, channel, version, identity, sdk=None):
     else:
         flags = "-DORBIT_LOCAL" if channel == LOCAL else "-DORBIT_DEV"
         run("make", "dev-executable", f"APP_BINARY={binary}", f"CHANNEL_FLAGS={flags}")
-    run("codesign", "--force", "--sign", identity, app)
+    if sdk and channel == STABLE and os.environ.get("ORBIT_NOTARY_PROFILE"):
+        sign_for_notarization(app, identity)
+    else:
+        run("codesign", "--force", "--sign", identity, app)
     run("codesign", "--verify", "--deep", "--strict", app)
     return app
 
@@ -108,11 +132,16 @@ def package(stage, version, identity, channel=STABLE):
         secret = os.environ.pop("ORBIT_DEV_SPARKLE_KEY")
         if not secret:
             raise SystemExit("Missing Dev update signing key")
+    profile = os.environ.get("ORBIT_NOTARY_PROFILE") if channel == STABLE else None
+    if profile and not identity.startswith("Developer ID Application: "):
+        raise SystemExit("Notarization requires a Developer ID Application signing identity")
     sdk = fetch_sdk(stage)
     signing = ("--account", channel.identifier)
     if not secret and output(sdk / "bin/generate_keys", *signing, "-p") != channel.key:
         raise SystemExit("Missing or incorrect Orbit update signing key")
     app = build_app(stage, channel, version, identity, sdk)
+    if profile:
+        notarize(app, profile)
     dist = stage / "dist"
     dist.mkdir()
     archive = dist / (f"OrbitDev-{version}.zip" if channel == DEV else "Orbit.zip")
@@ -122,6 +151,8 @@ def package(stage, version, identity, channel=STABLE):
     run("ditto", "-x", "-k", archive, unpacked)
     installed = unpacked / app.name
     run("codesign", "--verify", "--deep", "--strict", installed)
+    if profile:
+        run("xcrun", "stapler", "validate", installed)
     binary = installed / "Contents/MacOS/Orbit"
     if not {"x86_64", "arm64"}.issubset(output("lipo", "-archs", binary).split()):
         raise SystemExit("Release must support both Intel and Apple silicon")
