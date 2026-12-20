@@ -263,6 +263,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
+    class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
     class_addMethod(cls, sel_registerName("capture:"), (IMP)captureAction, "v@:@");
     class_addMethod(cls, sel_registerName("quit:"), (IMP)quitAction, "v@:@");
@@ -311,6 +312,9 @@ static void menu(void) {
     ONE(void, heading, "setEnabled:", BOOL, NO);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
 #endif
+    id switcherItem = menuEntry(menu, target, "Workspace Switcher", "switcher:");
+    ONE(void, switcherItem, "setAccessibilityLabel:", id, STR("Workspace Switcher, Option Space"));
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
     id hudItem = menuEntry(menu, target, "Switching HUD", "toggleHUD:");
     ONE(void, hudItem, "setState:", long, !hudDisabled);

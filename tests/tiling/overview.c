@@ -15,6 +15,8 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
             assert(mods == (cmdKey | shiftKey));
         else if (code == kVK_ANSI_V || code == kVK_ANSI_N)
             assert(mods == (controlKey | optionKey));
+        else if (code == kVK_Space)
+            assert(mods == optionKey);
         else {
             assert((mods & (controlKey | optionKey)) == (controlKey | optionKey));
             if (rejectManualKeys)
@@ -127,6 +129,10 @@ static void testServiceModeHotkeys(void) {
     key.id = KeySlots + 2;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     assert(bindingFor(press, NULL) == &scratchpadBinding);
+    assert(switcherKey);
+    key.id = KeySlots + 3;
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(bindingFor(press, NULL) == &switcherBinding);
     key.id = (UInt32)esc;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     strlcpy(path, "tests/fixtures/example.toml", sizeof path);
@@ -560,6 +566,67 @@ int main(void) {
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 5), "action") == sel_registerName("clipboard:"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 6), "action") ==
            sel_registerName("toggleClipboardPause:"));
+    assert(menuActionIndex(entries, "switcher:") >= 0);
+    {
+        int savedN = cfg.n, savedPersistent = cfg.persistent, savedCurrent = current, savedPrevious = previous,
+            savedDesktop = activeDesktop;
+        char savedName2[32], savedName3[32];
+        strlcpy(savedName2, cfg.names[2], sizeof savedName2);
+        strlcpy(savedName3, cfg.names[3], sizeof savedName3);
+        cfg.persistent = 2;
+        cfg.n = 4;
+        strlcpy(cfg.names[2], "dev", sizeof cfg.names[2]);
+        strlcpy(cfg.names[3], "tmp", sizeof cfg.names[3]);
+        activeDesktop = 0;
+        current = 0;
+        previous = 2;
+        n = 5;
+        wins[0] = (Window){.desktop = 0, .ws = 0, .pid = 101, .recent = 5};
+        wins[1] = (Window){.desktop = 0, .ws = 2, .pid = 202, .recent = 1};
+        wins[2] = (Window){.desktop = 0, .ws = 2, .pid = 303, .recent = 9};
+        wins[3] = (Window){.desktop = 0, .ws = 2, .pid = 202, .recent = 12};
+        wins[4] = (Window){.desktop = 0, .ws = 3, .pid = 404, .minimized = true, .recent = 20};
+        WorkspaceEntry rows[SPACES];
+        int rowCount = workspaceSnapshot(rows, SPACES);
+        assert(rowCount == 3); // persistent "1", "2", occupied dynamic "dev" (excludes minimized-only "tmp")
+        assert(rows[0].ws == 0 && rows[0].appCount == 1 && rows[0].windowCount == 1);
+        assert(rows[1].ws == 1 && rows[1].appCount == 0 && rows[1].windowCount == 0);
+        assert(rows[2].ws == 2 && rows[2].appCount == 2 && rows[2].windowCount == 3);
+        assert(rows[2].pids[0] == 202 && rows[2].pids[1] == 303);
+        memset(wins, 0, 5 * sizeof *wins);
+        n = 0;
+        cfg.n = 3;
+        strlcpy(boundMode, "main", sizeof boundMode);
+        transitionsDisabled = true;
+        toggleSwitcher();
+        assert(sw.visible && sw.suspendedKeys && sw.filteredCount == 3 && sw.origin.ws == 0 && sw.origin.previous == 2);
+        assert(sw.rows[sw.filtered[sw.selected]].ws == 0 && current == 0);
+        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 1 && current == 1);
+        assert(previous == 2); // Live browsing does not clobber back-and-forth history.
+        assert(switcherHandleKey(kVK_RightArrow, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 2 &&
+               current == 2);
+        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 0 && current == 0);
+        assert(switcherHandleKey(kVK_LeftArrow, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 2 && current == 2);
+        strlcpy(sw.query, "d", sizeof sw.query);
+        switcherRebuildFilter(false);
+        assert(sw.filteredCount == 1 && sw.rows[sw.filtered[0]].ws == 2);
+        assert(switcherHandleKey(kVK_Escape, 0, false) && sw.visible && !sw.query[0] && sw.filteredCount == 3);
+        assert(switcherHandleKey(kVK_Escape, 0, false) && !sw.visible && !sw.suspendedKeys);
+        assert(current == 0 && previous == 2 && !strcmp(boundMode, "main")); // Esc restores starting workspace.
+        toggleSwitcher();
+        assert(switcherHandleKey(kVK_Tab, 0, false) && current == 1);
+        assert(switcherHandleKey(kVK_Return, 0, false) && !sw.visible && current == 1 && previous == 0);
+        assert(!workspaceMoveOriginAndFollow(2, sw.origin));
+        assert(!transitionAllowed());
+        transitionsDisabled = false;
+        cfg.n = savedN;
+        cfg.persistent = savedPersistent;
+        current = savedCurrent;
+        previous = savedPrevious;
+        activeDesktop = savedDesktop;
+        strlcpy(cfg.names[2], savedName2, sizeof cfg.names[2]);
+        strlcpy(cfg.names[3], savedName3, sizeof cfg.names[3]);
+    }
     checkScratchpad(entries);
     checkPomodoro(entries, menuActionIndex(entries, "pomodoro:"));
     testServiceModeHotkeys();

@@ -272,6 +272,126 @@ static int adjacentOccupied(int step) {
     }
     return current;
 }
+int workspaceSnapshot(WorkspaceEntry *out, int capacity) {
+    int count = 0;
+    for (int ws = 0; ws < cfg.n && count < capacity; ws++) {
+        pid_t seen[WINDOWS];
+        uint64_t recents[WINDOWS];
+        int unique = 0, total = 0;
+        for (int i = 0; i < n; i++) {
+            Window *w = &wins[i];
+            if (w->desktop != activeDesktop || w->ws != ws || w->minimized)
+                continue;
+            total++;
+            int k = 0;
+            while (k < unique && seen[k] != w->pid)
+                k++;
+            if (k == unique) {
+                seen[unique] = w->pid;
+                recents[unique] = w->recent;
+                unique++;
+            } else if (w->recent > recents[k]) {
+                recents[k] = w->recent;
+            }
+        }
+        if (ws >= cfg.persistent && !total && ws != current)
+            continue;
+        WorkspaceEntry *e = &out[count++];
+        *e = (WorkspaceEntry){.ws = ws, .windowCount = total};
+        // Pick up to 8 unique apps in most-recently-focused order.
+        int limit = unique < 8 ? unique : 8;
+        for (int j = 0; j < limit; j++) {
+            int best = j;
+            for (int k = j + 1; k < unique; k++)
+                if (recents[k] > recents[best])
+                    best = k;
+            if (best != j) {
+                pid_t tp = seen[j];
+                uint64_t tr = recents[j];
+                seen[j] = seen[best];
+                recents[j] = recents[best];
+                seen[best] = tp;
+                recents[best] = tr;
+            }
+            e->pids[e->appCount++] = seen[j];
+        }
+    }
+    return count;
+}
+WorkspaceOrigin workspaceCaptureOrigin(void) {
+    WorkspaceOrigin o = {.ws = current, .previous = previous};
+    int i = selected();
+    if (i >= 0) {
+        o.pid = wins[i].pid;
+        o.winID = wins[i].id;
+    }
+    return o;
+}
+bool workspacePreviewTo(int target) {
+    if (target < 0 || target >= cfg.n || target == current)
+        return false;
+    endResize();
+    current = target;
+    layout();
+    indicator(cfg.names[current]);
+    return true;
+}
+void workspaceRestoreOrigin(WorkspaceOrigin origin) {
+    if (origin.ws < 0 || origin.ws >= cfg.n)
+        return;
+    bool changed = current != origin.ws;
+    current = origin.ws;
+    previous = origin.previous;
+    if (changed) {
+        endResize();
+        layout();
+        indicator(cfg.names[current]);
+    }
+}
+void workspaceFinishSwitch(int target, WorkspaceOrigin origin, bool raise) {
+    if (target < 0 || target >= cfg.n)
+        return;
+    endResize();
+    bool changed = current != target;
+    current = target;
+    previous = target != origin.ws ? origin.ws : origin.previous;
+    if (changed) {
+        layout();
+        indicator(cfg.names[current]);
+    }
+    if (raise)
+        raiseWindow(selected());
+}
+bool workspaceMoveOriginAndFollow(int target, WorkspaceOrigin origin) {
+    if (target < 0 || target >= cfg.n || !origin.winID)
+        return false;
+    int idx = -1;
+    for (int i = 0; i < n; i++)
+        if (wins[i].desktop == activeDesktop && wins[i].pid == origin.pid && wins[i].id == origin.winID &&
+            !wins[i].minimized) {
+            idx = i;
+            break;
+        }
+    if (idx < 0 || wins[idx].ws == target)
+        return false;
+    Window *w = &wins[idx];
+    int from = w->ws;
+    endResize();
+    current = from;
+    LayoutState before = beginEdit();
+    removeLeaf(w);
+    w->ws = target;
+    if (spaces[from].focus == w->ax)
+        spaces[from].focus = NULL;
+    spaces[target].focus = w->ax;
+    previous = origin.ws != target ? origin.ws : origin.previous;
+    current = target;
+    layout();
+    indicator(cfg.names[current]);
+    finishEdit(before, NULL, NULL);
+    raiseWindow(idx);
+    return true;
+}
 static void executeCommand(const char *cmd) {
     if (!strncmp(cmd, "mode ", 5)) {
         mode(cmd + 5);

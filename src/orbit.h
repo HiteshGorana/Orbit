@@ -3,6 +3,7 @@
 #include <Carbon/Carbon.h>
 #include <stdbool.h>
 #include <stddef.h>
+#include <sys/types.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -60,6 +61,21 @@ void startDesktops(void);
 void desktopChanged(void);
 void restore(void);
 void indicator(const char *s);
+typedef struct {
+    int ws, appCount, windowCount;
+    pid_t pids[8];
+} WorkspaceEntry;
+typedef struct {
+    int ws, previous;
+    pid_t pid;
+    CGWindowID winID;
+} WorkspaceOrigin;
+int workspaceSnapshot(WorkspaceEntry *out, int capacity);
+WorkspaceOrigin workspaceCaptureOrigin(void);
+bool workspacePreviewTo(int target);
+void workspaceRestoreOrigin(WorkspaceOrigin origin);
+void workspaceFinishSwitch(int target, WorkspaceOrigin origin, bool raise);
+bool workspaceMoveOriginAndFollow(int target, WorkspaceOrigin origin);
 void mode(const char *name);
 void reload(void);
 void normalizeAll(void);

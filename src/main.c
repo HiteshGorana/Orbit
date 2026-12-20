@@ -55,7 +55,10 @@ int screens(CGRect *out) {
     return count;
 }
 
+static void switcherClosePanel(bool restoreApp);
 #include "clipboard.h"
+#include "app/workspace_transition.h"
+#include "app/workspace_switcher.h"
 static void refreshScratchpadBadge(void) {
     indicatorTitle[0] = 0;
     indicator(cfg.names[current]);
@@ -98,6 +101,7 @@ static void captureAction(id self, SEL action, id sender) {
         }
     }
     dismissHUD();
+    switcherClosePanel(false);
     // Let the editor receive Escape and typing even in a custom binding mode.
     clearKeysFrom(0);
     if (!spawnCaptureWorker(captureFinished))

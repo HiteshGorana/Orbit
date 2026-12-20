@@ -37,12 +37,8 @@ static void layoutWithResizes(const char **remaining, int count) {
     bool constrained = false;
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
-        if (w->desktop != activeDesktop || w->minimized)
+        if (w->desktop != activeDesktop || w->minimized || w->ws != current)
             continue;
-        if (w->ws != current) {
-            park(w, corner);
-            continue;
-        }
         if (tilingPaused) {
             // Switching workspaces still parks windows. Restore their manual frames on return.
             if (w->hidden)
@@ -65,35 +61,41 @@ static void layoutWithResizes(const char **remaining, int count) {
             constrained |= w->minimum.width > 0 || w->minimum.height > 0;
         }
     }
-    if (tilingPaused)
-        return;
-    normalize(&s->root, cfg.flatten);
-    prepare(&s->root, focused);
-    if (constrained) {
-        CGSize m = measureMinimum(&s->root);
-        if (m.width > area.size.width) {
-            area.size.width = fmin(screen.size.width, m.width);
-            area.origin.x = fmin(area.origin.x, CGRectGetMaxX(screen) - area.size.width);
+    if (!tilingPaused) {
+        normalize(&s->root, cfg.flatten);
+        prepare(&s->root, focused);
+        if (constrained) {
+            CGSize m = measureMinimum(&s->root);
+            if (m.width > area.size.width) {
+                area.size.width = fmin(screen.size.width, m.width);
+                area.origin.x = fmin(area.origin.x, CGRectGetMaxX(screen) - area.size.width);
+            }
+            if (m.height > area.size.height) {
+                area.size.height = fmin(screen.size.height, m.height);
+                area.origin.y = fmin(area.origin.y, CGRectGetMaxY(screen) - area.size.height);
+            }
         }
-        if (m.height > area.size.height) {
-            area.size.height = fmin(screen.size.height, m.height);
-            area.origin.y = fmin(area.origin.y, CGRectGetMaxY(screen) - area.size.height);
+        // Each resize depends on rounded spans and minimum sizes from the
+        // preceding one. Recompute those spans without writing intermediate frames.
+        for (int j = 0; j < count && focused >= 0; j++) {
+            layoutTiles(&s->root, area, &cfg, constrained, NULL);
+            resizeTile(&wins[focused], remaining[j]);
         }
+        layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
+          Window *w = &wins[index];
+          if (constrained) {
+              frame.size.width = fmax(frame.size.width, w->minimum.width);
+              frame.size.height = fmax(frame.size.height, w->minimum.height);
+          }
+          place(w, w->full ? (w->noGaps ? screen : area) : frame);
+        });
     }
-    // Each resize depends on rounded spans and minimum sizes from the
-    // preceding one. Recompute those spans without writing intermediate frames.
-    for (int j = 0; j < count && focused >= 0; j++) {
-        layoutTiles(&s->root, area, &cfg, constrained, NULL);
-        resizeTile(&wins[focused], remaining[j]);
+    // Park outgoing windows after placing incoming ones so switches do not flash empty desktop.
+    for (int i = 0; i < n; i++) {
+        Window *w = &wins[i];
+        if (w->desktop == activeDesktop && !w->minimized && w->ws != current)
+            park(w, corner);
     }
-    layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
-      Window *w = &wins[index];
-      if (constrained) {
-          frame.size.width = fmax(frame.size.width, w->minimum.width);
-          frame.size.height = fmax(frame.size.height, w->minimum.height);
-      }
-      place(w, w->full ? (w->noGaps ? screen : area) : frame);
-    });
 }
 static void layout(void) { layoutWithResizes(NULL, 0); }
 void setTilingPaused(bool paused) {

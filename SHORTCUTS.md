@@ -10,6 +10,7 @@ The recommended settings configure persistent workspaces `1`–`9` with 6 px inn
 
 | Action | Shortcut |
 | --- | --- |
+| Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |

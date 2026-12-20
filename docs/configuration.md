@@ -104,6 +104,16 @@ Open **HUD Position** to see a checkmark beside the current position. The submen
 
 Turning off the HUD dims **HUD Position** and keeps your selection for next time. Workspace shortcuts and the menu bar badge continue to work with the HUD off.
 
+## Workspace Switcher
+
+Press **⌥ Space** or choose **Workspace Switcher** in the menu bar to open a centered list of all persistent workspaces (plus active or occupied dynamic workspaces) with the icons and names of apps open on each. A custom binding for this shortcut takes precedence.
+
+- Type to filter by workspace name or app name.
+- Press **↑** / **↓**, **⌃ P** / **⌃ N**, **Tab** / **⇧ Tab**, or **←** / **→** (when search is empty) to browse workspaces live without closing the switcher (opens on your current workspace). When Screen Recording access is enabled and Reduce Motion is off, Orbit slides a quick snapshot of the outgoing screen left or right during the transition; otherwise it switches immediately.
+- Press **Return** or click a row to keep that workspace and close, or **⇧ Return** / **⇧ Click** to move your starting window there and follow it.
+- Press **1**–**9** (when search is empty) or **⌘ 1**–**9** to jump directly to a workspace.
+- Press **Esc** to clear the search, or return to your starting workspace and close.
+
 ## Scratchpad
 
 Press **⌃ ⌥ N** or choose **Scratchpad** in the menu bar to open a floating plain-text note. A custom binding for this shortcut takes precedence. Drag the top edge to move the panel. Click the note icon or press the shortcut to refocus the note. When the note has focus, the same shortcut or **Esc** hides it.
