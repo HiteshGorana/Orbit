@@ -121,13 +121,17 @@ def watch_changes(menu, stop_file):
         time.sleep(.75)
 
 
+def menu_signing_identity():
+    # Older Local bundles predate the saved signing override.
+    with (APP / "Contents/Info.plist").open("rb") as info:
+        return plistlib.load(info).get("OrbitLocalSigningIdentity") or os.environ["SIGN_IDENTITY"]
+
+
 if __name__ == "__main__":
     action = sys.argv[1]
     menu = os.environ.get("ORBIT_LOCAL_MENU") == "1"
     if menu:
-        # LaunchServices does not inherit the shell's signing override.
-        with (APP / "Contents/Info.plist").open("rb") as info:
-            os.environ["SIGN_IDENTITY"] = plistlib.load(info)["OrbitLocalSigningIdentity"]
+        os.environ["SIGN_IDENTITY"] = menu_signing_identity()
     if action == "watch":
         try:
             watch(menu=menu)

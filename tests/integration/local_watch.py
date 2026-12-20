@@ -1,6 +1,7 @@
 """Exercise the Local watcher without launching AppKit or signaling a real manager."""
 from pathlib import Path
 import os
+import plistlib
 import subprocess
 import sys
 import tempfile
@@ -14,6 +15,12 @@ def check(root):
     app = root / "Orbit Local.app"
     binary = app / "Contents/MacOS/Orbit"
     binary.parent.mkdir(parents=True)
+    info = app / "Contents/Info.plist"
+    with patch.object(local, "APP", app), patch.dict(os.environ, SIGN_IDENTITY="Make identity"):
+        for stored in (None, "", "-", "Custom identity"):
+            data = {} if stored is None else {"OrbitLocalSigningIdentity": stored}
+            info.write_bytes(plistlib.dumps(data))
+            assert local.menu_signing_identity() == (stored or "Make identity")
     source = root / "dummy.c"
     source.write_text("#include <unistd.h>\nint main(void) { pause(); }\n")
     subprocess.run(["cc", source, "-o", binary], check=True)
