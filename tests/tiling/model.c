@@ -537,6 +537,24 @@ static void displayTests(void) {
     screenCount = 1;
     layout();
     assert(spaces[0].screen == 0 && CGRectEqualToRect(wins[0].last, displays[0]));
+    command("layout floating tiling");
+    assert(wins[0].floating);
+    screenCount = 2;
+    switchTo(1);
+    CGRect saved = CGRectMake(-800, 100, 400, 300);
+    wins[0].floatingFrame = saved;
+    switchTo(0);
+    assert(CGRectEqualToRect(wins[0].last, saved));
+    switchTo(1);
+    screenCount = 1;
+    switchTo(0);
+    assert(CGRectEqualToRect(wins[0].last, CGRectMake(0, 0, 400, 300)));
+    tilingPaused = true;
+    switchTo(1);
+    wins[0].last = saved;
+    switchTo(0);
+    assert(CGRectEqualToRect(wins[0].last, CGRectMake(0, 0, 400, 300)));
+    tilingPaused = false;
     drop(0);
 }
 

@@ -101,6 +101,8 @@ Orbit manages one active workspace at a time on the current macOS desktop. With 
 
 To move the active workspace to the next display, bind `move-workspace-to-monitor --wrap-around next`. The command cycles through connected displays and has no effect with one display.
 
+If a display disconnects while a floating window is parked, Orbit brings the window back on the workspace’s current display when its saved frame is completely offscreen. This also applies to manual windows while tiling is paused.
+
 ## Resume a workspace layout
 
 Leave your apps open, choose **Quit Orbit**, then reopen Orbit. On a clean quit, Orbit saves each desktop’s active workspace, window assignments, floating status, display indices, and nested tile order and proportions in local macOS preferences. Windows return to their original frames while Orbit is closed.

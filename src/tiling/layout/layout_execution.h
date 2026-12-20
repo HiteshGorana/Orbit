@@ -9,6 +9,15 @@ static void resizeTile(Window *w, const char *cmd) {
         finishEdit(before, cmd, w);
     }
 }
+// A parked manual window can outlive the display that held its visible frame.
+static CGRect reachableFrame(CGRect saved, CGRect fallback) {
+    for (int i = 0; i < displayCount; i++)
+        if (CGRectIntersectsRect(saved, displays[i]))
+            return saved;
+    saved.origin = fallback.origin;
+    return saved;
+}
+
 static void layoutWithResizes(const char **remaining, int count) {
     displayCount = screens(displays);
     if (!displayCount)
@@ -41,20 +50,22 @@ static void layoutWithResizes(const char **remaining, int count) {
             continue;
         if (tilingPaused) {
             // Switching workspaces still parks windows. Restore their manual frames on return.
-            if (w->hidden)
-                place(w, CGRectIsEmpty(w->last) ? w->original : w->last);
+            if (w->hidden) {
+                CGRect saved = CGRectIsEmpty(w->last) ? w->original : w->last;
+                place(w, reachableFrame(saved, screen));
+            }
             continue;
         }
         if (w->full && i != focused) {
             w->full = false;
             if (w->floating)
-                place(w, w->floatingFrame);
+                place(w, reachableFrame(w->floatingFrame, screen));
         }
         if (w->floating) {
             if (w->full)
                 place(w, w->noGaps ? screen : area);
             else if (w->hidden)
-                place(w, w->floatingFrame);
+                place(w, reachableFrame(w->floatingFrame, screen));
         } else {
             if (!w->leaf)
                 attach(i, &batch);
