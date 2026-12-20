@@ -25,6 +25,7 @@ static void quitAction(id self, SEL action, id sender);
 static void quitNotice(id self, SEL action, id note);
 static void listenNotification(id center, const char *name, void (^cb)(id));
 
+#include "scratchpad/scratchpad.h"
 #include "app/workspace_panels.h"
 
 void schedule(void) {
@@ -53,6 +54,19 @@ int screens(CGRect *out) {
 }
 
 #include "clipboard.h"
+static void refreshScratchpadBadge(void) {
+    indicatorTitle[0] = 0;
+    indicator(cfg.names[current]);
+}
+
+static void scratchpadAction(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    if (!quitting && !sessionLocked)
+        scratchpadToggle(GET(item, "button"), refreshScratchpadBadge);
+}
+
 #include "hotkeys.h"
 
 static void captureFinished(void) {

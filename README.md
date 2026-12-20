@@ -25,6 +25,7 @@ Orbit lives in the menu bar. It tiles windows as you open them, keeps the active
 - Switch workspaces and move windows with keyboard shortcuts.
 - Search clipboard history and paste multiple items in the order you choose.
 - Capture scrolling pages, annotate images and redact sensitive details on macOS 14+.
+- Jot down a note in the floating [Scratchpad](docs/configuration.md#scratchpad).
 - Run a Pomodoro timer from the menu bar.
 
 ## Screenshots
@@ -74,6 +75,7 @@ With the recommended settings, try these shortcuts. Open **Shortcuts** in the me
 | ⌃ ⌥ 1 or ⌃ ⌥ 2 | Send the focused window to that workspace |
 | ⌥ Z / ⌥ ⇧ Z | Undo or redo a layout change |
 | ⌃ ⌥ V | Open Clipboard History |
+| ⌃ ⌥ N | Show or hide Scratchpad |
 | ⇧ ⌘ X | Capture a screenshot on macOS 14+ |
 
 ## Documentation

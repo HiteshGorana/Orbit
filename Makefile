@@ -104,7 +104,7 @@ clipboard-test:
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/clipboard-test
 
 .PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test
-test: item-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
+test: scratchpad-test item-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
 
 screenshot-unit-test: crop-test text-test toolbar-test readout-test export-test drawing-test scroll-test
 
@@ -228,6 +228,12 @@ format:
 
 format-check:
 	@$(CLANG_FORMAT) --style=file --dry-run --Werror $(FORMAT_FILES)
+
+.PHONY: scratchpad-test
+scratchpad-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-test
 
 .PHONY: item-test coverage
 item-test:

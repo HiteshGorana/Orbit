@@ -12,8 +12,9 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `format-check` | Read-only C style check across source and tests |
 | `docs-check` | Standalone Python 3 check of local Markdown links, source paths and Make targets. No app build. |
 | `architecture-test` | Clang dependencies and private header ownership in `architecture/architecture.awk` |
-| `test` | Architecture and the six feature targets below, including a signed build |
+| `test` | Architecture and the seven feature targets below, including a signed build |
 | `config-test` | Signed CLI plus sanitizer checks for malformed TOML, bounds and reload |
+| `scratchpad-test` | Temporary note files, UTF-8 counts, size limits and failed reads and writes |
 | `item-test` | Clipboard UTF-8, equality and partial snapshot cleanup without a panel |
 | `onboarding-test` | Starter and imported practice bindings without opening setup |
 | `tiling-test` | Isolated tree and geometry checks, then simulated windows, shortcuts and session restore |
@@ -22,7 +23,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `crop-test`, `text-test`, `toolbar-test`, `readout-test` | Focused editor geometry, text, controls and readout |
 | `export-test`, `drawing-test`, `scroll-test` | Image encoding, drawing and synthetic stitching |
 | `capture-test` | Graphical session, synthetic images and capture worker lifecycle |
-| `overview-test` | Foreground workspace UI with substituted shortcut registration |
+| `overview-test` | Foreground workspace UI and Scratchpad autosave with a temporary home and substituted shortcut registration |
 | `clipboard-test` | Foreground clipboard panel and private pasteboard |
 | `verify` | Runs `test`, Python report checks, then capture, overview, clipboard and onboarding suites serially |
 | `check` | Non-graphical lint, style, docs, guards, coverage and resource budgets |

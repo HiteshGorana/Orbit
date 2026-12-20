@@ -20,6 +20,7 @@ static void stop(void) {
     quitting = true;
     stopClipboard();
     clipClosePanel(false);
+    scratchpadClose();
     stopMenuKeyTap();
     stopCaptureWorker();
     finishSession();
@@ -37,6 +38,7 @@ static void quitNotice(id self, SEL action, id note) {
     (void)note;
     closePomodoro();
     clipClosePanel(false);
+    scratchpadClose();
     stopClipboard();
     stopMenuKeyTap();
     dismissHUD();
@@ -167,6 +169,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       sessionLocked = true;
       clipCancelPaste();
       clipClosePanel(false);
+      scratchpadClose();
       stopClipboard();
       stopCaptureWorker();
       dismissHUD();

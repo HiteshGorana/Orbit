@@ -50,6 +50,14 @@ Open **HUD Position** to see a checkmark beside the current position. The submen
 
 Turning off the HUD dims **HUD Position** and keeps your selection for next time. Workspace shortcuts and the menu bar badge continue to work with the HUD off.
 
+## Scratchpad
+
+Press **⌃ ⌥ N** or choose **Scratchpad** in the menu bar to open a floating plain-text note. A custom binding for this shortcut takes precedence. Drag the top edge to move the panel. Click the note icon or press the shortcut to refocus the note. When the note has focus, the same shortcut or **Esc** hides it.
+
+The footer shows word and character counts. Use **•••** for **Copy All**, **Clear Note** or **Hide Scratchpad**. Standard editing shortcuts work, including **⌘ Z** and **⇧ ⌘ Z** for undo and redo.
+
+Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.txt` after half a second of inactivity and when the panel closes. The file is plain text and separate from AeroC’s note. If the footer reports that the note exceeds 256 KiB, shorten it before quitting. The last saved version stays on disk.
+
 ## Default Browser
 
 Choose **Default Browser** in the menu bar and select a browser. Confirm the change in macOS if prompted.

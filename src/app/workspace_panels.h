@@ -19,8 +19,8 @@ void indicator(const char *s) {
     id button = GET(item, "button");
     if (!button)
         return;
-    bool timerVisible = countdown[0] != 0;
-    bool compact = singleDigit(s) && !timerVisible;
+    bool hasSuffix = countdown[0] || scratchpadVisible();
+    bool compact = singleDigit(s) && !hasSuffix;
     strlcpy(last, s, sizeof indicatorTitle);
     static double compactLen;
     if (compact) {
@@ -35,7 +35,7 @@ void indicator(const char *s) {
         }
         return;
     }
-    if (timerVisible)
+    if (hasSuffix)
         setTimerTitle(button);
     else
         ONE(void, button, "setTitle:", id, STR(s));

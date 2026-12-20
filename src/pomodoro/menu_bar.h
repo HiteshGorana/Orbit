@@ -14,12 +14,10 @@ static void setTimerTitle(id button) {
     ((void (*)(id, SEL, id, id))objc_msgSend)(attrs, sel_registerName("setObject:forKey:"), muted,
                                               NSForegroundColorAttributeName);
     timerWidth = 0;
+    id divider = ((id (*)(id, SEL, id, id))objc_msgSend)(
+        GET(CLS("NSAttributedString"), "alloc"), sel_registerName("initWithString:attributes:"), STR("  │  "), attrs);
     if (countdown[0]) {
-        id divider = ((id (*)(id, SEL, id, id))objc_msgSend)(GET(CLS("NSAttributedString"), "alloc"),
-                                                             sel_registerName("initWithString:attributes:"),
-                                                             STR("  │  "), attrs);
         ONE(void, title, "appendAttributedString:", id, divider);
-        MSG(void, divider, "release");
         ((void (*)(id, SEL, id, id))objc_msgSend)(attrs, sel_registerName("setObject:forKey:"), timerFont(13),
                                                   NSFontAttributeName);
         ((void (*)(id, SEL, id, id))objc_msgSend)(attrs, sel_registerName("setObject:forKey:"), timerColor(),
@@ -31,12 +29,15 @@ static void setTimerTitle(id button) {
         ONE(void, title, "appendAttributedString:", id, suffix);
         MSG(void, suffix, "release");
     }
+    if (scratchpadVisible())
+        scratchpadAppendIcon(title, divider);
+    MSG(void, divider, "release");
     ONE(void, button, "setAttributedTitle:", id, title);
     MSG(void, title, "release");
 }
 static CGRect timerRect(id button) {
     CGRect frame = rect(button, "bounds");
-    frame.origin.x = fmax(0, frame.size.width - timerWidth);
+    frame.origin.x = fmax(0, frame.size.width - scratchpadWidth() - timerWidth);
     frame.size.width = timerWidth;
     return frame;
 }

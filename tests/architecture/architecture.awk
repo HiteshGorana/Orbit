@@ -14,6 +14,9 @@ BEGIN {
         source[name] = files[i]
     }
     module["app"] = module["clipboard"] = module["pomodoro"] = "main"
+    shared["src/scratchpad/scratch_note.h"] = "scratchpad scratch_note"
+    module["scratchpad"] = "scratchpad"
+    shared["src/scratchpad/scratchpad.h"] = "main scratchpad"
     module["screenshots"] = "capture"
     module["tiling"] = "windows"
     module["onboarding"] = "onboarding"
@@ -24,8 +27,8 @@ BEGIN {
     shared["src/tiling/layout/layout_constraints.h"] = "windows layout_constraints"
     shared["src/config/shortcuts.h"] = "config shortcuts"
     shared["src/clipboard/item.h"] = "main item"
-    shared["src/shared/ui.h"] = "main capture onboarding capture_worker"
-    shared["src/shared/native.h"] = "main capture onboarding capture_worker item"
+    shared["src/shared/ui.h"] = "main capture onboarding capture_worker scratchpad"
+    shared["src/shared/native.h"] = "main capture onboarding capture_worker scratchpad scratch_note item"
     shared["src/onboarding/onboarding.h"] = "main onboarding"
     shared["src/screenshots/capture.h"] = "capture_worker capture"
     shared["src/capture_worker.h"] = "main capture_worker"

@@ -12,6 +12,7 @@ The recommended settings provide **⌥1**, **⌥2** and **⌥D** for workspaces 
 | --- | --- |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |
+| [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
 | Switch to `dev` | `⌥ D` |
 | Switch workspace `1`–`9` | `⌥ 1`–`9` |
 | Previous workspace | `⌃ ⌥ ←` |

@@ -200,6 +200,7 @@ static void menu(void) {
     id menu = GET(CLS("NSMenu"), "new");
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
+    class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
     class_addMethod(cls, sel_registerName("capture:"), (IMP)captureAction, "v@:@");
@@ -247,6 +248,8 @@ static void menu(void) {
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    id scratchItem = menuEntry(menu, target, "Scratchpad", "scratchpad:");
+    ONE(void, scratchItem, "setAccessibilityLabel:", id, STR("Scratchpad, Control Option N"));
     id timerEntry = menuEntry(menu, target, "Pomodoro", "pomodoro:");
     ONE(void, timerEntry, "setTag:", long, TimerVisible);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));

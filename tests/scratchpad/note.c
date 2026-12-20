@@ -1,0 +1,59 @@
+#include "scratchpad/scratch_note.h"
+#include "shared/native.h"
+#include <assert.h>
+#include <limits.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+static void expect(id value, const char *s) { assert(ONE(BOOL, value, "isEqualToString:", id, STR(s))); }
+
+int main(void) {
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
+    char home[] = "/tmp/orbit-note.XXXXXX";
+    assert(mkdtemp(home));
+    assert(!scratchNoteLoad(NULL) && !scratchNoteSave("", STR("")));
+    assert(!scratchNoteLoad(home));
+    assert(!chdir(home));
+    assert(!mkdir("Library", 0700));
+    assert(!mkdir("Library/Application Support", 0700));
+    expect(scratchNoteLoad(home), "");
+    const char *path = "Library/Application Support/Orbit/scratchpad.txt";
+    expect(scratchNoteCounts(STR("")), "");
+    expect(scratchNoteCounts(STR("🎯")), "1 word · 1 char");
+    expect(scratchNoteCounts(STR("go\tα\r\n🎯 ")), "3 words · 8 chars");
+    assert(scratchNoteSave(home, STR("first\n第二")));
+    expect(scratchNoteLoad(home), "first\n第二");
+    struct stat st;
+    assert(!stat(path, &st) && !(st.st_mode & 077));
+    char *big = malloc(ScratchMaxBytes + 2);
+    assert(big);
+    memset(big, 'x', ScratchMaxBytes + 1);
+    big[ScratchMaxBytes + 1] = 0;
+    assert(!scratchNoteSave(home, STR(big)));
+    expect(scratchNoteLoad(home), "first\n第二");
+    assert(!scratchNoteLoad(big));
+    big[ScratchMaxBytes] = 0;
+    assert(scratchNoteSave(home, STR(big)));
+    expect(scratchNoteLoad(home), big);
+    free(big);
+    assert(!truncate(path, ScratchMaxBytes + 1));
+    assert(!scratchNoteLoad(home));
+    assert(scratchNoteSave(home, STR("")));
+    expect(scratchNoteLoad(home), "");
+    assert(!unlink(path));
+    assert(!symlink("/dev/null", path));
+    assert(!scratchNoteLoad(home));
+    assert(!unlink(path));
+    assert(!mkdir(path, 0700));
+    assert(!scratchNoteLoad(home) && !scratchNoteSave(home, STR("test")));
+    assert(!rmdir(path));
+    assert(!rmdir("Library/Application Support/Orbit"));
+    assert(!rmdir("Library/Application Support"));
+    assert(!rmdir("Library"));
+    assert(!chdir("/") && !rmdir(home));
+    MSG(void, pool, "drain");
+    puts("Scratchpad storage and counts passed");
+}

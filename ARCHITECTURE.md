@@ -17,6 +17,8 @@ Read the owner's include order before moving a function or adding a forward decl
 | `config/config.c` | TOML parsing, starter configuration and validation |
 | `config/shortcuts.c` | Shortcut parsing and key names |
 | `clipboard/item.c` | Clipboard item lifetime, equality and search matching |
+| `scratchpad/scratchpad.c` | Floating editor, menu bar icon and delayed saves |
+| `scratchpad/scratch_note.c` | Plain-text note storage and counts |
 | `onboarding/onboarding.c` | Setup UI, installation, permissions and practice |
 | `tiling/windows.c` | Window identity, desktop state, AX interactions and layout execution |
 | `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |
@@ -131,6 +133,14 @@ A serial clipboard queue builds snapshots and the main queue accepts results
 into the in-memory history. A copy can contain several items with several
 formats each. Paste restoration depends on completeness and continued ownership
 of the pasteboard generation. Delayed paste also depends on the active application.
+
+## Scratchpad
+
+The manager creates the panel on first use and retains it while hidden. The main
+queue coalesces edits for 500 ms. Closing the panel, locking the session or
+quitting flushes pending changes and removes event monitors. The storage module
+replaces the note atomically. The status button shares its attributed title with
+Pomodoro and reserves the rightmost segment for the note while visible.
 
 ## Native UI
 

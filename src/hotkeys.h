@@ -23,7 +23,9 @@ static const struct {
     [ManualShrink] = {kVK_ANSI_Minus, "Make smaller"},
 };
 enum { ManualBase = KEYS + 2, ShiftPlus = ManualCount, KeySlots = ManualBase + ManualCount + 1 };
-static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey;
+static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey;
+static const Binding scratchpadBinding = {
+    .key = kVK_ANSI_N, .mods = controlKey | optionKey, .count = 1, .cmd = {"Scratchpad"}};
 static const Binding captureBinding = {
     .key = kVK_ANSI_X, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Capture Screenshot"}};
 static const Binding clipboardBinding = {
@@ -35,6 +37,7 @@ static const struct {
 } builtinKeys[] = {
     {&captureBinding, &captureKey, "Capture shortcut unavailable. Use the menu bar.\n"},
     {&clipboardBinding, &clipboardKey, "Clipboard shortcut unavailable. Use the menu bar.\n"},
+    {&scratchpadBinding, &scratchpadKey, "Scratchpad shortcut unavailable. Use the menu bar.\n"},
 };
 
 static bool defaultAvailable[2];
@@ -251,6 +254,8 @@ static uint64_t lastMenuBuiltinNs;
 static bool runBuiltin(const Binding *binding) {
     if (binding == &clipboardBinding)
         toggleClipboard();
+    else if (binding == &scratchpadBinding)
+        scratchpadAction(NULL, NULL, NULL);
     else if (binding == &captureBinding)
         captureAction(NULL, NULL, NULL);
     else

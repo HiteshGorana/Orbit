@@ -1,6 +1,7 @@
 // Exercise the display without registering any global shortcuts.
 #include "orbit.h"
 #include <assert.h>
+#include <sys/stat.h>
 static bool rejectManualKeys;
 static int mainRegistrations;
 static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, EventTargetRef target, OptionBits flags,
@@ -12,7 +13,7 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
     if (key.id >= KEYS + 2) {
         if (code == kVK_ANSI_X)
             assert(mods == (cmdKey | shiftKey));
-        else if (code == kVK_ANSI_V)
+        else if (code == kVK_ANSI_V || code == kVK_ANSI_N)
             assert(mods == (controlKey | optionKey));
         else {
             assert((mods & (controlKey | optionKey)) == (controlKey | optionKey));
@@ -102,6 +103,11 @@ static void testLogin(id login) {
     MSG(void, service, "release");
 }
 static void testServiceModeHotkeys(void) {
+    cfg.binds[cfg.count++] = (Binding){
+        .mode = "service", .key = kVK_ANSI_N, .mods = controlKey | optionKey, .count = 1, .cmd = {"mode main"}};
+    mode("service");
+    assert(!scratchpadKey && refs[cfg.count - 1]);
+    cfg.count--;
     mode("service");
     int esc = 0;
     while (esc < cfg.count && (!refs[esc] || cfg.binds[esc].key != kVK_Escape || cfg.binds[esc].mods))
@@ -117,6 +123,10 @@ static void testServiceModeHotkeys(void) {
     key.id = KeySlots + 1;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     assert(bindingFor(press, NULL) == &clipboardBinding);
+    assert(scratchpadKey);
+    key.id = KeySlots + 2;
+    assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+    assert(bindingFor(press, NULL) == &scratchpadBinding);
     key.id = (UInt32)esc;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     strlcpy(path, "tests/fixtures/example.toml", sizeof path);
@@ -418,6 +428,69 @@ static long menuActionIndex(id menu, const char *action) {
     return -1;
 }
 
+static void checkScratchpad(id entries) {
+    char home[] = "/tmp/orbit-scratchpad.XXXXXX";
+    assert(mkdtemp(home));
+    char library[PATH_MAX], support[PATH_MAX], folder[PATH_MAX], path[PATH_MAX];
+    snprintf(library, sizeof library, "%s/Library", home);
+    snprintf(support, sizeof support, "%s/Application Support", library);
+    snprintf(folder, sizeof folder, "%s/Orbit", support);
+    snprintf(path, sizeof path, "%s/scratchpad.txt", folder);
+    assert(!mkdir(library, 0700) && !mkdir(support, 0700) && !mkdir(folder, 0700));
+    char *saved = strdup(getenv("HOME"));
+    assert(saved && !setenv("HOME", home, 1));
+    id file = STR(path);
+    id note = STR("Plan for Friday");
+    FILE *seed = fopen(path, "w");
+    assert(seed && fputs("Plan for Friday", seed) >= 0 && !fclose(seed));
+    long index = menuActionIndex(entries, "scratchpad:");
+    ONE(void, entries, "performActionForItemAtIndex:", long, index);
+    waitForDisplay(.12);
+    // A nonactivating panel may own the editor before NSApp reports a key window.
+    id windows = GET(app, "windows"), panel = NULL;
+    for (long i = 0; i < MSG(long, windows, "count"); i++) {
+        id w = ONE(id, windows, "objectAtIndex:", long, i);
+        if (MSG(BOOL, w, "isVisible") && ONE(BOOL, w, "isKindOfClass:", Class, CLS("NSPanel")) &&
+            ONE(BOOL, GET(w, "firstResponder"), "isKindOfClass:", Class, CLS("NSTextView"))) {
+            panel = w;
+            break;
+        }
+    }
+    id text = GET(panel, "firstResponder");
+    assert(panel && scratchpadWidth() > 0 && ONE(BOOL, text, "isKindOfClass:", Class, CLS("NSTextView")));
+    assert(ONE(BOOL, GET(text, "string"), "isEqualToString:", id, note));
+    ONE(void, text, "selectAll:", id, NULL);
+    ONE(void, text, "insertText:", id, STR("Draft"));
+    ONE(void, text, "insertText:", id, STR(" 🎯"));
+    waitForDisplay(.7);
+    id data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
+    assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯"), "dataUsingEncoding:", unsigned long, 4)));
+    ONE(void, text, "insertText:", id, STR("!"));
+    scratchpadClose();
+    assert(!scratchpadWidth() && !MSG(BOOL, panel, "isVisible"));
+    data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
+    assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯!"), "dataUsingEncoding:", unsigned long, 4)));
+    assert(runBuiltin(&scratchpadBinding));
+    waitForDisplay(.1);
+    assert(MSG(BOOL, panel, "isVisible"));
+    long timerIndex = menuActionIndex(entries, "pomodoro:");
+    ONE(void, entries, "performActionForItemAtIndex:", long, timerIndex);
+    waitForDisplay(.08);
+    id button = GET(item, "button");
+    assert(countdown[0] && scratchpadWidth() > 0 && timerWidth > 0);
+    assert(CGRectGetMaxX(timerRect(button)) <= rect(button, "bounds").size.width - scratchpadWidth() + .01);
+    ONE(void, entries, "performActionForItemAtIndex:", long, timerIndex);
+    assert(!countdown[0] && scratchpadVisible());
+    ONE(void, GET(text, "delegate"), "scratchpadClear:", id, NULL);
+    assert(!MSG(unsigned long, GET(text, "string"), "length"));
+    struct stat info;
+    assert(!stat(path, &info) && !info.st_size);
+    scratchpadClose();
+    assert(!setenv("HOME", saved, 1));
+    free(saved);
+    assert(!unlink(path) && !rmdir(folder) && !rmdir(support) && !rmdir(library) && !rmdir(home));
+}
+
 int main(void) {
     alarm(22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -487,7 +560,8 @@ int main(void) {
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 5), "action") == sel_registerName("clipboard:"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, first + 6), "action") ==
            sel_registerName("toggleClipboardPause:"));
-    checkPomodoro(entries, first + 8);
+    checkScratchpad(entries);
+    checkPomodoro(entries, menuActionIndex(entries, "pomodoro:"));
     testServiceModeHotkeys();
     setTilingPaused(true);
     assert(!boundMode[0] && manualForID(0) == ManualCount);
@@ -673,5 +747,5 @@ int main(void) {
     cfg = savedCfg;
     strlcpy(path, savedPath, sizeof path);
     MSG(void, pool, "drain");
-    puts("HUD, Pomodoro, menu toggles, positions, preference reload and cleanup passed");
+    puts("HUD, Scratchpad, Pomodoro, menu toggles, positions, preference reload and cleanup passed");
 }
