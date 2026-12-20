@@ -129,6 +129,13 @@ int main(int argc, char **argv) {
     if (!home)
         return 1;
     id pool = GET(CLS("NSAutoreleasePool"), "new");
+#if defined(ORBIT_RELEASE) && ORBIT_INSTALLABLE
+    // Only a normal launch can redirect. The child uses --continue-setup to prevent loops.
+    if (argc == 1 && reopenInstalledOrbit()) {
+        MSG(void, pool, "drain");
+        return 0;
+    }
+#endif
     preferences = GET(CLS("NSUserDefaults"), "standardUserDefaults");
     bool migrate = ORBIT_INSTALLABLE && !check && !smoke && !previewSetup &&
                    !ONE(BOOL, preferences, "boolForKey:", id, STR("ConfigPathMigrated"));

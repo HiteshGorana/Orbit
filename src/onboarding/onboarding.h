@@ -26,3 +26,6 @@ const Binding *practiceBinding(const Config *config, const char *commandName, co
 SetupResult runOnboarding(SetupRequest request);
 // Consume global shortcuts during replay, including those unrelated to practice.
 bool onboardingHandlesKey(const Binding *binding);
+
+bool matchingTranslocatedCopy(const char *sourcePath, const char *destinationPath);
+bool reopenInstalledOrbit(void);

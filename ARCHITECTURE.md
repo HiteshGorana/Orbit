@@ -39,7 +39,13 @@ table documents which translation units may use each interface.
 
 ## Configuration and setup
 
-Worker flags branch before normal startup. `app/config_path.c` resolves [channel paths](docs/development.md#development-channel).
+Worker flags branch before normal startup. On a normal release launch from AppTranslocation,
+Orbit compares the bundle with its channel’s copy in /Applications. If identical, it asks
+Launch Services to start that copy with `--continue-setup` before taking the manager lock.
+This prevents repeated handoffs. A missing or different copy or a failed launch leaves
+startup in the original process.
+
+`app/config_path.c` resolves [channel paths](docs/development.md#development-channel).
 Stable and Dev copy a legacy file once using an exclusive rename. The per-channel
 `ConfigPathMigrated` preference prevents reimport after deletion. CLI checks, previews
 and Local skip legacy discovery.
