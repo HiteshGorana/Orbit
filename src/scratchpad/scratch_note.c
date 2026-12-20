@@ -45,6 +45,9 @@ id scratchNoteCounts(id ns) {
 }
 
 bool scratchNoteSave(const char *home, id text) {
+    // Reject oversized pastes before allocating an encoded copy. Check exact bytes below.
+    if (MSG(unsigned long, text, "length") > ScratchMaxBytes)
+        return false;
     char dest[PATH_MAX];
     id data = ONE(id, text, "dataUsingEncoding:", unsigned long, 4);
     size_t len = MSG(unsigned long, data, "length");

@@ -102,7 +102,13 @@ static bool clipBuildItemFromPB(id pb, long cc0, char *appName, id appIcon, Clip
         if (!text)
             text = ONE(id, pb, "stringForType:", id, STR("NSStringPboardType"));
 
-        if (text && MSG(unsigned long, text, "length") > 0) {
+        // UTF-8 needs at least one byte per UTF-16 code unit. Avoid a large temporary conversion.
+        unsigned long units = MSG(unsigned long, text, "length");
+        if (units > ClipMaxPayloadBytes) {
+            clipFreeItem(out);
+            return false;
+        }
+        if (units) {
             const char *utf8 = MSG(const char *, text, "UTF8String");
             if (!utf8 || !utf8[0]) {
                 clipFreeItem(out);

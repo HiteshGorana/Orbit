@@ -43,6 +43,11 @@ int main(void) {
     assert(!scratchNoteSave(home, STR(big)));
     expect(scratchNoteLoad(home), "first\n第二");
     assert(!scratchNoteLoad(big));
+    // Within the UTF-16 limit, but one byte over the UTF-8 budget.
+    memcpy(big + ScratchMaxBytes - 1, "é", 3);
+    assert(!scratchNoteSave(home, STR(big)));
+    expect(scratchNoteLoad(home), "first\n第二");
+    big[ScratchMaxBytes - 1] = 'x';
     big[ScratchMaxBytes] = 0;
     assert(scratchNoteSave(home, STR(big)));
     expect(scratchNoteLoad(home), big);
