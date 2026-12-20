@@ -30,7 +30,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `coverage`, `coverage-full` | LLVM-instrumented test or foreground verify respectively. See [coverage](../docs/development.md#regression-checks-and-coverage) |
 | `guard-test`, `resource-test` | Synthetic gate failures and a five-second simulated soak respectively |
 | `visual-test`, `workflow-test` | Same foreground onboarding preview with rendered title checks |
-| `live-test`, `latency` | Live Accessibility calls against disposable windows, can change focus |
+| `live-test`, `latency` | Live Accessibility calls against disposable windows, can change focus. The live command exercise uses starter bindings and latency uses a fixture |
 | `framework-test`, `lifecycle-test` | Launch fixture apps on the desktop. See [framework setup](integration/frameworks/README.md) |
 
 ## Benchmarks and audits

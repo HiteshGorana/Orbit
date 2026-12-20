@@ -46,6 +46,8 @@ static void applyManualTile(Window *w, ManualAction action) {
     }
     if (best < 0)
         return;
+    if (w->clampedHeight == list[best].size.height && w->clampedY == list[best].origin.y)
+        list[best].size.height--;
     CGRect target = action == ManualRestore ? w->manualPrevious : manualTarget(action, actual, list[best]);
     if (CGRectIsEmpty(target) || CGRectEqualToRect(actual, target))
         return;

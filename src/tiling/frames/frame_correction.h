@@ -60,10 +60,29 @@ static void verifyFrames(void) {
             w->candidate = CGSizeZero;
             continue;
         }
+        // Some AppKit windows stop one point short of the Dock. Confirm the same
+        // height after a successful correction before reusing it on horizontal resizes.
+        bool shortHeight = (!w->floating || w->full) && actual.size.height + 1 == w->last.size.height &&
+                           actual.size.width == w->last.size.width &&
+                           CGPointEqualToPoint(actual.origin, w->last.origin);
         if (w->corrected && CGSizeEqualToSize(w->candidate, CGSizeZero))
             continue;
+        if (shortHeight && w->corrected && !CGSizeEqualToSize(w->candidate, actual.size)) {
+            w->candidate = actual.size;
+            checkLater(w);
+            continue;
+        }
         if (eq(w->ax, CFSTR("AXFullScreen"), kCFBooleanTrue) || eq(w->ax, kAXMinimizedAttribute, kCFBooleanTrue))
             continue;
+        if (shortHeight && w->corrected && CGSizeEqualToSize(actual.size, w->candidate)) {
+            w->clampedY = actual.origin.y;
+            w->clampedHeight = w->last.size.height;
+            w->last = actual;
+            w->settled = true;
+            w->candidate = CGSizeZero;
+            w->corrected = false;
+            continue;
+        }
         if (learnMinimum(w, actual.size)) {
             w->revisions++;
             w->last = actual;
@@ -80,8 +99,7 @@ static void verifyFrames(void) {
         w->corrected = true;
         if (!CGPointEqualToPoint(actual.origin, w->last.origin))
             position(w, w->last.origin);
-        if (!CGSizeEqualToSize(actual.size, w->last.size) && setSize(w, w->last.size) &&
-            (actual.size.width > w->last.size.width || actual.size.height > w->last.size.height))
+        if (!CGSizeEqualToSize(actual.size, w->last.size) && setSize(w, w->last.size))
             w->candidate = actual.size;
         checkLater(w); // Confirm the correction even if the app omits AX notifications.
     }

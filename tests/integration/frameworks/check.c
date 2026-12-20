@@ -36,7 +36,7 @@ static void geometry(void) {
     for (int i = 0; i < n; i++)
         numbers[i] = (void *)(uintptr_t)wins[i].id;
     ids = CFArrayCreate(NULL, numbers, 3, NULL);
-    assert(matches());
+    bool serverMatches = matches();
     CFRelease(ids);
     for (int i = 0; i < n; i++) {
         CGRect r = actual(i);
@@ -51,6 +51,7 @@ static void geometry(void) {
             assert(CGRectEqualToRect(r, w->last));
         }
     }
+    assert(serverMatches);
 }
 static int focusFailures;
 static void focused(int i) {

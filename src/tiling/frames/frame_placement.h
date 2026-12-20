@@ -1,6 +1,9 @@
 #pragma once
 
 static bool place(Window *w, CGRect r) {
+    if (!tilingPaused && (!w->floating || w->full) && w->clampedHeight && r.size.height == w->clampedHeight &&
+        r.origin.y == w->clampedY)
+        r.size.height--;
     bool resize = !CGSizeEqualToSize(w->last.size, r.size);
     bool move = w->hidden || !CGPointEqualToPoint(r.origin, w->last.origin) || CGRectIsEmpty(w->last);
     if (!resize && !move)

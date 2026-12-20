@@ -215,13 +215,22 @@ static void exercise(pid_t pid, bool lifecycle) {
         CGRect manual = observed, neighbour;
         assert(frame(wins[0].ax, &neighbour));
         CGRect visible = displays[spaces[current].screen];
+        // The starter layout has no vertical outer gaps. Use the verified tile height
+        // when AppKit reserves one extra point at the bottom of the display.
+        assert(expected.size.height == visible.size.height || expected.size.height + 1 == visible.size.height);
+        visible.size.height = expected.size.height;
         for (int k = 0; k < ManualCount; k++) {
             if (k == ManualRestore)
                 continue;
             CGRect target = manualTarget(k, manual, visible);
             applyManualTile(&wins[1], k);
             pump();
-            assert(frame(wins[1].ax, &observed) && CGRectEqualToRect(observed, target));
+            assert(frame(wins[1].ax, &observed));
+            if (!CGRectEqualToRect(observed, target))
+                fprintf(stderr, "Manual %d observed %g %g %g %g target %g %g %g %g\n", k, observed.origin.x,
+                        observed.origin.y, observed.size.width, observed.size.height, target.origin.x, target.origin.y,
+                        target.size.width, target.size.height);
+            assert(CGRectEqualToRect(observed, target));
             assert(frame(wins[0].ax, &observed) && CGRectEqualToRect(observed, neighbour));
             applyManualTile(&wins[1], ManualRestore);
             pump();
@@ -428,8 +437,9 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && (!strcmp(argv[1], "--exercise") || !strcmp(argv[1], "--lifecycle"))) {
         checkQueueOrder();
-        snprintf(path, sizeof path, "%s/.config/orbit/config.toml", getenv("HOME"));
-        assert(load(path, &cfg));
+        // Exercise only the shipped bindings, including when a command triggers reload.
+        useStarter = true;
+        assert(load(NULL, &cfg));
         exercise(atoi(argv[2]), !strcmp(argv[1], "--lifecycle"));
         return 0;
     }

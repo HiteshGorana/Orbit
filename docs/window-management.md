@@ -117,4 +117,6 @@ If an app returns the same larger width or height after Orbit retries a resize, 
 
 Orbit reserves enough space for each nested group and divides the remaining space among its neighbors according to their existing proportions. For example, if one tile needs 400 points of a 1,000-point row with no gaps, neighbors weighted 1 to 2 receive 200 and 400 points.
 
+If a tile or Orbit fullscreen window repeatedly settles one point below its requested height, Orbit remembers the limit for that window at the same vertical position and height. Manual placement also respects a confirmed display-height limit. A display refresh clears it.
+
 Orbit reduces gaps when necessary. If the windows still cannot fit on the workspace’s display, it keeps their minimum sizes and spreads the overlap across the split. Move a window to another workspace or float it to free space. Accordion layouts overlap by design.

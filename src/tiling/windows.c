@@ -14,6 +14,7 @@ typedef struct {
     Node *leaf, *spare;
     CGRect original, last, floatingFrame, manualPrevious;
     CGSize minimum, candidate;
+    double clampedHeight, clampedY;
     unsigned char revisions;
     CGPoint parked;
     uint64_t recent;
@@ -138,6 +139,7 @@ static void refreshDesktop(void) {
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
         w->repark = w->hidden;
+        w->clampedHeight = 0;
         w->corrected = false;
         w->candidate = CGSizeZero;
         checkLater(w);

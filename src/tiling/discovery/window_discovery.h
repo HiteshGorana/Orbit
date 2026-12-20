@@ -27,7 +27,8 @@ static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) {
         bool manage =
             standard && !(CFGetTypeID(full) == CFBooleanGetTypeID() ? CFEqual(full, kCFBooleanTrue)
                                                                     : eq(ax, CFSTR("AXFullScreen"), kCFBooleanTrue));
-        if (manage && !(CFGetTypeID(rect) == AXValueGetTypeID() && AXValueGetValue(rect, kAXValueCGRectType, r)))
+        if (manage && !(CFGetTypeID(rect) == AXValueGetTypeID() && AXValueGetValue(rect, kAXValueCGRectType, r) &&
+                        usableFrame(*r)))
             manage = frame(ax, r);
         if (manage)
             *minimized = CFGetTypeID(mini) == CFBooleanGetTypeID() ? CFEqual(mini, kCFBooleanTrue)
