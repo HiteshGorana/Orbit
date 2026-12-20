@@ -80,7 +80,10 @@ static bool updateSessionHold(unsigned reason, bool held) {
     else
         sessionHolds &= ~reason;
     sessionLocked = sessionHolds != 0;
-    return wasLocked != sessionLocked;
+    if (wasLocked == sessionLocked)
+        return false;
+    suspendWindowChecks(sessionLocked);
+    return true;
 }
 
 static void listenSession(id center, const char *begin, const char *end, unsigned reason, void (^pause)(void),

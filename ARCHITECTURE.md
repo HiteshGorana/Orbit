@@ -72,7 +72,9 @@ Workspace notifications arrive on the main queue. Activation feeds both the pend
 clipboard paste and window focus handling. A Space change stops capture and dismisses
 the HUD before updating the active desktop. Sleep, screen lock and an inactive
 user session each suspend the manager. It resumes and refreshes the environment
-only after all three conditions clear.
+only after all three conditions clear. While suspended, the window manager skips
+frame checks and observer retries. Resuming enumerates running apps and schedules
+a fresh check of visible tiles.
 
 Locking cancels paste, closes the clipboard panel, stops recording and capture,
 and dismisses the HUD. Unlock resets the clipboard baseline and refreshes desktop

@@ -3,7 +3,9 @@
 // AppKit can adjust a frame asynchronously after a successful AX write.
 // Reconcile only dirty windows, using the latest target even after a switch
 // or a close. A constrained app gets one correction until it matches again.
-static bool checkPending, redistributing;
+static bool checkPending, redistributing, checksSuspended;
+void suspendWindowChecks(bool suspended) { checksSuspended = suspended; }
+
 static void checkLater(Window *w);
 static void layout(void);
 
@@ -31,7 +33,7 @@ static bool learnMinimum(Window *w, CGSize size) {
 static void verifyFrames(void) {
     bool changed = false;
     checkPending = false;
-    if (tilingPaused)
+    if (tilingPaused || checksSuspended)
         return;
     bool pressed = CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft);
     for (int i = 0; i < n; i++) {
@@ -113,7 +115,7 @@ static void verifyFrames(void) {
     }
 }
 static void checkLater(Window *w) {
-    if (tilingPaused)
+    if (tilingPaused || checksSuspended)
         return;
     if (w->desktop != activeDesktop || w->hidden || w->ws != current || w->minimized || (w->floating && !w->full))
         return;

@@ -936,6 +936,18 @@ static void pauseTests(void) {
     recordFocus(0);
     command("resize width +30");
     CGRect tiled = wins[0].last;
+    suspendWindowChecks(true);
+    int priorWrites = writes;
+    observeSize(tiled.size.width, 100);
+    assert(!checkPending && writes == priorWrites);
+    wins[0].checkFrame = false;
+    checkLater(&wins[0]);
+    assert(!wins[0].checkFrame && !checkPending);
+    suspendWindowChecks(false);
+    environmentChanged();
+    assert(wins[0].checkFrame && checkPending);
+    observeSize(tiled.size.width, tiled.size.height);
+    assert(!checkPending && writes == priorWrites);
     int observer;
     watches[nw++] = (Watch){.pid = wins[0].pid, .observer = (AXObserverRef)&observer};
     CFStringRef moves[] = {kAXMovedNotification, kAXWindowMovedNotification};

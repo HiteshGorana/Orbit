@@ -56,6 +56,7 @@ typedef enum {
 void manualTile(ManualAction action);
 extern bool tilingPaused;
 void setTilingPaused(bool paused);
+void suspendWindowChecks(bool suspended);
 void environmentChanged(void);
 void startDesktops(void);
 void desktopChanged(void);

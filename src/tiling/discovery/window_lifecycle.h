@@ -111,13 +111,15 @@ static bool subscribeApp(AXObserverRef o, pid_t pid) {
 static void observeAttempt(pid_t pid, int attempt);
 static void retryObserve(pid_t pid, uint64_t started, int attempt) {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (checksSuspended)
+          return;
       uint64_t now = processStart(pid);
       if (now && (!started || now == started))
           observeAttempt(pid, attempt);
     });
 }
 static void observeAttempt(pid_t pid, int attempt) {
-    if (pid <= 0)
+    if (checksSuspended || pid <= 0)
         return;
     uint64_t started = processStart(pid);
     for (int i = 0; i < nw; i++)
