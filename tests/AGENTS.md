@@ -26,7 +26,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `clipboard-test` | Foreground clipboard panel and private pasteboard |
 | `verify` | Runs `test`, Python report checks, then capture, overview, clipboard and onboarding suites serially |
 | `check` | Non-graphical lint, style, docs, guards, coverage and resource budgets |
-| `coverage`, `coverage-full` | LLVM-instrumented test or foreground verify respectively. See [coverage](../README.md#regression-checks-and-coverage) |
+| `coverage`, `coverage-full` | LLVM-instrumented test or foreground verify respectively. See [coverage](../docs/development.md#regression-checks-and-coverage) |
 | `guard-test`, `resource-test` | Synthetic gate failures and a five-second simulated soak respectively |
 | `visual-test`, `workflow-test` | Same foreground onboarding preview with rendered title checks |
 | `live-test`, `latency` | Live Accessibility calls against disposable windows, can change focus |

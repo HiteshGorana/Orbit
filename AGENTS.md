@@ -2,7 +2,7 @@
 
 Orbit is a macOS menu bar app written in C17. It calls AppKit through the Objective-C runtime.
 Build from the repository root with `make all` to produce `build/Orbit.app`.
-See [README.md](README.md#build-and-test) for signing and first-launch preview instructions.
+See [Development](docs/development.md#build-and-test) for signing and first-launch preview instructions.
 
 ## Before editing
 
@@ -44,7 +44,7 @@ from live desktop and physical input checks.
 
 - Put independently testable logic in C files with narrow headers. Pass configuration and state explicitly.
 - Start production include paths at `src/`. Keep C basenames unique and private headers with their owner.
-- Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](README.md#lint-and-formatting).
+- Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](docs/development.md#lint-and-formatting).
 - Prefer event callbacks and stop timers when idle to preserve low idle CPU usage.
 - Preserve AeroSpace configuration compatibility.
 - Keep global shortcut registration and dispatch in `src/hotkeys.h`.
@@ -57,7 +57,7 @@ from live desktop and physical input checks.
 
 1. Compare the result with the request and check for unintended changes.
 2. Review the affected docs against the final code. Update them in the same task.
-   - User-visible changes go in [README.md](README.md), shortcut changes in [SHORTCUTS.md](SHORTCUTS.md)
+   - Update the relevant [feature guide](README.md#documentation) for user-visible changes and keep the README brief. Record shortcut changes in [SHORTCUTS.md](SHORTCUTS.md)
      and accepted configuration syntax or compatibility changes in [COMPATIBILITY.md](COMPATIBILITY.md).
    - Update [ARCHITECTURE.md](ARCHITECTURE.md) for lifecycle, dependencies or state ownership.
    - Update the relevant AGENTS.md for feature boundaries and [test guidance](tests/AGENTS.md) for targets or workflows.

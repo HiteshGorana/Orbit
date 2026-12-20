@@ -18,14 +18,14 @@ export SIGN_IDENTITY=-
 make all
 ```
 
-Use `make onboarding` to preview setup without managing your windows. For a stable signing identity across rebuilds, see [Build and test](README.md#build-and-test).
+Use `make onboarding` to preview setup without managing your windows. For a stable signing identity across rebuilds, see [Build and test](docs/development.md#build-and-test).
 
 ## Prepare a pull request
 
 - Keep the change focused. Use the [architecture guide](ARCHITECTURE.md) to find the component that owns the behavior.
 - Follow the existing C17 style and [.clang-format](.clang-format). Keep formatting changes limited to files you touched.
 - Add a regression case for a bug fix. Use synthetic windows or private pasteboards where possible.
-- Update the relevant [user guide](README.md), [shortcuts](SHORTCUTS.md) or [configuration notes](COMPATIBILITY.md) when behavior changes.
+- Update the relevant [user guide](README.md#documentation), [shortcuts](SHORTCUTS.md) or [configuration notes](COMPATIBILITY.md) when behavior changes.
 - Describe what changed, why, and how you verified it. Include a sanitized screenshot for visual changes.
 
 ## Choose checks
@@ -35,6 +35,6 @@ Use `make onboarding` to preview setup without managing your windows. For a stab
 | Documentation | `make docs-check` with Python 3 |
 | A single feature | Pick a focused target from the [test map](tests/AGENTS.md) |
 | Changes across features | `make test` |
-| Full non-graphical CI suite | `make check` with [LLVM tools](README.md#lint-and-formatting) |
+| Full non-graphical CI suite | `make check` with [LLVM tools](docs/development.md#lint-and-formatting) |
 
 The [pull request workflow](.github/workflows/quality.yml) also runs desktop checks. If running `make verify` or `make coverage-full` locally, use an unlocked Mac and expect windows to appear and focus to change.
