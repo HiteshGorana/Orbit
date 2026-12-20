@@ -14,6 +14,7 @@
   <a href="SHORTCUTS.md">Shortcuts</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="SECURITY.md">Security</a> ·
   <a href="LICENSE">MIT license</a>
 </p>
 

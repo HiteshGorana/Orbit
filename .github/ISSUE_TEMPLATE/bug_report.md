@@ -3,7 +3,7 @@ name: Bug report
 about: Help reproduce an Orbit problem
 ---
 
-<!-- Remove sensitive screenshots, clipboard contents, paths and credentials. For security issues see CONTRIBUTING.md. -->
+<!-- Remove sensitive screenshots, clipboard contents, paths and credentials. Report suspected vulnerabilities privately at https://github.com/HiteshGorana/Orbit/security/advisories/new -->
 
 ### What happened?
 

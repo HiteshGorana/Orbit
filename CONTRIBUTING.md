@@ -3,11 +3,13 @@
 Small fixes, documentation improvements and reproducible bug reports are welcome.
 For a larger change, open an issue first so others can discuss the behavior and scope.
 
+Please follow the [Code of Conduct](CODE_OF_CONDUCT.md). It includes a private contact for reporting conduct concerns.
+
 ## Report a bug
 
 Include your macOS version, Mac architecture, Orbit commit or version, and the shortest steps that reproduce the issue. For layout bugs, mention the display arrangement and whether tiling was paused. For shortcut bugs, include the smallest relevant binding and the active mode.
 
-GitHub issues are public. Remove private window titles, clipboard contents, paths and credentials from examples and images. For a suspected vulnerability, use **Security → Report a vulnerability** if available. Otherwise ask the maintainer for a private contact channel without posting technical details.
+GitHub issues are public. Remove private window titles, clipboard contents, paths and credentials from examples and images. For a suspected vulnerability, follow the [security policy](SECURITY.md) to report it privately.
 
 ## Work locally
 
