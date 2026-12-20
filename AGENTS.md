@@ -13,6 +13,7 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 | Task | Entry points under src/ | Guide |
 | --- | --- | --- |
 | Startup, session and menus | `main.c`, `manager_lifecycle.h`, `status_menu.h`, `app/` | [Lifecycle](ARCHITECTURE.md#manager-lifecycle) |
+| Release packaging and updates | `status_menu.h`, repository script `scripts/release.py` | [Release guide](docs/development.md#publishing-a-release) |
 | Window management and recovery | `tiling/windows.c`, `tiling/frames/frame_placement.h`, `recovery.c` | [Tiling](src/tiling/AGENTS.md) |
 | Capture, editing and export | `capture_worker.h`, `screenshots/capture.c`, `screenshots/toolbar/` | [Screenshots](src/screenshots/AGENTS.md) |
 | Clipboard recording and panel | `clipboard.h`, `clipboard/search.h`, `clipboard/panel.h` | [Clipboard](src/clipboard/AGENTS.md) |

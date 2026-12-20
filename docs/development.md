@@ -41,3 +41,21 @@ These tools are optional for the app build.
 - `make format-check` reports style differences without writing files.
 - `make format` rewrites the onboarding Objective-C fixture, C files and headers under `src/` and `tests/` using `.clang-format`.
   To limit formatting to selected files, use `make format FORMAT_FILES="src/main.c src/hotkeys.h"`.
+
+## Publishing a release
+
+Run on the signing Mac with GitHub CLI authenticated, Python 3 and Xcode Command Line Tools installed.
+Keep the same local signing certificate and the Sparkle key in Keychain under account
+`local.orbit.manager`. Back up both privately. Never commit a private key or put it in a release.
+The public key and pinned Sparkle archive checksum live in [the release script](../scripts/release.py).
+
+1. Write release notes in `docs/releases/0.1.1.md` (substitute your new version throughout).
+2. Run `make package VERSION=0.1.1` for a local rehearsal. Check the signed universal
+   `build/Orbit.zip` and signed `build/appcast.xml`. Try upgrading from the previous version on a test Mac.
+3. Commit and push to main. With approval for tests and publication, run
+   `make release VERSION=0.1.1`. It runs `make test`, repackages, then creates a public GitHub
+   release tagged at the checked commit. Keep the latest release's ZIP and feed together.
+   Ordinary pushes do not publish. Do not edit a signed feed or reuse a version.
+
+Local signatures do not provide Apple notarization. Test Gatekeeper and Accessibility on a second Mac.
+Users moving from source builds must install the release manually once.

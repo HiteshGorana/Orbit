@@ -52,3 +52,6 @@ production C files directly to replace callbacks. Check the Makefile source list
 before linking another copy of the same translation unit.
 Clean up child processes, temporary files and UI resources on failure as well as success.
 A simulated shortcut or direct callback cannot establish physical keyboard behavior.
+
+For release changes, `make package VERSION=0.1.0` builds and verifies local artifacts using
+the maintainer's Keychain. Never use `make release` as a test. It runs `make test` and publishes publicly.

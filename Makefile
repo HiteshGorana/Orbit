@@ -269,3 +269,14 @@ check: docs-check format-check lint guard-test coverage resource-test
 .PHONY: guard-test
 guard-test:
 	cd tests && python3 -B -m architecture.test_quality
+
+# Release app staging is isolated from the developer bundle and test fixtures.
+.PHONY: release package release-executable
+export VERSION SIGN_IDENTITY
+release package:
+	python3 scripts/release.py $@
+
+release-executable:
+	$(CC) $(FLAGS) -DORBIT_RELEASE -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
+		$(SOURCES) vendor/toml.c $(LIBS) -F"$(SPARKLE)" -framework Sparkle \
+		-Wl,-rpath,@executable_path/../Frameworks -o "$(BIN)"

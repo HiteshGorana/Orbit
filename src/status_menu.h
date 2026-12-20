@@ -2,6 +2,16 @@
 
 static id preferences, positionItem, browserMenu, loginItem;
 static id menuEntry(id menu, id target, const char *title, const char *action);
+#ifdef ORBIT_RELEASE
+// NSMenuItem holds a weak target. Keep one controller for the manager lifetime.
+static id updateController, updateItem;
+static void addUpdates(id menu) {
+    id controller = GET(CLS("SPUStandardUpdaterController"), "alloc");
+    SEL init = sel_registerName("initWithUpdaterDelegate:userDriverDelegate:");
+    updateController = ((id (*)(id, SEL, id, id))objc_msgSend)(controller, init, NULL, NULL);
+    updateItem = menuEntry(menu, updateController, "Check for Updates…", "checkForUpdates:");
+}
+#endif
 
 #include "app/indicator.h"
 #include "app/login.h"
@@ -165,6 +175,12 @@ static void menuUpdate(id self, SEL action, id menu) {
         populateBrowserMenu(self);
         return;
     }
+#ifdef ORBIT_RELEASE
+    if (menu == GET(item, "menu")) {
+        BOOL ready = MSG(BOOL, GET(updateController, "updater"), "canCheckForUpdates");
+        ONE(void, updateItem, "setEnabled:", BOOL, ready);
+    }
+#endif
     if (menu != GET(item, "menu") || !CLS("SMAppService") || !loginItem)
         return;
     id service = GET(CLS("SMAppService"), "mainAppService");
@@ -265,6 +281,9 @@ static void menu(void) {
     ONE(void, clipItem, "setAccessibilityLabel:", id, STR("Clipboard History, Control Option V"));
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     menuEntry(menu, target, "Welcome to Orbit…", "welcome:");
+#ifdef ORBIT_RELEASE
+    addUpdates(menu);
+#endif
     menuEntry(menu, target, "Quit Orbit", "quit:");
     ONE(void, item, "setMenu:", id, menu);
     MSG(void, menu, "release");

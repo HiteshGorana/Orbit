@@ -40,6 +40,14 @@ The interactive tutorial lets you practice switching workspaces and moving windo
 
 ## Quick start
 
+### Download for macOS 14 or later
+
+1. [Download Orbit.zip](https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip) for Apple silicon or Intel. Double-click the ZIP and drag Orbit into **Applications**. Quit any older copy before replacing it.
+2. Open Orbit from Applications. This build is locally signed and **not notarized by Apple**. If macOS cannot verify the developer, only continue if you trust the download. After trying to open it, use **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
+3. Follow [First launch](#first-launch). You may need to grant Accessibility again when replacing another build.
+
+Release builds check GitHub daily via Sparkle and ask before installing. Click the workspace number → **Check for Updates…** to check manually. Source builds require manual updates.
+
 ### Build from source
 
 On a Mac with Xcode Command Line Tools installed, run the following in Terminal.
@@ -56,7 +64,7 @@ For repeat builds, see [signing and development](docs/development.md#build-and-t
 
 ### First launch
 
-1. Quit AeroC and AeroSpace before starting window management. Choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
+1. Quit AeroC and AeroSpace before starting window management. If prompted, choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
 2. Choose the recommended settings or import a [compatible AeroSpace configuration](COMPATIBILITY.md). Orbit leaves your file untouched.
 3. Grant **Accessibility** in System Settings so Orbit can move and resize windows. Return to Orbit to practice on a simulated desktop or choose **Skip**.
 4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.

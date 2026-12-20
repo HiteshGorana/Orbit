@@ -154,3 +154,12 @@ and timer live in `pomodoro.h`. Its popover and menu bar display consume the
 same countdown, so a workspace indicator refresh need not advance the clock.
 
 See the [test map](tests/AGENTS.md) for fixture boundaries and desktop effects.
+
+## Release updates
+
+Only release builds link the bundled Sparkle framework. The manager owns one updater controller
+in `status_menu.h`. Workers and onboarding never start it. Sparkle checks the latest GitHub
+Release feed daily, validates the signed feed and archive and requests user approval to install.
+Normal AppKit termination triggers Orbit's existing session and worker cleanup.
+The signing Mac builds both architectures and holds the private key. See the
+[release guide](docs/development.md#publishing-a-release).
