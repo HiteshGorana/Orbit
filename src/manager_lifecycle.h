@@ -70,6 +70,37 @@ static void listenNotification(id center, const char *name, void (^cb)(id)) {
         GET(CLS("NSOperationQueue"), "mainQueue"), cb);
 }
 
+enum { ScreenLocked = 1, SessionInactive = 2, SystemAsleep = 4 };
+static unsigned sessionHolds;
+
+static bool updateSessionHold(unsigned reason, bool held) {
+    bool wasLocked = sessionLocked;
+    if (held)
+        sessionHolds |= reason;
+    else
+        sessionHolds &= ~reason;
+    sessionLocked = sessionHolds != 0;
+    return wasLocked != sessionLocked;
+}
+
+static void listenSession(id center, const char *begin, const char *end, unsigned reason, void (^pause)(void),
+                          void (^resume)(void)) {
+    listenNotification(center, begin, ^(id note) {
+      (void)note;
+      if (!quitting && updateSessionHold(reason, true))
+          pause();
+    });
+    listenNotification(center, end, ^(id note) {
+      (void)note;
+      if (quitting)
+          return;
+      if (updateSessionHold(reason, false))
+          resume();
+      else if (reason == SystemAsleep && !sessionLocked)
+          environmentChanged();
+    });
+}
+
 static dispatch_source_t signalSources[2];
 static int signalCount;
 static void trapSignal(int sig) {
@@ -176,15 +207,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       desktopChanged();
       restoreServiceHUD();
     });
-    listenNotification(center, "NSWorkspaceDidWakeNotification", ^(id note) {
-      (void)note;
-      stopCaptureWorker();
-      if (!sessionLocked)
-          environmentChanged();
-    });
-    void (^onLock)(id) = ^(id note) {
-      (void)note;
-      sessionLocked = true;
+    void (^onLock)(void) = ^{
       clipCancelPaste();
       clipClosePanel(false);
       switcherClosePanel(false);
@@ -193,9 +216,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       stopCaptureWorker();
       dismissHUD();
     };
-    void (^onUnlock)(id) = ^(id note) {
-      (void)note;
-      sessionLocked = false;
+    void (^onUnlock)(void) = ^{
       clipResetBaseline();
       startClipboard();
       stopCaptureWorker();
@@ -207,10 +228,11 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       environmentChanged();
     };
     id dist = GET(CLS("NSDistributedNotificationCenter"), "defaultCenter");
-    listenNotification(center, "NSWorkspaceSessionDidResignActiveNotification", onLock);
-    listenNotification(dist, "com.apple.screenIsLocked", onLock);
-    listenNotification(center, "NSWorkspaceSessionDidBecomeActiveNotification", onUnlock);
-    listenNotification(dist, "com.apple.screenIsUnlocked", onUnlock);
+    listenSession(center, "NSWorkspaceSessionDidResignActiveNotification",
+                  "NSWorkspaceSessionDidBecomeActiveNotification", SessionInactive, onLock, onUnlock);
+    listenSession(dist, "com.apple.screenIsLocked", "com.apple.screenIsUnlocked", ScreenLocked, onLock, onUnlock);
+    listenSession(center, "NSWorkspaceWillSleepNotification", "NSWorkspaceDidWakeNotification", SystemAsleep, onLock,
+                  onUnlock);
     void (^activate)(id) = ^(id note) {
       id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
       clipAppActivated(MSG(pid_t, running, "processIdentifier"));

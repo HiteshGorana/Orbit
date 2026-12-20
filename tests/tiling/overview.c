@@ -510,6 +510,13 @@ int main(void) {
     app = GET(CLS("NSApplication"), "sharedApplication");
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
     MSG(void, app, "finishLaunching");
+    assert(updateSessionHold(SystemAsleep, true));
+    assert(!updateSessionHold(ScreenLocked, true));
+    assert(!updateSessionHold(SessionInactive, true));
+    assert(!updateSessionHold(SystemAsleep, false) && sessionLocked);
+    assert(!updateSessionHold(ScreenLocked, false) && sessionLocked);
+    assert(!updateSessionHold(ScreenLocked, false) && sessionLocked);
+    assert(updateSessionHold(SessionInactive, false) && !sessionLocked);
     checkQueueOrder();
     assert(CFEqual(actionTitle("resize smart +50"), CFSTR("Grow by 50")));
     assert(CFEqual(actionTitle("resize smart-opposite -25"), CFSTR("Shrink smart-opposite by 25")));

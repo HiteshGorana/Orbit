@@ -70,7 +70,9 @@ shortcut registration or recovery startup fails.
 
 Workspace notifications arrive on the main queue. Activation feeds both the pending
 clipboard paste and window focus handling. A Space change stops capture and dismisses
-the HUD before updating the active desktop. Wake triggers an environment refresh.
+the HUD before updating the active desktop. Sleep, screen lock and an inactive
+user session each suspend the manager. It resumes and refreshes the environment
+only after all three conditions clear.
 
 Locking cancels paste, closes the clipboard panel, stops recording and capture,
 and dismisses the HUD. Unlock resets the clipboard baseline and refreshes desktop
