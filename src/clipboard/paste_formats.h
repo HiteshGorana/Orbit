@@ -1,10 +1,11 @@
 #pragma once
 
-static void clipPostCmdV(void) {
+static bool clipPostCmdV(void) {
     CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStateCombinedSessionState);
     CGEventRef down = CGEventCreateKeyboardEvent(src, (CGKeyCode)kVK_ANSI_V, true);
     CGEventRef up = CGEventCreateKeyboardEvent(src, (CGKeyCode)kVK_ANSI_V, false);
-    if (down && up) {
+    bool ready = down && up;
+    if (ready) {
         CGEventSetFlags(down, kCGEventFlagMaskCommand);
         CGEventSetFlags(up, kCGEventFlagMaskCommand);
         CGEventPost(kCGHIDEventTap, down);
@@ -16,6 +17,7 @@ static void clipPostCmdV(void) {
         CFRelease(up);
     if (src)
         CFRelease(src);
+    return ready;
 }
 
 static id clipBuildWriteObjectsFromSnaps(const ClipItemSnap *snaps, int snapCount) {
@@ -70,6 +72,41 @@ static enum ClipPriority clipSnapKind(const ClipItemSnap *snap, id *plain) {
     return kind;
 }
 
+// Count actual pasteboard items, since one history row can hold several images.
+static size_t clipImageGroupCount(int selected) {
+    size_t count = 0;
+    for (int i = 0; i < (clip.marked ? clip.marked : 1); i++) {
+        int row = clip.marked ? clipMarkedRow(i) : selected;
+        if (row < 0 || !clip.items[row].hasImage)
+            return 0;
+        const ClipItem *it = &clip.items[row];
+        for (int j = 0; j < it->snapCount; j++) {
+            if (clipSnapKind(&it->snaps[j], NULL) != ClipImageData)
+                return 0;
+            count++;
+        }
+    }
+    return count;
+}
+
+// Keep the original items detached from NSPasteboard so a failed later write can
+// restore the preceding image without rereading a provider or looking up history.
+static id clipImageWrite(id templates, unsigned long index) {
+    id source = ONE(id, templates, "objectAtIndex:", unsigned long, index);
+    id types = GET(source, "types");
+    unsigned long count = MSG(unsigned long, types, "count");
+    if (!count)
+        return NULL;
+    id copy = MSG(id, GET(CLS("NSPasteboardItem"), "new"), "autorelease");
+    for (unsigned long i = 0; i < count; i++) {
+        id type = ONE(id, types, "objectAtIndex:", unsigned long, i);
+        id data = ONE(id, source, "dataForType:", id, type);
+        if (!data || !((BOOL (*)(id, SEL, id, id))objc_msgSend)(copy, sel_registerName("setData:forType:"), data, type))
+            return NULL;
+    }
+    return ONE(id, CLS("NSArray"), "arrayWithObject:", id, copy);
+}
+
 static bool clipTextGroup(void) {
     for (int i = 0; i < clip.marked; i++) {
         int row = clipMarkedRow(i);
@@ -84,7 +121,7 @@ static bool clipTextGroup(void) {
 }
 
 // Borrow original formats only while building the outgoing pasteboard on the main queue.
-static id clipGroupObjects(bool *images) {
+static id clipGroupObjects(void) {
     enum ClipPriority group = ClipCustomData;
     id text = NULL, objects = NULL, sep = NULL;
     for (int i = 0; i < clip.marked; i++) {
@@ -129,8 +166,6 @@ static id clipGroupObjects(bool *images) {
             MSG(void, part, "release");
         }
     }
-    if (images)
-        *images = group == ClipImageData;
     if (objects)
         return MSG(id, objects, "retain");
     ClipFormat format = {.type = "public.utf8-plain-text", .data = text};

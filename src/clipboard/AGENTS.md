@@ -22,7 +22,8 @@ pasteboard ownership checks, activation tracking and delayed paste.
 - Restore only complete snapshots while the clipboard generation still matches.
   A user copy during a pending paste must survive.
 - Check the destination app before sending paste. Cancel pending work on session lock.
-  Reset the recording baseline on unlock.
+  Reset the recording baseline on unlock. Count individual image items across
+  selected rows and retain the sequence independently of history until cleanup.
 
 ## Regression coverage
 

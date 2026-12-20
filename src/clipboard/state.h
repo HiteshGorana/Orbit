@@ -4,6 +4,7 @@
 enum {
     ClipMax = 200,
     ClipMaxImages = 100,
+    ClipMaxPasteImages = 20,
     ClipMaxTextBytes = 64 * 1024,
     ClipMaxImageBytes = 50 * 1024 * 1024,
     ClipMaxCacheBytes = 1024 * 1024 * 1024,

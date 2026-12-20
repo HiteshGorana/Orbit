@@ -562,13 +562,78 @@ static void testClipRanges(void) {
     clearHistory();
 }
 
-static id expectedPNG[3];
+static id expectedPNG[ClipMaxPasteImages];
 static void checkImagePaste(void) {
     id items = GET(testPBRef, "pasteboardItems");
-    assert(MSG(long, items, "count") == 1 && stubPasteCount < 3);
+    assert(MSG(long, items, "count") == 1 && stubPasteCount < ClipMaxPasteImages);
     id data = ONE(id, GET(items, "firstObject"), "dataForType:", id, STR("public.png"));
     assert(ONE(BOOL, data, "isEqualToData:", id, expectedPNG[stubPasteCount]));
     stubPasteCount++;
+}
+
+static void testImageSequence(void) {
+    clearHistory();
+    for (int i = 0; i <= ClipMaxPasteImages; i++) {
+        id data = makePNGData(32 + i, 16);
+        MSG(long, testPBRef, "clearContents");
+        assert(((BOOL (*)(id, SEL, id, id))objc_msgSend)(testPBRef, sel_registerName("setData:forType:"), data,
+                                                         STR("public.png")));
+        ClipItem image = {0};
+        assert(clipBuildItemFromPB(testPBRef, MSG(long, testPBRef, "changeCount"), "Fixture", NULL, &image));
+        clipInsertItem(&image, 0);
+        if (i)
+            expectedPNG[ClipMaxPasteImages - i] = data;
+        else
+            MSG(void, data, "release");
+    }
+    toggleClipboard();
+    clipSelectRow(ClipMaxPasteImages, true);
+    long before = MSG(long, testPBRef, "changeCount");
+    clipCommitSelection(true);
+    awaitCopy();
+    assert(clip.visible && !clip.imagePastePID && MSG(long, testPBRef, "changeCount") == before);
+    clipSelectRow(ClipMaxPasteImages - 1, true);
+    assert(clip.marked == ClipMaxPasteImages);
+    // Fail a later write, with and without a competing copy during the failed write.
+    id templates = clipGroupObjects();
+    backing = testPBRef;
+    testPBRef = GET(CLS("OrbitTestBoard"), "new");
+    ClipPaste job = {GET(CLS("NSRunningApplication"), "currentApplication"), testPBRef, templates, clip.pasteGen};
+    for (raceStage = 0; raceStage <= 2; raceStage += 2) {
+        MSG(long, backing, "clearContents");
+        assert(ONE(BOOL, backing, "writeObjects:", id, clipImageWrite(templates, 0)));
+        long generation = MSG(long, backing, "changeCount");
+        writes = 0;
+        assert(!clipAdvanceImage(job, 1, &generation));
+        assert(writes == (raceStage ? 1 : 2));
+        if (raceStage) {
+            id text = ONE(id, backing, "stringForType:", id, STR("public.utf8-plain-text"));
+            assert(ONE(BOOL, text, "isEqualToString:", id, STR("new")));
+        } else {
+            id bytes = ONE(id, backing, "dataForType:", id, STR("public.png"));
+            assert(ONE(BOOL, bytes, "isEqualToData:", id, expectedPNG[0]));
+        }
+    }
+    MSG(void, templates, "release");
+    MSG(void, testPBRef, "release");
+    testPBRef = backing;
+    if (clip.prevApp)
+        MSG(void, clip.prevApp, "release");
+    clip.prevApp = MSG(id, job.app, "retain");
+    stubPasteCount = 0;
+    clip.pasteFn = checkImagePaste;
+    clipCommitSelection(true);
+    awaitCopy();
+    assert(!clip.visible && clip.imagePastePID == getpid());
+    clearHistory(); // Pending paste owns the sequence independently of history.
+    for (int i = 0; clip.imagePastePID && i < 160; i++)
+        pump(.05);
+    assert(!clip.imagePastePID && stubPasteCount == ClipMaxPasteImages);
+    clip.pasteFn = stubPaste;
+    for (int i = 0; i < ClipMaxPasteImages; i++) {
+        MSG(void, expectedPNG[i], "release");
+        expectedPNG[i] = NULL;
+    }
 }
 
 static void testPasteTogether(void) {
@@ -593,7 +658,7 @@ static void testPasteTogether(void) {
                               "first😀\n\nsecond", "first😀second",  "first😀 → second"};
     for (int i = 0; i <= ClipCustomSeparator; i++) {
         clipSelectSeparator(i);
-        id objects = clipGroupObjects(NULL);
+        id objects = clipGroupObjects();
         id text = ONE(id, GET(objects, "firstObject"), "stringForType:", id, STR("public.utf8-plain-text"));
         assert(ONE(BOOL, text, "isEqualToString:", id, STR(expected[i])));
         MSG(void, objects, "release");
@@ -983,6 +1048,7 @@ static void testInteractivePanel(void) {
     testPanelIsolation();
     testClipRanges();
     testPasteTogether();
+    testImageSequence();
     clearHistory();
     MSG(void, testPBRef, "releaseGlobally");
     testPBRef = NULL;

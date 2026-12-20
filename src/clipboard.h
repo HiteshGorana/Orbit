@@ -347,21 +347,40 @@ static bool clipCanPaste(ClipPaste job, long expected) {
            MSG(long, job.pb, "changeCount") == expected;
 }
 
+static bool clipRestoreObjects(id pb, long expected, id objects) {
+    if (!objects || MSG(long, pb, "changeCount") != expected)
+        return false;
+    long rollback = MSG(long, pb, "clearContents");
+    if (MSG(long, pb, "changeCount") != rollback || !ONE(BOOL, pb, "writeObjects:", id, objects) ||
+        MSG(long, pb, "changeCount") != rollback)
+        return false;
+    clip.lastChangeCount = clip.selfChangeCount = rollback;
+    return true;
+}
+
+static bool clipAdvanceImage(ClipPaste job, unsigned long index, long *current) {
+    id single = clipImageWrite(job.images, index);
+    if (!single || !clipCanPaste(job, *current))
+        return false;
+    *current = MSG(long, job.pb, "clearContents");
+    if (MSG(long, job.pb, "changeCount") != *current)
+        return false;
+    if (!ONE(BOOL, job.pb, "writeObjects:", id, single)) {
+        clipRestoreObjects(job.pb, *current, clipImageWrite(job.images, index - 1));
+        return false;
+    }
+    if (!clipCanPaste(job, *current))
+        return false;
+    clip.lastChangeCount = clip.selfChangeCount = *current;
+    return true;
+}
+
 // One pending callback owns the retained objects. The first write uses the normal backup path.
 static void clipSchedulePaste(ClipPaste job, long expected, unsigned long index) {
     int delay = index ? 250 : 35;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
       long current = expected;
-      bool safe = clipCanPaste(job, current);
-      if (safe && index) {
-          id item = ONE(id, job.images, "objectAtIndex:", unsigned long, index);
-          id single = ONE(id, CLS("NSArray"), "arrayWithObject:", id, item);
-          current = MSG(long, job.pb, "clearContents");
-          safe = MSG(long, job.pb, "changeCount") == current && ONE(BOOL, job.pb, "writeObjects:", id, single) &&
-                 clipCanPaste(job, current);
-          if (safe)
-              clip.lastChangeCount = clip.selfChangeCount = current;
-      }
+      bool safe = index ? clipAdvanceImage(job, index, &current) : clipCanPaste(job, current);
       if (safe) {
           unsigned long count = job.images ? MSG(unsigned long, job.images, "count") : 0;
           if (count > 1) {
@@ -372,19 +391,20 @@ static void clipSchedulePaste(ClipPaste job, long expected, unsigned long index)
           if (clip.pasteFn)
               clip.pasteFn();
           else
-              clipPostCmdV();
-          if (index + 1 < count) {
+              safe = clipPostCmdV();
+          if (safe && index + 1 < count) {
               clipSchedulePaste(job, current, index + 1);
               return;
           }
-          if (count > 1) {
+          if (safe && count > 1) {
               uint64_t gen = job.generation;
               dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
                 if (!quitting && !sessionLocked && gen == clip.pasteGen)
                     presentHUD(STR("Done"), 1000);
               });
           }
-      } else if (job.images && job.generation == clip.pasteGen) {
+      }
+      if (!safe && job.images && job.generation == clip.pasteGen) {
           resetHUD();
       }
       if (job.generation == clip.pasteGen)
@@ -398,15 +418,20 @@ static void clipSchedulePaste(ClipPaste job, long expected, unsigned long index)
 // Main queue only. Borrow backup bytes until the write or rollback finishes.
 static void clipFinishCopy(bool paste, id pb, long before, const ClipItemSnap *prevSnaps, int prevSnapCount) {
     int idx = clip.marked ? clipMarkedRow(0) : clip.filtered[clip.selected];
-    bool images = false;
-    id objs = clip.marked > 1 ? clipGroupObjects(&images) : idx >= 0 ? clipBuildWriteObjects(&clip.items[idx]) : NULL;
-    if (!objs) {
-        clipShowError(clip.marked > 1 ? "Choose one type — text, images or files (32 MiB max)"
+    size_t images = clipImageGroupCount(idx);
+    if (images > ClipMaxPasteImages) {
+        clipShowError("Select up to 20 images");
+        return;
+    }
+    bool sequential = images > 1 && paste && clip.prevApp && !clipHasCmdVBinding();
+    id objs = clip.marked > 1 ? clipGroupObjects() : idx >= 0 ? clipBuildWriteObjects(&clip.items[idx]) : NULL;
+    id first = sequential && objs ? clipImageWrite(objs, 0) : objs;
+    if (!first) {
+        MSG(void, objs, "release");
+        clipShowError(clip.marked > 1 ? "Choose one type — text (32 MiB max), images or files"
                                       : "Copy failed — clipboard unchanged");
         return;
     }
-    bool sequential = images && paste && clip.prevApp && !clipHasCmdVBinding();
-    id first = sequential ? ONE(id, CLS("NSArray"), "arrayWithObject:", id, GET(objs, "firstObject")) : objs;
     // NSPasteboard has no atomic compare-and-clear. Check ownership at each boundary.
     if (MSG(long, pb, "changeCount") != before) {
         MSG(void, objs, "release");
@@ -422,21 +447,9 @@ static void clipFinishCopy(bool paste, id pb, long before, const ClipItemSnap *p
     }
     if (!ok) {
         MSG(void, objs, "release");
-        bool restored = false;
-        if (prevSnaps) {
-            id restoreObjs = clipBuildWriteObjectsFromSnaps(prevSnaps, prevSnapCount);
-            if (restoreObjs) {
-                if (MSG(long, pb, "changeCount") == expectedCC) {
-                    long rollback = MSG(long, pb, "clearContents");
-                    restored = MSG(long, pb, "changeCount") == rollback &&
-                               ONE(BOOL, pb, "writeObjects:", id, restoreObjs) &&
-                               MSG(long, pb, "changeCount") == rollback;
-                    if (restored)
-                        clip.lastChangeCount = clip.selfChangeCount = rollback;
-                }
-                MSG(void, restoreObjs, "release");
-            }
-        }
+        id restoreObjs = clipBuildWriteObjectsFromSnaps(prevSnaps, prevSnapCount);
+        bool restored = clipRestoreObjects(pb, expectedCC, restoreObjs);
+        MSG(void, restoreObjs, "release");
         clipShowError(restored ? "Copy failed — previous clipboard restored"
                                : "Copy failed — previous clipboard could not be restored");
         return;
