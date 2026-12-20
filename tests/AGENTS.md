@@ -15,7 +15,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `test` | Architecture and the five targets below, including a signed build |
 | `config-test` | Signed app CLI with valid and invalid TOML fixtures |
 | `onboarding-test` | Starter and imported practice bindings without opening setup |
-| `tiling-test` | Simulated window model, layout, shortcuts and session restore |
+| `tiling-test` | Isolated tree and geometry checks, then simulated windows, shortcuts and session restore |
 | `recovery-test` | Disposable recovery IPC and failure delivery |
 | `screenshot-unit-test` | All seven focused screenshot checks in the next two rows |
 | `crop-test`, `text-test`, `toolbar-test`, `readout-test` | Focused editor geometry, text, controls and readout |
@@ -40,6 +40,7 @@ Keep feature cases in `tiling/`, `screenshots/`, `onboarding/` or `clipboard/`. 
 cross-process fixtures, `performance/` for measurement code and `support/` for shared helpers.
 Load TOML via `tests/fixtures/` from the repository root. Keep generated output under `build/`.
 
+Prefer linking the public interface as in `tiling/geometry.c` and `onboarding/practice.c`.
 Use the existing mock callbacks for deterministic failures. Some fixtures include
 production C files directly to replace callbacks. Check the Makefile source lists
 before linking another copy of the same translation unit.

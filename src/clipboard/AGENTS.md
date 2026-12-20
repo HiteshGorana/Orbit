@@ -1,13 +1,13 @@
 # Clipboard history
 
-This feature is compiled into `main.c`. Start with `src/clipboard.h` for recording,
+The manager owns recording and the panel. Start with `src/clipboard.h` for recording,
 pasteboard ownership checks, activation tracking and delayed paste.
 
 ## Find the owner
 
-- `state.h` defines shared state. `item.h` manages item resources.
+- `state.h` defines manager state. `item.c` owns item cleanup, equality and search matching.
 - `snapshot.h` filters pasteboard types and copies immutable format data.
-- `storage.h` handles equality and retention. `search.h` filters the visible list.
+- `storage.h` handles retention and deduplication. `search.h` filters the visible list.
 - `paste_formats.h` builds pasteboard representations from stored items.
 - `panel_lifecycle.h`, `keyboard.h` and `list_events.h` handle panel interactions.
 - `layout.h`, `render.h` and `thumbnail.h` control presentation.

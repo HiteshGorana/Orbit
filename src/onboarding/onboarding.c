@@ -6,6 +6,19 @@
 #include <sys/wait.h>
 extern char **environ;
 
+const Binding *practiceBinding(const Config *config, const char *commandName, const char *name) {
+    char commandText[160];
+    int length = snprintf(commandText, sizeof commandText, "%s %s", commandName, name);
+    if (length < 0 || (size_t)length >= sizeof commandText)
+        return NULL;
+    for (int i = 0; i < config->count; i++) {
+        const Binding *b = &config->binds[i];
+        if (!strcmp(b->mode, "main") && b->count == 1 && !strcmp(b->cmd[0], commandText))
+            return b;
+    }
+    return NULL;
+}
+
 static id app;
 enum SetupPage { Welcome, Configuration, Access, Practice, Ready };
 enum SetupAction {

@@ -1,6 +1,8 @@
 // Interactive & unit tests for Orbit Clipboard History (no global hotkeys registered).
 #include "orbit.h"
 #include <assert.h>
+#include <spawn.h>
+extern char **environ;
 
 static OSStatus stubRegister(UInt32 code, UInt32 mods, EventHotKeyID key, EventTargetRef target, OptionBits flags,
                              EventHotKeyRef *ref) {

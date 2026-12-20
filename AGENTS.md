@@ -16,7 +16,7 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 | Window management and recovery | `tiling/windows.c`, `tiling/frames/frame_placement.h`, `recovery.c` | [Tiling](src/tiling/AGENTS.md) |
 | Capture, editing and history | `capture_worker.h`, `screenshots/capture.c`, `screenshots/toolbar/` | [Screenshots](src/screenshots/AGENTS.md) |
 | Clipboard recording and panel | `clipboard.h`, `clipboard/search.h`, `clipboard/panel.h` | [Clipboard](src/clipboard/AGENTS.md) |
-| Configuration and shortcuts | `config/defaults.h`, `config/config.c`, `hotkeys.h` | [Configuration](ARCHITECTURE.md#configuration-and-setup) |
+| Configuration and shortcuts | `config/config.c`, `config/shortcuts.c`, `hotkeys.h` | [Configuration](ARCHITECTURE.md#configuration-and-setup) |
 | Setup and permissions | `onboarding/pages.h`, `onboarding/practice.h`, `onboarding/access.h` | [Setup](ARCHITECTURE.md#configuration-and-setup) |
 | Timer and shared controls | `pomodoro.h`, `pomodoro/`, `shared/` | [UI](ARCHITECTURE.md#native-ui) |
 | Test code, fixtures and Makefile targets | `tests/` | [Tests](tests/AGENTS.md) |
@@ -40,6 +40,7 @@ from live desktop and physical input checks.
 
 ## Shared conventions
 
+- Put independently testable logic in C files with narrow headers. Pass configuration and state explicitly.
 - Start production include paths at `src/`. Keep C basenames unique and private headers with their owner.
 - Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](README.md#lint-and-formatting).
 - Prefer event callbacks and stop timers when idle to preserve low idle CPU usage.

@@ -48,9 +48,10 @@ Node *wrap(Node *child, bool vertical) {
     insertNode(p, NULL, child);
     return p;
 }
-static void promoteRoot(Node *p) {
+static void promoteRoot(Node *p, bool flattenContainers) {
     // Keep the workspace root stable while promoting its only group.
-    while (!p->parent && cfg.flatten && p->first && p->first == p->last && p->first->index < 0 && !p->first->pending) {
+    while (!p->parent && flattenContainers && p->first && p->first == p->last && p->first->index < 0 &&
+           !p->first->pending) {
         Node *child = p->first;
         detach(child);
         p->vertical = child->vertical;
@@ -63,18 +64,18 @@ static void promoteRoot(Node *p) {
         free(child);
     }
 }
-void normalize(Node *p) {
+void normalize(Node *p, bool flattenContainers) {
     for (Node *c = p->first, *next; c; c = next) {
         next = c->next;
         if (c->index >= 0)
             continue;
-        normalize(c);
+        normalize(c, flattenContainers);
         if (!c->first) {
             detach(c);
             free(c);
             continue;
         }
-        if (cfg.flatten && !c->pending && c->first == c->last) {
+        if (flattenContainers && !c->pending && c->first == c->last) {
             Node *only = c->first;
             detach(only);
             only->weight = c->weight;
@@ -83,17 +84,17 @@ void normalize(Node *p) {
             free(c);
         }
     }
-    promoteRoot(p);
+    promoteRoot(p, flattenContainers);
 }
 // Walk only the ancestors of a detached leaf instead of rescanning the whole tree.
-void prune(Node *p, Node *root) {
+void prune(Node *p, Node *root, bool flattenContainers) {
     while (p && p->parent) {
         Node *parent = p->parent;
         if (!p->first) {
             detach(p);
             free(p);
             p = parent;
-        } else if (cfg.flatten && !p->pending && p->first == p->last) {
+        } else if (flattenContainers && !p->pending && p->first == p->last) {
             Node *only = p->first;
             detach(only);
             only->weight = p->weight;
@@ -104,7 +105,7 @@ void prune(Node *p, Node *root) {
         } else
             break;
     }
-    promoteRoot(root);
+    promoteRoot(root, flattenContainers);
 }
 void balance(Node *root) {
     for (Node *c = root->first; c; c = c->next) {

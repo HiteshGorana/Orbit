@@ -1,6 +1,7 @@
 #include "orbit.h"
 #include "toml.h"
 #include "config/defaults.h"
+#include "config/shortcuts.h"
 
 Config cfg;
 int space(const Config *c, const char *name) {
@@ -83,7 +84,6 @@ bool valid(const Config *c, const char *cmd) {
     }
     return false;
 }
-#include "config/shortcuts.h"
 
 static bool take(toml_datum_t d, char *dest, size_t size) {
     if (!d.ok)
@@ -147,12 +147,16 @@ static bool parse(toml_table_t *t, Config *c) {
         toml_table_t *mt = toml_table_in(m, name), *bt = mt ? toml_table_in(mt, "binding") : NULL;
         if (!bt)
             return false;
+        if (!strcmp(name, "main") && !toml_key_in(bt, 0)) {
+            fprintf(stderr, "Expected at least one shortcut in [mode.main.binding]\n");
+            return false;
+        }
         for (int k = 0; (key = toml_key_in(bt, k)); k++) {
             if (c->count >= KEYS)
                 return false;
             Binding *b = &c->binds[c->count++];
             memset(b, 0, sizeof *b);
-            if (strlcpy(b->mode, name, 32) >= 32 || !shortcut(key, b)) {
+            if (strlcpy(b->mode, name, 32) >= 32 || !parseShortcut(key, b)) {
                 fprintf(stderr, "Invalid shortcut %s\n", key);
                 return false;
             }

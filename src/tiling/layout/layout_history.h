@@ -198,7 +198,7 @@ static void replay(bool redo) {
     }
     for (int ws = 0; ws < cfg.n; ws++)
         if (edit->changed & (1u << ws))
-            normalize(&spaces[ws].root);
+            normalize(&spaces[ws].root, cfg.flatten);
     Node *parents[WINDOWS + 1];
     for (int j = s->start; j < s->end; j++) {
         TileRecord r = records[j];
@@ -246,7 +246,7 @@ static void replay(bool redo) {
     }
     for (int ws = 0; ws < cfg.n; ws++)
         if (edit->changed & (1u << ws)) {
-            normalize(&spaces[ws].root);
+            normalize(&spaces[ws].root, cfg.flatten);
             if (spaces[ws].initialized)
                 prepare(&spaces[ws].root, -1);
         }

@@ -1,12 +1,15 @@
 // Exercise real worker event loops without capturing a screen or loading user history.
+#define beginCapture fixtureOriginalCapture
 #define discard discardChanges
 #include "screenshots/capture.c"
 #undef discard
+#undef beginCapture
 #include <assert.h>
 #include <signal.h>
 
-static void failedCapture(void (*finished)(void), id icon) {
+void beginCapture(void (*finished)(void), id icon) {
     (void)icon;
+    assert(styles[Highlight].opacity == 42);
     editor.finished = finished;
     dispatch_async(dispatch_get_main_queue(), ^{
       CFRunLoopPerformBlock(CFRunLoopGetMain(), CFSTR("NSModalPanelRunLoopMode"), ^{
@@ -16,7 +19,6 @@ static void failedCapture(void (*finished)(void), id icon) {
       failure("Simulated capture error");
     });
 }
-#define beginCapture failedCapture
 #define main managerMain
 #include "main.c"
 #undef main
@@ -36,25 +38,11 @@ static void checkLock(void) {
     assert(!unlink(file));
 }
 
-static void checkStylePipe(void) {
-    int fds[2];
-    assert(!pipe(fds));
-    const unsigned char styles[] = {0, 255, 42, 0};
-    unsigned char received[sizeof savedStyles];
-    sendStyles(fds[1], styles, sizeof styles);
-    close(fds[1]);
-    assert(readStyles(fds[0], received, sizeof received) == (ssize_t)sizeof styles);
-    assert(!memcmp(received, styles, sizeof styles));
-    assert(readStyles(fds[0], received, sizeof received) == 0);
-    close(fds[0]);
-}
-
 int main(int argc, char **argv) {
     assert(argc == 2);
     alarm(8);
     if (!strcmp(argv[1], "--history")) {
         checkLock();
-        checkStylePipe();
         strlcpy(shotFolder, "/dev/null", sizeof shotFolder);
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopDefaultMode, ^{
           assert(gallery.open && captureActive());
@@ -63,6 +51,15 @@ int main(int argc, char **argv) {
     } else {
         assert(!strcmp(argv[1], "--capture"));
         int fds[2];
+        assert(!pipe(fds));
+        unsigned char buf[256];
+        styles[Highlight].opacity = 42;
+        size_t length = captureStyles(buf, sizeof buf);
+        styles[Highlight].opacity = 0;
+        assert(length && write(fds[1], buf, length) == (ssize_t)length);
+        close(fds[1]);
+        assert(dup2(fds[0], STDIN_FILENO) == STDIN_FILENO);
+        close(fds[0]);
         assert(!pipe(fds));
         close(fds[0]);
         assert(dup2(fds[1], STDOUT_FILENO) == STDOUT_FILENO);

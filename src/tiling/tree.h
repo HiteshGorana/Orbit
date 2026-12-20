@@ -14,8 +14,8 @@ struct Node {
 void insertNode(Node *parent, Node *before, Node *node);
 void detach(Node *node);
 Node *wrap(Node *child, bool vertical);
-void normalize(Node *parent);
-void prune(Node *parent, Node *root);
+void normalize(Node *parent, bool flattenContainers);
+void prune(Node *parent, Node *root, bool flattenContainers);
 void flatten(Node *root);
 void balance(Node *root);
 Node *adjacent(Node *leaf, bool vertical, bool positive);

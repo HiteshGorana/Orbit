@@ -171,7 +171,7 @@ static bool applySession(CFDataRef data) {
             wins[i].ws = current;
     for (int i = 0; i < cfg.n; i++)
         if (spaces[i].initialized) {
-            normalize(&spaces[i].root);
+            normalize(&spaces[i].root, cfg.flatten);
             prepare(&spaces[i].root, -1);
         }
     return true;

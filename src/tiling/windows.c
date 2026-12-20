@@ -96,18 +96,29 @@ static int find(AXUIElementRef ax, pid_t pid) {
 
 #include "tiling/discovery/window_focus.h"
 
-static CGRect slice(CGRect r, bool vertical, double start, double length) {
-    if (vertical) {
-        r.origin.y += round(start);
-        r.size.height = fmax(1, round(start + length) - round(start));
-    } else {
-        r.origin.x += round(start);
-        r.size.width = fmax(1, round(start + length) - round(start));
-    }
-    return r;
-}
-
 #include "tiling/layout/layout_constraints.h"
+
+static void prepare(Node *x, int focused) {
+    if (x->index >= 0) {
+        Window *w = &wins[x->index];
+        x->visible = !w->minimized;
+        x->minimum = w->minimum;
+        x->recent = focused == x->index ? UINT64_MAX : w->recent;
+        return;
+    }
+    x->visible = false;
+    x->recent = 0;
+    if (x->parent && cfg.opposite)
+        x->vertical = !x->parent->vertical;
+    for (Node *c = x->first; c; c = c->next) {
+        prepare(c, focused);
+        if (!c->visible)
+            continue;
+        x->visible = true;
+        if (c->recent > x->recent)
+            x->recent = c->recent;
+    }
+}
 
 static void rememberFloating(Window *w);
 

@@ -21,7 +21,6 @@ static id clipCurrentPasteboard(void) {
     return clip.pasteboardFn ? clip.pasteboardFn() : GET(CLS("NSPasteboard"), "generalPasteboard");
 }
 
-#include "clipboard/item.h"
 #include "clipboard/search.h"
 #include "clipboard/storage.h"
 

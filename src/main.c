@@ -5,16 +5,12 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
-#include <mach-o/dyld.h>
 #include "shared/ui.h"
-#include "screenshots/capture.h"
+#include "capture_worker.h"
 #include <signal.h>
-#include <spawn.h>
 #include <strings.h>
 #include <sys/file.h>
-#include <sys/wait.h>
 #include <unistd.h>
-extern char **environ;
 extern id const NSWorkspaceApplicationKey, NSEventTrackingRunLoopMode;
 
 static id app, item;
@@ -24,7 +20,6 @@ static char boundMode[32];
 static bool pending, quitting, deferIndicator, sessionLocked;
 
 static void stop(void);
-static bool captureRunning(void);
 static void captureAction(id self, SEL action, id sender);
 static void quitAction(id self, SEL action, id sender);
 static void quitNotice(id self, SEL action, id note);
@@ -59,7 +54,28 @@ int screens(CGRect *out) {
 
 #include "clipboard.h"
 #include "hotkeys.h"
-#include "capture_worker.h"
+
+static void captureFinished(void) {
+    if (quitting)
+        return;
+    char name[sizeof boundMode];
+    strlcpy(name, boundMode, sizeof name);
+    mode(name);
+    restoreServiceHUD();
+}
+
+static void captureAction(id self, SEL action, id sender) {
+    (void)self;
+    (void)sender;
+    if (quitting || captureRunning())
+        return;
+    dismissHUD();
+    // Let the editor receive Escape and typing even in a custom binding mode.
+    clearKeysFrom(0);
+    if (!spawnCaptureWorker(action == sel_registerName("history:"), captureFinished))
+        captureFinished();
+}
+
 #include "status_menu.h"
 #include "manager_lifecycle.h"
 #include "app/diagnostics.h"

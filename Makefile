@@ -10,9 +10,13 @@ SOURCES := $(sort $(shell find src -name '*.c'))
 HEADERS := $(sort $(shell find src -name '*.h'))
 
 # The manager fixtures include main.c and windows.c to substitute macOS callbacks.
-CONFIG_SOURCES := src/config/config.c vendor/toml.c
-MODEL_SOURCES := src/tiling/tree.c src/recovery.c $(CONFIG_SOURCES)
-MANAGER_TEST_SOURCES := src/onboarding/onboarding.c src/screenshots/capture.c $(MODEL_SOURCES)
+CONFIG_SOURCES := src/config/config.c src/config/shortcuts.c vendor/toml.c
+GEOMETRY_SOURCES := src/tiling/layout/layout_constraints.c src/tiling/tree.c
+MODEL_SOURCES := src/shared/child.c $(GEOMETRY_SOURCES) src/recovery.c $(CONFIG_SOURCES)
+MANAGER_TEST_SOURCES := $(filter-out src/main.c src/tiling/windows.c,$(SOURCES)) vendor/toml.c
+# Profiling fixtures compile the tree and recovery code under instrumentation.
+PROFILE_SOURCES := $(filter-out src/tiling/tree.c src/recovery.c,$(MANAGER_TEST_SOURCES))
+WORKER_TEST_SOURCES := $(filter-out src/main.c src/screenshots/capture.c,$(SOURCES)) vendor/toml.c
 
 all: $(BIN)
 
@@ -105,17 +109,19 @@ screenshot-unit-test: crop-test text-test toolbar-test readout-test export-test 
 
 onboarding-test:
 	mkdir -p build
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/onboarding/practice.c $(CONFIG_SOURCES) $(LIBS) -o build/onboarding-test
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/onboarding/practice.c src/onboarding/onboarding.c $(CONFIG_SOURCES) $(LIBS) -o build/onboarding-test
 	UBSAN_OPTIONS=halt_on_error=1 build/onboarding-test
 
 tiling-test:
 	mkdir -p build
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/tiling/geometry.c $(GEOMETRY_SOURCES) $(LIBS) -o build/geometry-test
+	UBSAN_OPTIONS=halt_on_error=1 build/geometry-test
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/tiling/model.c $(MODEL_SOURCES) $(LIBS) -o build/model-test
 	UBSAN_OPTIONS=halt_on_error=1 build/model-test
 
 recovery-test:
 	mkdir -p build
-	$(CC) $(FLAGS) tests/integration/ipc.c $(LIBS) -o build/ipc-test
+	$(CC) $(FLAGS) tests/integration/ipc.c src/shared/child.c $(LIBS) -o build/ipc-test
 	build/ipc-test
 	ORBIT_WORKER_EXIT=1 build/ipc-test
 
@@ -123,6 +129,7 @@ config-test: all
 	$(BIN) --check-config tests/fixtures/example.toml >/dev/null
 	$(BIN) --check-config tests/fixtures/tree.toml >/dev/null
 	@status=0; $(BIN) --check-config tests/fixtures/invalid.toml || status=$$?; test "$$status" -eq 1
+	@status=0; $(BIN) --check-config tests/fixtures/empty-main.toml || status=$$?; test "$$status" -eq 1
 	@echo "Configuration fixtures passed"
 .PHONY: all test
 
@@ -151,7 +158,7 @@ idle-test:
 .PHONY: latency
 latency:
 	mkdir -p build
-	$(CC) $(FLAGS) -DLATENCY tests/integration/live.c src/onboarding/onboarding.c src/screenshots/capture.c $(CONFIG_SOURCES) $(LIBS) -o build/latency
+	$(CC) $(FLAGS) -DLATENCY tests/integration/live.c $(PROFILE_SOURCES) $(LIBS) -o build/latency
 	build/latency
 
 .PHONY: scale
@@ -182,7 +189,7 @@ framework-test lifecycle-test:
 	mkdir -p build/frameworks
 	$(CC) -dynamiclib -framework AppKit tests/integration/frameworks/accessory.m -o build/frameworks/accessory.dylib
 	xcrun swiftc tests/integration/frameworks/fixture.swift -o build/frameworks/native
-	$(CC) $(FLAGS) -Wno-unused-function -DLATENCY -DFRAMEWORKS tests/integration/live.c src/onboarding/onboarding.c src/screenshots/capture.c $(CONFIG_SOURCES) $(LIBS) -o build/frameworks/check
+	$(CC) $(FLAGS) -Wno-unused-function -DLATENCY -DFRAMEWORKS tests/integration/live.c $(PROFILE_SOURCES) $(LIBS) -o build/frameworks/check
 	python3 tests/integration/frameworks/run.py $(FRAMEWORKS)
 
 .PHONY: overview-test
@@ -196,7 +203,7 @@ capture-test: all
 	mkdir -p build
 	$(CC) $(FLAGS) -g -fsanitize=address,undefined tests/screenshots/capture.c $(LIBS) -o build/capture-test
 	UBSAN_OPTIONS=halt_on_error=1 build/capture-test
-	$(CC) $(FLAGS) tests/screenshots/worker.c src/onboarding/onboarding.c src/tiling/windows.c $(MODEL_SOURCES) $(LIBS) -o build/worker-test
+	$(CC) $(FLAGS) tests/screenshots/worker.c $(WORKER_TEST_SOURCES) $(LIBS) -o build/worker-test
 	build/worker-test --history
 	build/worker-test --capture </dev/null
 

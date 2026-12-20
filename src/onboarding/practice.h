@@ -1,15 +1,5 @@
 #pragma once
 
-static const Binding *practiceBinding(const char *commandName, const char *name) {
-    char commandText[160];
-    snprintf(commandText, sizeof commandText, "%s %s", commandName, name);
-    for (int i = 0; i < setup.request.config->count; i++) {
-        Binding *b = &setup.request.config->binds[i];
-        if (!strcmp(b->mode, "main") && b->count == 1 && !strcmp(b->cmd[0], commandText))
-            return b;
-    }
-    return NULL;
-}
 static void practicePrompt(void) {
     const Binding *binding = setup.keys[setup.step];
     const char *key = binding ? bindingKeyName(binding->key) : NULL;

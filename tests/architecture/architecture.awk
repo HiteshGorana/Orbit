@@ -19,12 +19,17 @@ BEGIN {
     module["onboarding"] = "onboarding"
     module["config"] = "config"
 
-    shared["src/orbit.h"] = "main windows config tree recovery onboarding"
-    shared["src/tiling/tree.h"] = "tree windows"
-    shared["src/shared/ui.h"] = "main capture onboarding"
-    shared["src/shared/native.h"] = "main capture onboarding"
+    shared["src/orbit.h"] = "main windows config tree recovery onboarding shortcuts layout_constraints"
+    shared["src/tiling/tree.h"] = "tree windows layout_constraints"
+    shared["src/tiling/layout/layout_constraints.h"] = "windows layout_constraints"
+    shared["src/config/shortcuts.h"] = "config shortcuts"
+    shared["src/clipboard/item.h"] = "main item"
+    shared["src/shared/ui.h"] = "main capture onboarding capture_worker"
+    shared["src/shared/native.h"] = "main capture onboarding capture_worker item"
     shared["src/onboarding/onboarding.h"] = "main onboarding"
-    shared["src/screenshots/capture.h"] = "main capture"
+    shared["src/screenshots/capture.h"] = "capture_worker capture"
+    shared["src/capture_worker.h"] = "main capture_worker"
+    shared["src/shared/child.h"] = "child recovery capture_worker"
 }
 /^[^ ]+\.o:/ {
     unit = $1

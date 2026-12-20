@@ -1,23 +1,5 @@
 #pragma once
 
-static bool clipItemsEqual(const ClipItem *a, const ClipItem *b) {
-    if (a->kind != b->kind || a->snapCount != b->snapCount || a->payloadBytes != b->payloadBytes)
-        return false;
-    for (int i = 0; i < a->snapCount; i++) {
-        const ClipItemSnap *sa = &a->snaps[i], *sb = &b->snaps[i];
-        if (sa->formatCount != sb->formatCount)
-            return false;
-        for (int j = 0; j < sa->formatCount; j++) {
-            const ClipFormat *fa = &sa->formats[j], *fb = &sb->formats[j];
-            if (!fa->type || !fb->type || strcmp(fa->type, fb->type))
-                return false;
-            if (!fa->data || !fb->data || !ONE(BOOL, fa->data, "isEqualToData:", id, fb->data))
-                return false;
-        }
-    }
-    return a->snapCount > 0;
-}
-
 static size_t clipTotalBytes(void) {
     size_t total = 0;
     for (int i = 0; i < clip.count; i++)

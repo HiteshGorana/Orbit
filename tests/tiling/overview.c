@@ -413,6 +413,15 @@ static void checkPomodoro(id entries, long index) {
            !pomo.settings[TimerSound]);
 }
 
+static long menuActionIndex(id menu, const char *action) {
+    SEL selector = sel_registerName(action);
+    for (long i = 0; i < MSG(long, menu, "numberOfItems"); i++)
+        if (MSG(SEL, ONE(id, menu, "itemAtIndex:", long, i), "action") == selector)
+            return i;
+    assert(false && "missing menu action");
+    return -1;
+}
+
 int main(void) {
     alarm(22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -470,7 +479,8 @@ int main(void) {
     assert(MSG(long, ONE(id, positions, "itemAtIndex:", long, TopCenter), "state"));
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, first + 2), "isSeparatorItem"));
     long last = MSG(long, entries, "numberOfItems") - 1;
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 1), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 2), "isSeparatorItem"));
+    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last - 1), "action") == sel_registerName("welcome:"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
     id capture = ONE(id, entries, "itemAtIndex:", long, first + 3);
     assert(MSG(SEL, capture, "action") == sel_registerName("capture:"));
@@ -491,8 +501,9 @@ int main(void) {
         assert(manualIDs[k] == KeySlots);
     setTilingPaused(false);
     strlcpy(boundMode, "main", sizeof boundMode);
-    id pauseItem = ONE(id, entries, "itemAtIndex:", long, first - 2);
-    ONE(void, entries, "performActionForItemAtIndex:", long, first - 2);
+    long pauseIndex = menuActionIndex(entries, "toggleTiling:");
+    id pauseItem = ONE(id, entries, "itemAtIndex:", long, pauseIndex);
+    ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
     for (int k = 0; k <= ShiftPlus; k++) {
         EventRef press;
         assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &press));
@@ -528,7 +539,7 @@ int main(void) {
         assert(!bindingFor(arrows[i], NULL));
     }
     assert(tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Resume Tiling")));
-    ONE(void, entries, "performActionForItemAtIndex:", long, first - 2);
+    ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
     for (int k = 0; k <= ShiftPlus; k++)
         assert(manualIDs[k] == KeySlots);
     for (int i = 0; i < 2; i++) {
@@ -543,7 +554,7 @@ int main(void) {
     if (__builtin_available(macOS 13.0, *)) {
         id service = GET(CLS("SMAppService"), "mainAppService");
         assert(service);
-        id login = ONE(id, entries, "itemAtIndex:", long, 0);
+        id login = ONE(id, entries, "itemAtIndex:", long, menuActionIndex(entries, "toggleLogin:"));
         assert(MSG(SEL, login, "action") == sel_registerName("toggleLogin:"));
         ONE(void, login, "setState:", long, -1);
         ONE(void, GET(entries, "delegate"), "menuNeedsUpdate:", id, entries);

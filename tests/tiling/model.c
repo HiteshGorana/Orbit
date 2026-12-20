@@ -556,7 +556,7 @@ static void unlinkTests(void) {
         if (pass)
             flatten(&root);
         else
-            normalize(&root);
+            normalize(&root, cfg.flatten);
         assert(root.first == &leaf && root.last == &leaf && leaf.parent == &root);
         assert(!leaf.prev && !leaf.next);
         detach(&leaf);
@@ -1348,8 +1348,8 @@ int main(int argc, char **argv) {
     CGRect fallback;
     assert(frame(NULL, &fallback) && CGRectEqualToRect(fallback, CGRectMake(-300, 80, 200, 400)));
     CGRect a = CGRectMake(0, 0, 100, 80);
-    assert(slice(a, false, 10, 40).size.width == 40);
-    assert(slice(a, true, 20, 30).origin.y == 20);
+    assert(layoutSlice(a, false, 10, 40).size.width == 40);
+    assert(layoutSlice(a, true, 20, 30).origin.y == 20);
     memset(&cfg, 0xff, sizeof cfg); // Loading must reset all active fields.
     assert(load("tests/fixtures/example.toml", &cfg));
     assert(cfg.binds[0].key == kVK_ANSI_1 && cfg.binds[0].mods == optionKey);

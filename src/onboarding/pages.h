@@ -79,9 +79,9 @@ static void renderPractice(void) {
     const Config *config = setup.request.config;
     setup.spaces[0] = config->n ? config->names[0] : "1";
     setup.spaces[1] = config->n > 1 ? config->names[1] : "2";
-    setup.keys[0] = practiceBinding("workspace", setup.spaces[1]);
-    setup.keys[1] = practiceBinding("move-node-to-workspace", setup.spaces[0]);
-    setup.keys[2] = practiceBinding("workspace", setup.spaces[0]);
+    setup.keys[0] = practiceBinding(config, "workspace", setup.spaces[1]);
+    setup.keys[1] = practiceBinding(config, "move-node-to-workspace", setup.spaces[0]);
+    setup.keys[2] = practiceBinding(config, "workspace", setup.spaces[0]);
     const char *titles[] = {"Switch workspaces", "Move a window", "Switch back"};
     centered(titles[setup.step], 260, 22, .3);
     centered(setup.step == 2 ? "Terminal moved. Switch back to see all three windows."

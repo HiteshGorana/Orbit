@@ -6,7 +6,8 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
 
 - `windows.c` owns managed windows, native desktops and the active workspace mapping.
 - `discovery/` handles Accessibility (AX) observations, focus and window lifetime.
-- `tree.c` and `tree.h` implement the layout tree. `layout/` applies commands and constraints.
+- `tree.c` and `tree.h` implement the layout tree. `layout/layout_constraints.c` computes geometry
+  without AX calls. `layout/layout_execution.h` commits the final frames.
 - `frames/` handles AX access, placement and correction after an app responds.
 - `workspaces/` handles desktop switches, workspace commands and session persistence.
 
@@ -24,5 +25,6 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
 ## Regression coverage
 
 See [test guidance](../../tests/AGENTS.md) and follow root approval rules.
-Start with `tests/tiling/model.c` for geometry, commands and restore behavior.
+Use `tests/tiling/geometry.c` for isolated layout and tree checks.
+Start with `tests/tiling/model.c` for commands, placement and restore behavior.
 Use `tests/integration/ipc.c` for channel failures and `tests/tiling/overview.c` for panel behavior.

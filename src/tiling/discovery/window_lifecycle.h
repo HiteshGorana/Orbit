@@ -81,7 +81,7 @@ void forget(pid_t pid) {
     if (removed)
         for (int d = 0; d < SPACES; d++)
             for (uint32_t mask = touched[d]; mask; mask &= mask - 1)
-                normalize(&desktops[d].workspaces[__builtin_ctz(mask)].root);
+                normalize(&desktops[d].workspaces[__builtin_ctz(mask)].root, cfg.flatten);
     for (int i = 0; i < nw; i++)
         if (watches[i].pid == pid) {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(watches[i].observer),

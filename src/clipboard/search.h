@@ -1,23 +1,9 @@
 #pragma once
 
-static bool clipContainsCI(const char *hay, id needleNS) {
-    if (!hay || !hay[0])
-        return false;
-    id hayNS = STR(hay);
-    if (!hayNS)
-        return false;
-    return ONE(BOOL, hayNS, "localizedCaseInsensitiveContainsString:", id, needleNS);
-}
-
 static uint64_t clipSelectedID(void) {
     if (clip.selected >= 0 && clip.selected < clip.filteredCount)
         return clip.items[clip.filtered[clip.selected]].id;
     return 0;
-}
-
-static bool clipMatches(const ClipItem *it, id needle) {
-    return !needle || clipContainsCI(it->text, needle) || clipContainsCI(it->appName, needle) ||
-           clipContainsCI(clipKindTag(it->kind), needle);
 }
 
 static void clipRebuildFilter(uint64_t keepID) {

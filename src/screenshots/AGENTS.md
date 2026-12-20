@@ -4,7 +4,7 @@ Read this guide for changes to `src/capture_worker.h` as well.
 
 ## Find the owner
 
-- `capture.c` coordinates editor lifetime. `capture.h` exposes its interface to the manager.
+- `capture.c` coordinates editor lifetime. `capture.h` exposes its interface to the worker.
 - `editor/` handles acquisition, input, gestures, selection and presentation.
 - `toolbar/` owns controls and palettes. `annotations/` owns drawing, effects and text.
 - `scrolling/` handles stream capture, controls and stitching.
@@ -12,6 +12,7 @@ Read this guide for changes to `src/capture_worker.h` as well.
 
 ## Preserve these invariants
 
+- `src/capture_worker.c` owns the PID and style exchange. Keep menu and shortcut restoration in the manager.
 - Launch capture and history workers through `src/capture_worker.h`.
   Keep worker stdout available for the style reply. Send diagnostics to stderr.
 - Preserve redactions in previews and both ordinary and scrolling exports.

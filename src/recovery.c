@@ -1,11 +1,10 @@
 // Keep original frames in a separate process. EOF also arrives on SIGKILL.
 // No polling, on-disk state, window titles or window matching by index.
 #include "orbit.h"
+#include "shared/child.h"
 #include <errno.h>
 #include <dispatch/dispatch.h>
 #include <fcntl.h>
-#include <poll.h>
-#include <sys/wait.h>
 #include <limits.h>
 #include <mach-o/dyld.h>
 #include <signal.h>
@@ -62,21 +61,9 @@ bool startRecovery(void (*failed)(void)) {
     signal(SIGPIPE, SIG_IGN);
     channel = fds[1];
     onFailure = failed;
-    dispatch_source_t exitSource =
-        dispatch_source_create(DISPATCH_SOURCE_TYPE_PROC, child, DISPATCH_PROC_EXIT, dispatch_get_main_queue());
-    if (!exitSource) {
-        close(channel);
-        channel = -1;
-        return false;
-    }
-    dispatch_source_set_event_handler(exitSource, ^{
-      while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {
-      }
-      dispatch_source_cancel(exitSource);
-      dispatch_release(exitSource);
+    observeChild(child, ^{
       failedChannel();
     });
-    dispatch_resume(exitSource);
     configureAX();
     return true;
 }
@@ -85,19 +72,14 @@ bool remember(pid_t pid, CGWindowID id, CGRect rect) {
     if (channel < 0)
         return false;
     _Static_assert(sizeof r <= PIPE_BUF, "recovery records must be atomic");
-    for (int attempt = 0; attempt < 2; attempt++) {
-        ssize_t bytes;
-        do {
-            bytes = write(channel, &r, sizeof r);
-        } while (bytes < 0 && errno == EINTR);
-        if (bytes == sizeof r)
-            return true;
-        if (bytes >= 0 || errno != EAGAIN || attempt)
-            break;
-        struct pollfd fd = {.fd = channel, .events = POLLOUT};
-        if (poll(&fd, 1, 250) <= 0)
-            break;
-    }
+    // A queued user-space retry could lose the original frame on a crash.
+    // Fail closed if the worker cannot accept the record immediately.
+    ssize_t bytes;
+    do {
+        bytes = write(channel, &r, sizeof r);
+    } while (bytes < 0 && errno == EINTR);
+    if (bytes == sizeof r)
+        return true;
     failedChannel();
     return false;
 }

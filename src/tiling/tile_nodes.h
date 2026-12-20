@@ -11,7 +11,7 @@ static void removeLeaf(Window *w) {
     w->spare = w->leaf;
     w->leaf = NULL;
     Node *root = &desktops[w->desktop].workspaces[w->ws].root;
-    prune(parent, root);
+    prune(parent, root, cfg.flatten);
     // Flattening can promote a group by one level. Inactive workspaces
     // won't get the usual orientation pass during the next layout.
     if (nested && (w->desktop != activeDesktop || w->ws != current) && cfg.flatten && cfg.opposite)
@@ -23,7 +23,7 @@ void normalizeAll(void) {
             Workspace *s = &desktops[d].workspaces[ws];
             if (!s->initialized)
                 continue;
-            normalize(&s->root);
+            normalize(&s->root, cfg.flatten);
             if ((d != activeDesktop || ws != current) && cfg.opposite)
                 prepare(&s->root, -1);
         }

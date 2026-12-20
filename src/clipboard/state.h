@@ -1,4 +1,5 @@
 #pragma once
+#include "clipboard/item.h"
 
 enum {
     ClipMax = 40,
@@ -19,47 +20,6 @@ enum {
     ClipPreviewH = 220,
     ClipPreviewMax = 4096
 };
-
-enum {
-    ClipKindText = 0,
-    ClipKindRTF = 1,
-    ClipKindURL = 2,
-    ClipKindImage = 3,
-    ClipKindFile = 4,
-    ClipKindDir = 5,
-    ClipKindMulti = 6,
-    ClipKindOther = 7,
-    ClipKindCount = 8
-};
-
-typedef struct {
-    char *type; // UTI / pasteboard type string
-    id data;    // retained immutable NSData
-} ClipFormat;
-
-typedef struct {
-    ClipFormat *formats;
-    int formatCount;
-} ClipItemSnap;
-
-typedef struct {
-    uint64_t id;
-    int kind;
-    long completeChangeCount; // zero if any item or format was omitted
-    bool pinned;
-    bool hasImage;
-    time_t timestamp;
-    char *text; // display label / plain text preview
-    size_t textLen;
-    size_t payloadBytes;
-    char appName[64];
-    id appIcon; // retained NSImage (may be NULL)
-    ClipItemSnap *snaps;
-    int snapCount;
-    id thumb;  // retained bounded NSImage (image thumb or native file/dir icon)
-    id thumb2; // retained second native icon for stacked MULTI preview
-    CGSize imageSize;
-} ClipItem;
 
 static struct {
     ClipItem items[ClipMax];

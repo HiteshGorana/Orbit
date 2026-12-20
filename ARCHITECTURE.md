@@ -14,10 +14,15 @@ Read the owner's include order before moving a function or adding a forward decl
 | Translation unit | Responsibility |
 | --- | --- |
 | `main.c` | Process selection, manager, hotkeys, menus, clipboard and Pomodoro |
-| `config/config.c` | TOML parsing, starter configuration and shortcut names |
+| `config/config.c` | TOML parsing, starter configuration and validation |
+| `config/shortcuts.c` | Shortcut parsing and key names |
+| `clipboard/item.c` | Clipboard item lifetime, equality and search matching |
 | `onboarding/onboarding.c` | Setup UI, installation, permissions and practice |
 | `tiling/windows.c` | Window identity, desktop state, AX interactions and layout execution |
 | `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |
+| `tiling/layout/layout_constraints.c` | Minimum sizes, tile geometry and resize spans |
+| `shared/child.c` | Child exit observation, reaping and main-queue completion |
+| `capture_worker.c` | Capture and history process lifetime and style exchange |
 | `recovery.c` | Manager channel and crash recovery worker |
 | `screenshots/capture.c` | Capture, editing, export and screenshot history |
 
@@ -37,7 +42,7 @@ first and falls back to `~/.config/aerospace/aerospace.toml` when the first is a
 The parser loads built-in defaults through `load(NULL, &cfg)`. This lets setup offer
 a starter configuration without overwriting the user's TOML.
 
-- `--check-config [file]` parses and prints bindings before creating the normal manager.
+- `--check-config [file]` requires a nonempty main binding table, just like manager startup.
 - `--check-menu` exercises menu construction separately from window management.
 - `--preview-onboarding` returns after setup. The preview never commits setup choices.
 - `--continue-setup` selects the post-install path after moving to Applications.
@@ -83,20 +88,31 @@ then through layout execution and frame placement. AX calls can return before
 the target app settles. The correction path checks actual frames and accounts
 for app minimum sizes. Keep mutations serialized on the main queue.
 
+Tree normalization takes the flattening policy from its caller. Window preparation
+copies leaf visibility, recency and minimum sizes into the tree. The layout module
+takes a read-only configuration and computes spans without AX calls. Only the final
+pass receives a visitor that applies the resulting frames to managed windows.
+
 Two forms of state serve different purposes.
 
 - A normal exit saves the logical layout under `WorkspaceSessionV2`.
   `beginSession` accepts the older V1 fallback and clears consumed session keys.
 - The recovery worker keeps original frames in memory, keyed by PID and window ID.
-  The manager sends atomic records through a pipe before moving windows.
+  The manager sends atomic records through a nonblocking pipe before moving windows.
+  A full pipe rejects the move and triggers shutdown. Buffering records in the
+  manager would lose them if the manager crashed before sending them.
   EOF reaches the worker even after a manager crash, so it can restore remaining
   records. A failed channel schedules manager shutdown on the main queue to avoid
   interrupting a scan or tree update midway.
 
 ## Capture and history workers
 
-`capture_worker.h` spawns the executable with `--capture` or `--history`.
-The manager tracks the child PID and exit source. Each child runs its own AppKit
+The manager calls `capture_worker.h` to start `--capture` or `--history`.
+The worker module owns the PID and saved styles. Its completion closes the reply
+descriptor before handing control back to the manager to restore shortcuts.
+Both recovery and capture use `shared/child.h` to observe process exit. If dispatch
+cannot create an exit source, a background queue waits for the child instead.
+Each child runs its own AppKit
 loop so editor windows and capture resources share the worker's lifetime.
 
 For capture, the manager writes saved styles to the child's stdin. The child

@@ -67,7 +67,7 @@ static void layoutWithResizes(const char **remaining, int count) {
     }
     if (tilingPaused)
         return;
-    normalize(&s->root);
+    normalize(&s->root, cfg.flatten);
     prepare(&s->root, focused);
     if (constrained) {
         CGSize m = measureMinimum(&s->root);
@@ -83,10 +83,17 @@ static void layoutWithResizes(const char **remaining, int count) {
     // Each resize depends on rounded spans and minimum sizes from the
     // preceding one. Recompute those spans without writing intermediate frames.
     for (int j = 0; j < count && focused >= 0; j++) {
-        render(&s->root, area, area, screen, false, constrained);
+        layoutTiles(&s->root, area, &cfg, constrained, NULL);
         resizeTile(&wins[focused], remaining[j]);
     }
-    render(&s->root, area, area, screen, true, constrained);
+    layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
+      Window *w = &wins[index];
+      if (constrained) {
+          frame.size.width = fmax(frame.size.width, w->minimum.width);
+          frame.size.height = fmax(frame.size.height, w->minimum.height);
+      }
+      place(w, w->full ? (w->noGaps ? screen : area) : frame);
+    });
 }
 static void layout(void) { layoutWithResizes(NULL, 0); }
 void setTilingPaused(bool paused) {

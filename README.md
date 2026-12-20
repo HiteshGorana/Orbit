@@ -37,6 +37,8 @@ make
 build/Orbit.app/Contents/MacOS/Orbit --check-config
 ```
 
+If you import an AeroSpace configuration, include at least one shortcut in `[mode.main.binding]`. Orbit checks this before registering shortcuts.
+
 Quit AeroC and AeroSpace, then run `open build/Orbit.app`.
 
 On macOS 13 or later, click the workspace label and choose **Start at Login** to launch Orbit automatically when you sign in. If macOS asks for approval, enable Orbit in Login Items. Choose the checked menu item again to turn it off. Keep the app in the location where you enabled it.
@@ -66,7 +68,7 @@ Leave your apps open, choose **Quit Orbit**, then reopen Orbit. On a clean quit,
 
 `src/tiling/workspaces/workspace_session.h` saves and validates workspace trees. Duplicate workspace roots invalidate the entire saved layout before any windows move. `src/manager_lifecycle.h` reads and writes session preferences at startup and clean shutdown.
 
-On the first scan after launch, Orbit looks up each desktop by its macOS ID and matches each window by PID, process start time, and window ID. It skips closed windows. Relaunched apps and windows that appear later follow normal discovery. If no windows match, Orbit starts with the default layout. A crash or forced quit leaves original frame restoration to the recovery worker.
+On the first scan after launch, Orbit looks up each desktop by its macOS ID and matches each window by PID, process start time, and window ID. It skips closed windows. Relaunched apps and windows that appear later follow normal discovery. If no windows match, Orbit starts with the default layout. A crash or forced quit leaves original frame restoration to the recovery worker. If the recovery channel fills up or closes, Orbit stops and restores managed windows so it never moves a new window without recording its original frame.
 
 ## Keyboard shortcuts
 
