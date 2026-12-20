@@ -7,12 +7,16 @@ enum {
     SwVisibleRows = 10,
     SwFootH = 28,
     SwMaxIcons = 6,
+    SwChipH = 24,
+    SwChipGap = 6,
+    SwChipPadY = 7,
 };
 
 static const char *const swDefaultHint = "Tab / ←→ Browse   ↵ Keep   ⇧↵ Move Window   1–9 Jump   Esc Back";
 
 typedef struct {
     int ws, appCount, windowCount;
+    bool pinned;
     id icons[8]; // retained NSImage
     char names[8][64];
     char summary[256];
@@ -23,6 +27,8 @@ static struct {
     int count;
     int filtered[SPACES];
     int filteredCount;
+    int empty[SPACES];
+    int emptyCount;
     int selected;
     int scrollOffset;
     int hoverRow;
@@ -99,6 +105,7 @@ static void switcherLoadRows(void) {
         memset(r, 0, sizeof *r);
         r->ws = entries[i].ws;
         r->windowCount = entries[i].windowCount;
+        r->pinned = entries[i].windowCount > 0 || entries[i].ws == current;
         size_t pos = 0;
         for (int j = 0; j < entries[i].appCount; j++) {
             id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", int,
@@ -120,11 +127,24 @@ static void switcherLoadRows(void) {
     }
 }
 
+static int switcherItemCount(void) { return sw.filteredCount + (sw.query[0] ? 0 : sw.emptyCount); }
+
+static int switcherRowIndex(int item) {
+    if (item < 0)
+        return -1;
+    if (item < sw.filteredCount)
+        return sw.filtered[item];
+    int e = item - sw.filteredCount;
+    return (!sw.query[0] && e >= 0 && e < sw.emptyCount) ? sw.empty[e] : -1;
+}
+
 static void switcherEnsureVisible(void) {
     if (sw.filteredCount <= SwVisibleRows) {
         sw.scrollOffset = 0;
         return;
     }
+    if (sw.selected >= sw.filteredCount)
+        return;
     if (sw.selected < sw.scrollOffset)
         sw.scrollOffset = sw.selected;
     else if (sw.selected >= sw.scrollOffset + SwVisibleRows)
@@ -138,38 +158,80 @@ static void switcherEnsureVisible(void) {
 
 static void switcherRebuildFilter(bool pickDefault) {
     sw.filteredCount = 0;
+    sw.emptyCount = 0;
     for (int i = 0; i < sw.count; i++) {
         SwRow *r = &sw.rows[i];
-        bool match = !sw.query[0] || swContainsCI(cfg.names[r->ws], sw.query) ||
-                     swContainsCI(compactTitle(cfg.names[r->ws]), sw.query);
+        if (!sw.query[0]) {
+            if (r->pinned)
+                sw.filtered[sw.filteredCount++] = i;
+            else
+                sw.empty[sw.emptyCount++] = i;
+            continue;
+        }
+        bool match = swContainsCI(cfg.names[r->ws], sw.query) || swContainsCI(compactTitle(cfg.names[r->ws]), sw.query);
         for (int j = 0; !match && j < r->appCount; j++)
             match = swContainsCI(r->names[j], sw.query);
         if (match)
             sw.filtered[sw.filteredCount++] = i;
     }
-    if (!sw.filteredCount) {
+    int total = switcherItemCount();
+    if (!total) {
         sw.selected = 0;
         sw.scrollOffset = 0;
         return;
     }
     if (pickDefault && !sw.query[0]) {
         int pick = 0;
-        for (int i = 0; i < sw.filteredCount; i++) {
-            if (sw.rows[sw.filtered[i]].ws == current) {
+        for (int i = 0; i < total; i++) {
+            int ri = switcherRowIndex(i);
+            if (ri >= 0 && sw.rows[ri].ws == current) {
                 pick = i;
                 break;
             }
         }
         sw.selected = pick;
-    } else if (sw.selected >= sw.filteredCount) {
+    } else if (sw.selected >= total) {
         sw.selected = 0;
     }
     switcherEnsureVisible();
 }
 
+static double switcherChipLayout(CGRect *rects, double width) {
+    if (sw.query[0] || !sw.emptyCount)
+        return 0;
+    switcherEnsureAttrs();
+    double startX = 60, maxX = width - 14;
+    double x = startX;
+    int line = 0;
+    double widths[SPACES];
+    int lines[SPACES];
+    double xs[SPACES];
+    for (int i = 0; i < sw.emptyCount; i++) {
+        const char *label = compactTitle(cfg.names[sw.rows[sw.empty[i]].ws]);
+        CGSize sz = ONE(CGSize, STR(label), "sizeWithAttributes:", id, sw.emptyBadgeAttrs);
+        double cw = fmax(26, ceil(sz.width) + 14);
+        if (x > startX && x + cw > maxX) {
+            x = startX;
+            line++;
+        }
+        xs[i] = x;
+        widths[i] = cw;
+        lines[i] = line;
+        x += cw + SwChipGap;
+    }
+    int numLines = line + 1;
+    double barH = numLines * SwChipH + (numLines - 1) * SwChipGap + SwChipPadY * 2;
+    if (rects) {
+        for (int i = 0; i < sw.emptyCount; i++)
+            rects[i] = CGRectMake(xs[i], barH - SwChipPadY - (lines[i] + 1) * SwChipH - lines[i] * SwChipGap, widths[i],
+                                  SwChipH);
+    }
+    return barH;
+}
+
 static double switcherContentHeight(void) {
     int rows = sw.filteredCount < 1 ? 1 : sw.filteredCount > SwVisibleRows ? SwVisibleRows : sw.filteredCount;
-    return rows * SwRowH + 8;
+    return rows * SwRowH + 8 + switcherChipLayout(NULL, SwW);
 }
 
 static void switcherRefreshColors(void) {
@@ -275,11 +337,12 @@ static void switcherDismissAndKeep(bool raise) {
     switcherClosePanel(false);
 }
 
-static void switcherCommit(int fi, bool moveWindow) {
-    if (fi < 0 || fi >= sw.filteredCount)
+static void switcherCommit(int item, bool moveWindow) {
+    int ri = switcherRowIndex(item);
+    if (ri < 0)
         return;
     WorkspaceOrigin origin = sw.origin;
-    int target = sw.rows[sw.filtered[fi]].ws;
+    int target = sw.rows[ri].ws;
     if (moveWindow) {
         if (target == origin.ws) {
             workspaceRestoreOrigin(origin);
@@ -301,21 +364,27 @@ static void switcherCommit(int fi, bool moveWindow) {
 }
 
 static void switcherMoveSelection(int delta) {
-    if (!sw.filteredCount)
+    int total = switcherItemCount();
+    if (!total)
         return;
-    sw.selected = (sw.selected + sw.filteredCount + delta) % sw.filteredCount;
+    sw.selected = (sw.selected + total + delta) % total;
     switcherEnsureVisible();
-    transitionPreviewTo(sw.rows[sw.filtered[sw.selected]].ws, delta, sw.panel);
+    int ri = switcherRowIndex(sw.selected);
+    if (ri >= 0)
+        transitionPreviewTo(sw.rows[ri].ws, delta, sw.panel);
     ONE(void, sw.listView, "setNeedsDisplay:", BOOL, YES);
 }
 
 static int switcherRowForDigit(int digit) {
     char name[4];
     snprintf(name, sizeof name, "%d", digit);
-    for (int i = 0; i < sw.filteredCount; i++)
-        if (!strcmp(cfg.names[sw.rows[sw.filtered[i]].ws], name))
+    int total = switcherItemCount();
+    for (int i = 0; i < total; i++) {
+        int ri = switcherRowIndex(i);
+        if (ri >= 0 && !strcmp(cfg.names[sw.rows[ri].ws], name))
             return i;
-    return digit - 1 < sw.filteredCount ? digit - 1 : -1;
+    }
+    return digit - 1 < total ? digit - 1 : -1;
 }
 
 static void switcherListDraw(id self, SEL cmd, CGRect dirty) {
@@ -323,7 +392,7 @@ static void switcherListDraw(id self, SEL cmd, CGRect dirty) {
     (void)dirty;
     CGRect bounds = rect(self, "bounds");
     switcherEnsureAttrs();
-    if (!sw.filteredCount) {
+    if (!switcherItemCount()) {
         const char *msg = "No matching workspace";
         id ns = STR(msg);
         CGSize sz = ONE(CGSize, ns, "sizeWithAttributes:", id, sw.emptyAttrs);
@@ -359,7 +428,7 @@ static void switcherListDraw(id self, SEL cmd, CGRect dirty) {
         if (fi >= sw.filteredCount)
             break;
         SwRow *r = &sw.rows[sw.filtered[fi]];
-        bool isCurrent = r->ws == current;
+        bool isCurrent = r->ws == sw.origin.ws;
         double y = bounds.size.height - 4 - (row + 1) * SwRowH;
         CGRect rr = CGRectMake(8, y + 2, bounds.size.width - 16, SwRowH - 4);
         id bg = fi == sw.selected ? focusBg : fi == sw.hoverRow ? hoverBg : NULL;
@@ -453,35 +522,80 @@ static void switcherListDraw(id self, SEL cmd, CGRect dirty) {
                          false);
         }
     }
+
+    CGRect chipRects[SPACES];
+    double chipBarH = switcherChipLayout(chipRects, bounds.size.width);
+    if (chipBarH > 0) {
+        MSG(void, uiInkColor(0.07), "setFill");
+        id line = ONE(id, CLS("NSBezierPath"), "bezierPathWithRect:", CGRect,
+                      CGRectMake(12, chipBarH - 1, bounds.size.width - 24, 1));
+        MSG(void, line, "fill");
+        const char *heading = "Empty";
+        CGSize hsz = ONE(CGSize, STR(heading), "sizeWithAttributes:", id, sw.countAttrs);
+        clipDrawText(heading,
+                     CGRectMake(16, CGRectGetMidY(chipRects[0]) - hsz.height * 0.5, hsz.width + 2, hsz.height + 1),
+                     sw.countAttrs, false);
+        for (int i = 0; i < sw.emptyCount; i++) {
+            int itemIdx = sw.filteredCount + i;
+            SwRow *r = &sw.rows[sw.empty[i]];
+            bool chipSelected = itemIdx == sw.selected;
+            bool chipHover = itemIdx == sw.hoverRow;
+            id bg = chipSelected ? activePillBg : chipHover ? occPillBg : emptyPillBg;
+            MSG(void, bg, "setFill");
+            id cp = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
+                (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), chipRects[i],
+                6., 6.);
+            MSG(void, cp, "fill");
+            const char *label = compactTitle(cfg.names[r->ws]);
+            id attrs = chipSelected ? sw.activeBadgeAttrs : sw.emptyBadgeAttrs;
+            CGSize lsz = ONE(CGSize, STR(label), "sizeWithAttributes:", id, attrs);
+            clipDrawText(
+                label,
+                CGRectMake(chipRects[i].origin.x + fmax(4, (chipRects[i].size.width - lsz.width) * 0.5),
+                           chipRects[i].origin.y + (chipRects[i].size.height - lsz.height) * 0.5,
+                           chipRects[i].size.width - 8 < lsz.width ? chipRects[i].size.width - 8 : lsz.width + 2,
+                           lsz.height + 1),
+                attrs, false);
+        }
+    }
+}
+
+static int switcherHitItem(id self, id event) {
+    CGPoint loc = MSG(CGPoint, event, "locationInWindow");
+    CGPoint pt =
+        ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(self, sel_registerName("convertPoint:fromView:"), loc, NULL);
+    CGRect bounds = rect(self, "bounds");
+    CGRect chipRects[SPACES];
+    double chipBarH = switcherChipLayout(chipRects, bounds.size.width);
+    if (chipBarH > 0 && pt.y < chipBarH) {
+        for (int i = 0; i < sw.emptyCount; i++)
+            if (CGRectContainsPoint(chipRects[i], pt))
+                return sw.filteredCount + i;
+        return -1;
+    }
+    double dy = bounds.size.height - 4 - pt.y;
+    if (dy < 0)
+        return -1;
+    int row = (int)(dy / SwRowH);
+    int fi = sw.scrollOffset + row;
+    return (row >= 0 && row < SwVisibleRows && fi >= 0 && fi < sw.filteredCount) ? fi : -1;
 }
 
 static void switcherListMouseDown(id self, SEL cmd, id event) {
     (void)cmd;
-    CGPoint loc = MSG(CGPoint, event, "locationInWindow");
-    CGPoint pt =
-        ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(self, sel_registerName("convertPoint:fromView:"), loc, NULL);
-    double dy = rect(self, "bounds").size.height - 4 - pt.y;
-    if (dy < 0)
-        return;
-    int row = (int)(dy / SwRowH);
-    int fi = sw.scrollOffset + row;
-    if (row >= 0 && row < SwVisibleRows && fi >= 0 && fi < sw.filteredCount) {
-        sw.selected = fi;
+    int itemIdx = switcherHitItem(self, event);
+    if (itemIdx >= 0) {
+        sw.selected = itemIdx;
         bool move = (MSG(unsigned long, event, "modifierFlags") & (1UL << 17)) != 0;
-        switcherCommit(fi, move);
+        switcherCommit(itemIdx, move);
     }
 }
 
 static void switcherListMouseMoved(id self, SEL cmd, id event) {
     (void)cmd;
-    CGPoint loc = MSG(CGPoint, event, "locationInWindow");
-    CGPoint pt =
-        ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(self, sel_registerName("convertPoint:fromView:"), loc, NULL);
-    double dy = rect(self, "bounds").size.height - 4 - pt.y;
-    int row = dy < 0 ? -1 : (int)(dy / SwRowH);
-    int fi = (row >= 0 && row < SwVisibleRows && sw.scrollOffset + row < sw.filteredCount) ? sw.scrollOffset + row : -1;
-    if (fi != sw.hoverRow) {
-        sw.hoverRow = fi;
+    int itemIdx = switcherHitItem(self, event);
+    if (itemIdx != sw.hoverRow) {
+        sw.hoverRow = itemIdx;
         ONE(void, self, "setNeedsDisplay:", BOOL, YES);
     }
 }

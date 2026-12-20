@@ -106,7 +106,7 @@ Turning off the HUD dims **HUD Position** and keeps your selection for next time
 
 ## Workspace Switcher
 
-Press **⌥ Space** or choose **Workspace Switcher** in the menu bar to open a centered list of all persistent workspaces (plus active or occupied dynamic workspaces) with the icons and names of apps open on each. A custom binding for this shortcut takes precedence.
+Press **⌥ Space** or choose **Workspace Switcher** in the menu bar to open a centered list of workspaces with open apps (plus the current workspace), showing their app icons and names, with empty workspaces collapsed into a compact chip strip at the bottom. A custom binding for this shortcut takes precedence.
 
 - Type to filter by workspace name or app name.
 - Press **↑** / **↓**, **⌃ P** / **⌃ N**, **Tab** / **⇧ Tab**, or **←** / **→** (when search is empty) to browse workspaces live without closing the switcher (opens on your current workspace). When Screen Recording access is enabled and Reduce Motion is off, Orbit slides a quick snapshot of the outgoing screen left or right during the transition; otherwise it switches immediately.

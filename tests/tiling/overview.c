@@ -599,18 +599,20 @@ int main(void) {
         strlcpy(boundMode, "main", sizeof boundMode);
         transitionsDisabled = true;
         toggleSwitcher();
-        assert(sw.visible && sw.suspendedKeys && sw.filteredCount == 3 && sw.origin.ws == 0 && sw.origin.previous == 2);
-        assert(sw.rows[sw.filtered[sw.selected]].ws == 0 && current == 0);
-        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 1 && current == 1);
+        assert(sw.visible && sw.suspendedKeys && switcherItemCount() == 3 && sw.filteredCount == 1 &&
+               sw.emptyCount == 2 && sw.origin.ws == 0 && sw.origin.previous == 2);
+        assert(sw.rows[switcherRowIndex(sw.selected)].ws == 0 && current == 0);
+        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 1 && current == 1);
         assert(previous == 2); // Live browsing does not clobber back-and-forth history.
-        assert(switcherHandleKey(kVK_RightArrow, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 2 &&
+        assert(switcherHandleKey(kVK_RightArrow, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 2 &&
                current == 2);
-        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 0 && current == 0);
-        assert(switcherHandleKey(kVK_LeftArrow, 0, false) && sw.rows[sw.filtered[sw.selected]].ws == 2 && current == 2);
+        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 0 && current == 0);
+        assert(switcherHandleKey(kVK_LeftArrow, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 2 &&
+               current == 2);
         strlcpy(sw.query, "d", sizeof sw.query);
         switcherRebuildFilter(false);
-        assert(sw.filteredCount == 1 && sw.rows[sw.filtered[0]].ws == 2);
-        assert(switcherHandleKey(kVK_Escape, 0, false) && sw.visible && !sw.query[0] && sw.filteredCount == 3);
+        assert(sw.filteredCount == 1 && sw.emptyCount == 0 && sw.rows[sw.filtered[0]].ws == 2);
+        assert(switcherHandleKey(kVK_Escape, 0, false) && sw.visible && !sw.query[0] && switcherItemCount() == 3);
         assert(switcherHandleKey(kVK_Escape, 0, false) && !sw.visible && !sw.suspendedKeys);
         assert(current == 0 && previous == 2 && !strcmp(boundMode, "main")); // Esc restores starting workspace.
         toggleSwitcher();
