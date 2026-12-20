@@ -169,8 +169,14 @@ static void selectBrowser(id self, SEL action, id sender) {
           });
         });
 }
+#ifdef ORBIT_LOCAL
+static void updateDeveloperMenu(id menu);
+#endif
 static void menuUpdate(id self, SEL action, id menu) {
     (void)action;
+#ifdef ORBIT_LOCAL
+    updateDeveloperMenu(menu);
+#endif
     if (menu == browserMenu) {
         populateBrowserMenu(self);
         return;
@@ -278,7 +284,8 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("switchToStable:"), (IMP)switchToStable, "v@:@");
 #endif
 #ifdef ORBIT_LOCAL
-    const char *actions[] = {"openLocalConfig:", "openLocalLog:", "restartLocal:", "resetLocal:"};
+    const char *actions[] = {"openLocalConfig:", "openLocalLog:", "restartLocal:", "resetLocal:",
+                             "rebuildLocal:",    "watchLocal:",   "openBuildLog:"};
     for (size_t i = 0; i < sizeof actions / sizeof *actions; i++)
         class_addMethod(cls, sel_registerName(actions[i]), (IMP)localAction, "v@:@");
 #endif

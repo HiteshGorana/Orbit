@@ -22,7 +22,13 @@ Use **Orbit Local** for work in your checkout. Set `export SIGN_IDENTITY=-` if y
 - `make reset-local` stops Local and clears its preferences, including setup and workspace session. It keeps notes, configuration and macOS permissions.
 - `make local-build` builds Local without launching. `make dev-build` builds the orange Dev identity for channel checks. `make all` uses the Stable identity.
 
-The Local menu shows the branch and commit. **Developer** lets you restart, replay onboarding, open the config or `build/local.log`, and reset preferences. Opening a missing config creates a starter file. Restart after editing it.
+The Local menu shows the branch and commit. Open **Developer** to see the latest restart build status and control this checkout.
+
+- **Rebuild & Restart** compiles and signs before quitting Local. **Restart Orbit Local** reopens the existing bundle without compiling.
+- **Auto-rebuild on Changes** starts watching from the next edit. It stays on across rebuilds and stops when you quit Local. The checkmark also reflects a running `make watch`. Turning it off stops either watcher after any current build finishes.
+- **Show Build Log** opens `build/local-build.log` for builds started from the menu. Builds started in Terminal print to that window. **Open Runtime Log** opens `build/local.log`.
+
+You can also replay onboarding, reset preferences or open the configuration. Opening a missing config creates a starter file. Restart after editing it.
 
 The system pasteboard remains shared. Each manager holds its own in-memory clipboard history.
 Enable Start at Login for only your preferred channel. To switch, open the other app and confirm

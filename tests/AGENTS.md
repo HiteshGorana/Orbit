@@ -54,7 +54,7 @@ Clean up child processes, temporary files and UI resources on failure as well as
 A simulated shortcut or direct callback cannot establish physical keyboard behavior.
 
 The main workflow builds all three channels and runs `python3 tests/integration/channels.py`
-with temporary homes to check configuration and bundle isolation. `python3 tests/integration/local_watch.py` exercises restart behavior with a disposable process and simulated builds. Scratchpad tests cover all three paths. `make config-test` checks migration and overwrite protection in temporary homes.
+with temporary homes to check configuration and bundle isolation. `python3 tests/integration/local_watch.py` covers watcher startup, duplicate prevention, shutdown and restart after failure with a disposable process and simulated builds. Scratchpad tests cover all three paths. `make config-test` checks migration and overwrite protection in temporary homes.
 
 For release changes, `make package VERSION=0.1.0` builds and verifies local artifacts using
 the maintainer's Keychain. Never use `make release` as a test. It runs `make test` and publishes publicly.

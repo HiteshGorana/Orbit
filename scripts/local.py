@@ -1,6 +1,8 @@
 """Run the checkout's Local bundle without touching installed channels."""
+import fcntl
 import os
 from pathlib import Path
+import plistlib
 import signal
 import subprocess
 import sys
@@ -36,6 +38,18 @@ def stop():
 
 def restart():
     BUILD.mkdir(exist_ok=True)
+    with (BUILD / "local-build.lock").open("w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        failed = BUILD / "local-build.failed"
+        try:
+            replace_app()
+        except Exception:
+            failed.touch()
+            raise
+        failed.unlink(missing_ok=True)
+
+
+def replace_app():
     with tempfile.TemporaryDirectory(dir=BUILD) as stage:
         app = build_app(Path(stage), LOCAL, "1", os.environ["SIGN_IDENTITY"])
         stop()
@@ -58,9 +72,44 @@ def snapshot():
     return {path: path.stat().st_mtime_ns for path in files if path.is_file()}
 
 
-def watch():
-    previous = None
-    while True:
+def watch(menu=False):
+    BUILD.mkdir(exist_ok=True)
+    with (BUILD / "local-watch.lock").open("w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            print("Orbit Local is already watching this checkout.")
+            return
+        stop_file = BUILD / "local-watch.stop"
+        stop_file.unlink(missing_ok=True)
+        try:
+            watch_changes(menu, stop_file)
+        finally:
+            stop_file.unlink(missing_ok=True)
+
+
+def watch_changes(menu, stop_file):
+    # The menu starts watching an already running app. Terminal watch also launches it.
+    previous = snapshot() if menu else None
+    pid = None
+    missing_since = None
+    while not stop_file.exists():
+        if menu:
+            if pid:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    pid = None
+            if not pid:
+                pid = next(managers(), None)
+                if not pid:
+                    # Allow the new manager to appear during a staged restart.
+                    missing_since = missing_since or time.monotonic()
+                    if time.monotonic() - missing_since >= 5:
+                        return
+                    time.sleep(.75)
+                    continue
+                missing_since = None
         current = snapshot()
         if current != previous:
             previous = current
@@ -74,9 +123,14 @@ def watch():
 
 if __name__ == "__main__":
     action = sys.argv[1]
+    menu = os.environ.get("ORBIT_LOCAL_MENU") == "1"
+    if menu:
+        # LaunchServices does not inherit the shell's signing override.
+        with (APP / "Contents/Info.plist").open("rb") as info:
+            os.environ["SIGN_IDENTITY"] = plistlib.load(info)["OrbitLocalSigningIdentity"]
     if action == "watch":
         try:
-            watch()
+            watch(menu=menu)
         except KeyboardInterrupt:
             pass
     elif action in ("dev", "restart"):

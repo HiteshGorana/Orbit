@@ -31,6 +31,7 @@ def check(root):
     def edit(delay):
         if len(launches) == 1:
             assert child.poll() is None and binary.exists()
+            assert (root / "local-build.failed").exists()
             source.write_text("changed")
         else:
             raise KeyboardInterrupt
@@ -48,12 +49,39 @@ def check(root):
                 except KeyboardInterrupt:
                     pass
                 assert child.wait(timeout=5) == -15
+                assert not (root / "local-build.failed").exists()
                 assert launches == ["failed", ("open", "--stderr", local.LOG.absolute(), app)]
         finally:
             if child.poll() is None:
                 child.kill()
 
 
+def check_menu(root):
+    edits = []
+    stop = root / "local-watch.stop"
+
+    def tick(delay):
+        assert delay == .75
+        if not edits:
+            # A duplicate watcher must leave the first loop in charge.
+            with patch.object(local, "watch_changes", side_effect=AssertionError):
+                local.watch()
+            edits.append("edit")
+        else:
+            stop.touch()
+
+    with patch.multiple(local, BUILD=root, managers=lambda: iter([os.getpid()]),
+                        snapshot=lambda: len(edits), restart=lambda: edits.append("build")), \
+            patch.object(local.time, "sleep", tick):
+        local.watch(menu=True)
+        assert edits == ["edit", "build"] and not stop.exists()
+    with patch.multiple(local, BUILD=root, managers=lambda: iter([]), restart=None), \
+            patch.object(local.time, "monotonic", side_effect=[1, 2, 7]), \
+            patch.object(local.time, "sleep", return_value=None):
+        local.watch(menu=True)
+
+
 with tempfile.TemporaryDirectory(dir="build") as temp:
+    check_menu(Path(temp).resolve())
     check(Path(temp).resolve())
 print("Local watcher preserved the running process on failure and restarted after an edit")

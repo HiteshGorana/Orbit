@@ -75,6 +75,8 @@ def build_app(stage, channel, version, identity, sdk=None):
     info = plistlib.loads(Path("Info.plist").read_bytes())
     info.update(CFBundleName=channel.name, CFBundleIdentifier=channel.identifier,
                 CFBundleVersion=version, CFBundleShortVersionString=version)
+    if channel == LOCAL:
+        info['OrbitLocalSigningIdentity'] = identity
     if channel in (DEV, LOCAL):
         revision = output("git", "rev-parse", "--short=7", "HEAD")
         info["OrbitRevision"] = (output("git", "rev-parse", "--abbrev-ref", "HEAD") if channel == LOCAL else "main" if sdk else "Dev") + " · " + revision

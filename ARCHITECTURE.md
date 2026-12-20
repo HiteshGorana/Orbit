@@ -166,7 +166,11 @@ See the [test map](tests/AGENTS.md) for fixture boundaries and desktop effects.
 The shared channel header selects product strings, install destination and note directory.
 Each channel has separate configuration, preferences, notes and permission identity.
 Local disables installation, login registration and updates. `scripts/local.py` stages and signs
-a rebuild before stopping the checkout’s Local process. The Developer menu lives in `app/local_menu.h`.
+a rebuild before stopping the checkout’s Local process. The Developer menu in `app/local_menu.h` starts Make in the checkout
+and reads build and watcher locks when the submenu opens. `scripts/local.py` owns both locks,
+the last failure marker and watcher shutdown. Menu builds reuse the Local signing identity
+recorded in the bundle. A menu watcher follows the replacement manager across restarts
+and exits after five seconds without a manager.
 Opening the other channel when the lock is busy offers a normal termination request,
 then retries the same exclusive lock. Cancellation leaves the manager alone.
 Dev and Local can reopen an installed Stable copy after exiting.
