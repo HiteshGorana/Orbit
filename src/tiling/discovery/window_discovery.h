@@ -20,14 +20,20 @@ static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) {
         }
         CFTypeRef role = CFArrayGetValueAtIndex(values, 0), full = CFArrayGetValueAtIndex(values, 1),
                   rect = CFArrayGetValueAtIndex(values, 2), mini = CFArrayGetValueAtIndex(values, 3);
-        if (CFGetTypeID(role) == CFStringGetTypeID() && CFGetTypeID(full) == CFBooleanGetTypeID() &&
-            CFGetTypeID(mini) == CFBooleanGetTypeID() && CFGetTypeID(rect) == AXValueGetTypeID() &&
-            AXValueGetValue(rect, kAXValueCGRectType, r)) {
-            bool manage = CFEqual(role, kAXStandardWindowSubrole) && !CFEqual(full, kCFBooleanTrue);
-            *minimized = CFEqual(mini, kCFBooleanTrue);
-            CFRelease(values);
-            return manage;
-        }
+        // Keep usable fields from a partial reply. Each fallback is a synchronous app call.
+        bool standard = CFGetTypeID(role) == CFStringGetTypeID()
+                            ? CFEqual(role, kAXStandardWindowSubrole)
+                            : eq(ax, kAXSubroleAttribute, kAXStandardWindowSubrole);
+        bool manage =
+            standard && !(CFGetTypeID(full) == CFBooleanGetTypeID() ? CFEqual(full, kCFBooleanTrue)
+                                                                    : eq(ax, CFSTR("AXFullScreen"), kCFBooleanTrue));
+        if (manage && !(CFGetTypeID(rect) == AXValueGetTypeID() && AXValueGetValue(rect, kAXValueCGRectType, r)))
+            manage = frame(ax, r);
+        if (manage)
+            *minimized = CFGetTypeID(mini) == CFBooleanGetTypeID() ? CFEqual(mini, kCFBooleanTrue)
+                                                                   : eq(ax, kAXMinimizedAttribute, kCFBooleanTrue);
+        CFRelease(values);
+        return manage;
     }
     if (values)
         CFRelease(values);

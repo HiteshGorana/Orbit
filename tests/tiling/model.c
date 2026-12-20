@@ -1343,7 +1343,11 @@ static void checkDiscovery(void) {
         CFArraySetValueAtIndex(array, i, slots[i]);
     }
     CFArraySetValueAtIndex(array, 1, kCFNull);
-    assert(discover(NULL, &actual, &mini) && !mini && singles);
+    assert(discover(NULL, &actual, &mini) && mini && singles == 1 && CGRectEqualToRect(actual, target));
+    CFArraySetValueAtIndex(array, 1, kCFBooleanFalse);
+    CFArraySetValueAtIndex(array, 3, kCFNull);
+    singles = 0;
+    assert(discover(NULL, &actual, &mini) && !mini && singles == 1);
     CFRelease(reply);
     reply = NULL;
     CFRelease(rect);
