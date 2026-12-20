@@ -45,6 +45,7 @@ typedef struct {
     id thumb;  // retained bounded NSImage (image thumb or native file/dir icon)
     id thumb2; // retained second native icon for stacked MULTI preview
     CGSize imageSize;
+    id pngFallback; // optional mapped PNG for outgoing paste only
 } ClipItem;
 
 size_t clipUtf8Trim(const char *s, size_t len, size_t cap);

@@ -46,7 +46,13 @@ static id clipBuildWriteObjectsFromSnaps(const ClipItemSnap *snaps, int snapCoun
 }
 
 // Build fresh NSPasteboardItem objects for every restore.
-static id clipBuildWriteObjects(const ClipItem *it) { return clipBuildWriteObjectsFromSnaps(it->snaps, it->snapCount); }
+static id clipBuildWriteObjects(const ClipItem *it) {
+    id objects = clipBuildWriteObjectsFromSnaps(it->snaps, it->snapCount);
+    if (objects && it->pngFallback)
+        ((BOOL (*)(id, SEL, id, id))objc_msgSend)(GET(objects, "firstObject"), sel_registerName("setData:forType:"),
+                                                  it->pngFallback, STR("public.png"));
+    return objects;
+}
 
 static int clipMarkedRow(int order) {
     for (int i = 0; i < clip.count; i++)

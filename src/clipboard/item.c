@@ -126,6 +126,7 @@ void clipFreeSnaps(ClipItemSnap *snaps, int snapCount) {
 
 void clipFreeItem(ClipItem *it) {
     free(it->text);
+    MSG(void, it->pngFallback, "release");
     clipFreeSnaps(it->snaps, it->snapCount);
     if (it->appIcon)
         MSG(void, it->appIcon, "release");

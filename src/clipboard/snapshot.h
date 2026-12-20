@@ -20,6 +20,12 @@ static enum ClipPriority clipPriority(const char *type) {
     return ClipCustomData;
 }
 
+static bool clipCacheImage(ClipFormat *format, id data) {
+    char directory[PATH_MAX];
+    size_t len = confstr(_CS_DARWIN_USER_TEMP_DIR, directory, sizeof directory);
+    return len && len <= sizeof directory && clipMapImage(format, data, directory);
+}
+
 // Snapshot immutable NSData copies (never retain NSPasteboardItem across ownership changes).
 static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int *outCount, size_t *outBytes,
                              size_t *outImageBytes) {
@@ -35,7 +41,6 @@ static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int
     if (!snaps)
         return false;
     size_t total = 0, imageBytes = 0;
-    char directory[PATH_MAX] = {0};
     bool ok = true;
 
     // Keep the same borrowed type lists for both passes. Validate every item
@@ -111,12 +116,7 @@ static bool clipSnapshotData(id pb, bool *complete, ClipItemSnap **outSnaps, int
                 if (!stored.type)
                     continue;
                 if (image) {
-                    if (!directory[0]) {
-                        size_t len = confstr(_CS_DARWIN_USER_TEMP_DIR, directory, sizeof directory);
-                        if (!len || len > sizeof directory)
-                            directory[0] = 0;
-                    }
-                    if (clipMapImage(&stored, data, directory))
+                    if (clipCacheImage(&stored, data))
                         imageBytes += dlen;
                 } else {
                     stored.data = MSG(id, data, "copy");

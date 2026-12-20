@@ -1113,6 +1113,19 @@ static void checkImageFormats(id pb) {
         assert(image.kind == ClipKindImage && image.thumb && image.imageSize.width == 64);
         assert(clipSnapKind(image.snaps, NULL) == ClipImageData);
         id objects = clipBuildWriteObjects(&image);
+        if (i >= 2 && strcmp(types[i], "public.png")) {
+            assert(image.pngFallback && image.imageBytes > MSG(unsigned long, bytes, "length"));
+            id fallback = ONE(id, GET(objects, "firstObject"), "dataForType:", id, STR("public.png"));
+            CGSize size = CGSizeZero;
+            id preview = clipDecodeThumbnail(fallback, &size);
+            assert(preview && size.width == 64 && size.height == 32);
+            MSG(void, preview, "release");
+            id rollback = clipBuildWriteObjectsFromSnaps(image.snaps, image.snapCount);
+            assert(!ONE(id, GET(rollback, "firstObject"), "dataForType:", id, STR("public.png")));
+            MSG(void, rollback, "release");
+        }
+        if (!strcmp(types[i], "public.png") || !strcmp(types[i], "public.tiff"))
+            assert(!image.pngFallback);
         clipFreeItem(&image);
         id original = ONE(id, GET(objects, "firstObject"), "dataForType:", id, type);
         assert(ONE(BOOL, original, "isEqualToData:", id, bytes));

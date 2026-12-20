@@ -147,6 +147,8 @@ and computes SHA-256 digests. Immutable NSData objects own read-only mappings
 until the last history, rollback or paste reference is released. Digest and
 length checks avoid paging old image payloads into the manager during insertion.
 The history tracks mapped image and in-memory payload budgets separately.
+The worker can also map a bounded PNG for outgoing paste. The original snapshot
+stays separate for rollback.
 A copy can contain several items with several
 formats each. Paste restoration depends on completeness and continued ownership
 of the pasteboard generation. Delayed paste also depends on the active application.

@@ -14,6 +14,8 @@ Multiple text entries become plain text separated by a new line, space, comma an
 
 Orbit recognizes PNG, TIFF, JPEG, HEIC, HEIF, WebP, GIF, BMP, AVIF and JPEG 2000 data that macOS can decode. File URLs keep Finder’s file behavior. An image with accompanying plain text uses the image for preview and grouping. Orbit tries alternate representations if the first preview fails. It uses a thumbnail for display and keeps the original data for paste, including animation when supported by the receiving app.
 
+For a single image without a PNG or TIFF representation, Orbit can also offer a static PNG to receiving apps. It uses the first frame, respects image orientation, and keeps the source format. This fallback is limited to 8,388,608 pixels and the remaining image budget. Restoring a previous clipboard uses only its original formats.
+
 ## Recording and privacy
 
 **Record Clipboard** is on by default. Turn it off in the menu bar to pause recording. Pausing keeps existing entries accessible. Quitting clears them. Orbit checks for changes every half second and skips items marked concealed, transient or auto-generated. If the clipboard changes during a read, Orbit discards the stale result and checks once more immediately. Unmarked secrets can still appear. History holds up to 200 entries, including up to 100 entries containing images. The oldest unprotected entries expire when a limit is reached.
