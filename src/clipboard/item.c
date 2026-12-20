@@ -193,13 +193,13 @@ bool clipItemsEqual(const ClipItem *a, const ClipItem *b) {
             const ClipFormat *fa = &sa->formats[j], *fb = &sb->formats[j];
             if (!fa->type || !fb->type || strcmp(fa->type, fb->type))
                 return false;
-            if (!fa->data || !fb->data)
-                return false;
             if (fa->mapped && fb->mapped) {
-                if (MSG(unsigned long, fa->data, "length") != MSG(unsigned long, fb->data, "length") ||
+                size_t alen = fa->data ? MSG(size_t, fa->data, "length") : fa->storedLength;
+                size_t blen = fb->data ? MSG(size_t, fb->data, "length") : fb->storedLength;
+                if (!alen || alen != blen ||
                     memcmp(fa->digest, fb->digest, sizeof fa->digest))
                     return false;
-            } else if (!ONE(BOOL, fa->data, "isEqualToData:", id, fb->data))
+            } else if (!fa->data || !fb->data || !ONE(BOOL, fa->data, "isEqualToData:", id, fb->data))
                 return false;
         }
     }

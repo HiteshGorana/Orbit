@@ -291,6 +291,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
+    class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
     class_addMethod(cls, sel_registerName("capture:"), (IMP)captureAction, "v@:@");
     class_addMethod(cls, sel_registerName("quit:"), (IMP)quitAction, "v@:@");
@@ -359,6 +360,23 @@ static void menu(void) {
     id options = GET(CLS("NSMenu"), "new");
     ONE(void, options, "setDelegate:", id, target);
     ONE(void, options, "setAutoenablesItems:", BOOL, NO);
+    id storage = menuEntry(options, NULL, "Clipboard Storage", NULL);
+    history.menuItem = storage;
+    id choices = GET(CLS("NSMenu"), "new");
+    ONE(void, storage, "setSubmenu:", id, choices);
+    id persist = menuEntry(choices, target, "Save Future Copies", "historyControl:");
+    ONE(void, persist, "setState:", long, history.enabled);
+    long days[] = {1, 7, 30, 90};
+    for (int i = 0; i < 4; i++) {
+        char label[48];
+        snprintf(label, sizeof label, "Keep for %ld Day%s", days[i], i ? "s" : "");
+        id choice = menuEntry(choices, target, label, "historyControl:");
+        ONE(void, choice, "setTag:", long, days[i]);
+        ONE(void, choice, "setState:", long, days[i] == history.days);
+    }
+    id clear = menuEntry(choices, target, "Clear Clipboard History", "historyControl:");
+    ONE(void, clear, "setTag:", long, -1);
+    MSG(void, choices, "release");
     id hudItem = menuEntry(options, target, "Show Workspace HUD", "toggleHUD:");
     ONE(void, hudItem, "setState:", long, !hudDisabled);
     positionItem = menuEntry(options, NULL, "HUD Position", NULL);

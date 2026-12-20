@@ -40,6 +40,7 @@ static bool clipTypesBlocked(id types) {
 
 #include "clipboard/snapshot.h"
 #include "clipboard/thumbnail.h"
+#include "clipboard/history.h"
 
 static void clipResetBaseline(void) {
     id pb = clipCurrentPasteboard();
@@ -201,7 +202,7 @@ static dispatch_queue_t clipWorker(void) {
 }
 
 static void clipCaptureIfChanged(bool catchUp) {
-    if (clip.paused || sessionLocked || quitting || clip.captureBusy)
+    if (history.opening || clip.paused || sessionLocked || quitting || clip.captureBusy)
         return;
     id pb = clipCurrentPasteboard();
     if (!pb)
@@ -252,6 +253,8 @@ static void clipCaptureIfChanged(bool catchUp) {
             // Select newest item on initial open unless the user already interacted or searched.
             uint64_t keepID = (clip.visible && (clip.userMoved || clip.query[0])) ? clipSelectedID() : 0;
             clipInsertItem(built, keepID);
+            if (built->id && !built->deferred)
+                historySave(&clip.items[0]);
             free(built);
             if (clip.visible && clip.listView) {
                 if (!keepID)
@@ -275,6 +278,11 @@ static void clipCaptureIfChanged(bool catchUp) {
 static void clipScheduleCaptureIfChanged(void) { clipCaptureIfChanged(true); }
 
 static void loadClipboardPreference(id preferences) {
+    id saved = ONE(id, preferences, "objectForKey:", id, STR("ClipboardPersistence"));
+    history.enabled = !saved || MSG(BOOL, saved, "boolValue");
+    history.days = ONE(long, preferences, "integerForKey:", id, STR("ClipboardRetentionDays"));
+    if (history.days < 1 || history.days > 3650)
+        history.days = 7;
     id clipPref = ONE(id, preferences, "objectForKey:", id, STR("ClipboardHistoryEnabled"));
     clip.paused = clipPref ? !MSG(BOOL, clipPref, "boolValue") : false;
 }
@@ -499,6 +507,14 @@ static void clipCommitSelection(bool paste) {
         clipClosePanel(true);
         return;
     }
+    for (int i = 0; i < clip.count; i++) {
+        ClipItem *it = &clip.items[i];
+        if (it->deferred && (clip.marked ? clipMarkIndex(it->id) >= 0 : it->id == clipSelectedID())) {
+            historyRequestImages(it);
+            clipShowError(it->failed ? "Image unavailable" : "Loading image — try again when ready");
+            return;
+        }
+    }
     for (int i = 0; before && i < clip.count; i++) {
         const ClipItem *backup = &clip.items[i];
         if (backup->completeChangeCount == before) {
@@ -558,4 +574,53 @@ static void toggleClipboardPause(id self, SEL action, id sender) {
         startClipboard();
     }
     ONE(void, sender, "setState:", long, !clip.paused ? 1 : 0);
+}
+
+static void historyControl(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    long tag = MSG(long, sender, "tag");
+    id defaults = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    if (tag > 0) {
+        history.days = tag;
+        ((void (*)(id, SEL, long, id))objc_msgSend)(defaults, sel_registerName("setInteger:forKey:"), tag,
+                                                    STR("ClipboardRetentionDays"));
+        id menu = GET(sender, "menu");
+        for (long i = 1; i <= 4; i++) {
+            id choice = ONE(id, menu, "itemAtIndex:", long, i);
+            ONE(void, choice, "setState:", long, choice == sender);
+        }
+        if (history.ready)
+            historyExpire();
+        return;
+    }
+    ONE(void, history.menuItem, "setTitle:", id, STR("Clipboard Storage"));
+    clipResetBaseline();
+    if (!tag) {
+        history.enabled = !history.enabled;
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(defaults, sel_registerName("setBool:forKey:"), history.enabled,
+                                                    STR("ClipboardPersistence"));
+        ONE(void, sender, "setState:", long, history.enabled);
+        if (history.enabled) {
+            historyStart();
+            return;
+        }
+    }
+    clipCancelPaste();
+    clipClosePanel(false);
+    while (clip.count)
+        clipRemoveAt(clip.count - 1);
+    clipRebuildFilter(0);
+    history.generation++;
+    history.ready = history.opening = false;
+    if (history.timer) {
+        dispatch_source_cancel(history.timer);
+        dispatch_release(history.timer);
+        history.timer = NULL;
+    }
+    dispatch_async(historyQueue(), ^{
+      if (!orbitHistoryEdit(0, -1))
+          historyReport("Clipboard Storage — Clear Failed");
+    });
+    historyStart();
 }

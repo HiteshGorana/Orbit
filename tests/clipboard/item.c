@@ -45,7 +45,15 @@ int main(void) {
     assert(!clipMapImage(&missing, bytes, directory) && !missing.data);
     assert(!clipMapImage(&missing, NULL, "/tmp") && !missing.data);
     assert(first.mapped && second.mapped && !memcmp(first.digest, second.digest, sizeof first.digest));
+    first.type = second.type = "public.png";
+    ClipItemSnap sa = {&first, 1}, sb = {&second, 1};
+    ClipItem stored = {.snaps = &sa, .snapCount = 1}, live = {.snaps = &sb, .snapCount = 1};
+    first.storedLength = MSG(size_t, first.data, "length");
     MSG(void, first.data, "release");
+    first.data = NULL;
+    assert(clipItemsEqual(&stored, &live));
+    first.storedLength++;
+    assert(!clipItemsEqual(&stored, &live));
     assert(ONE(BOOL, bytes, "isEqualToData:", id, second.data));
     MSG(void, second.data, "release");
     ClipItem a = snapshot("Orbit"), b = snapshot("Orbit"), c = snapshot("other");

@@ -100,6 +100,14 @@ static void updateTilingPreview(void) {
     ONE(void, setup.tilingLabel, "setStringValue:", id, STR(setup.result.automatic ? "Pause Tiling" : "Resume Tiling"));
 }
 
+static void updateClipboardHint(void) {
+    long days = setup.request.retentionDays ? setup.request.retentionDays : 7;
+    char hint[80];
+    snprintf(hint, sizeof hint, "Encrypted on this Mac for %ld day%s.", days, days == 1 ? "" : "s");
+    ONE(void, setup.clipboardHint, "setStringValue:", id,
+        STR(setup.result.saveClipboard ? hint : "History clears when you quit."));
+}
+
 static void renderReady(void) {
     bool replay = setup.request.mode == SetupReplay;
     centered("You’re ready to go.", setup.step == 3 ? 265 : 252, 22, .3);
@@ -121,9 +129,11 @@ static void renderReady(void) {
     if (!replay) {
         uiDivider(setup.view, CGRectMake(286, 86, 1, 143));
         if (ORBIT_INSTALLABLE && CLS("SMAppService"))
-            setupSwitch("Start at login", Login, 192, setup.result.login);
-        setupSwitch("Enable automatic tiling", Automatic, 146, setup.result.automatic);
-        caption(setup.view, "Arranges your open windows.", CGRectMake(320, 122, 230, 20), 13, -1);
+            setupSwitch("Start at login", Login, 201, setup.result.login);
+        setupSwitch("Enable automatic tiling", Automatic, 165, setup.result.automatic);
+        setupSwitch("Save clipboard history", SaveClipboard, 126, setup.result.saveClipboard);
+        setup.clipboardHint = caption(setup.view, "", CGRectMake(320, 102, 250, 20), 13, -1);
+        updateClipboardHint();
     }
     centered(isPreview() ? "Preview only. Start " ORBIT_NAME " closes this window without saving."
                          : "Click the workspace number in the menu bar to find " ORBIT_NAME ".",

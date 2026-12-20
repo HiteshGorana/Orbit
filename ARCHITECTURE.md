@@ -60,7 +60,8 @@ a starter configuration without overwriting the user's TOML.
 A first launch with an invalid file can still offer defaults. A returning user
 who has lost Accessibility access gets the access-only flow. Canceling setup exits
 before manager startup. Accepted first-launch choices travel in `SetupResult`
-until the manager reaches `saveSetup`. This avoids marking setup complete when
+until recovery starts. The manager applies the clipboard choice before building the menu
+so its checkmark and storage worker agree, then commits the remaining choices in `saveSetup`. This avoids marking setup complete when
 shortcut registration or recovery startup fails.
 
 ## Manager lifecycle
@@ -153,6 +154,18 @@ and computes SHA-256 digests. Immutable NSData objects own read-only mappings
 until the last history, rollback or paste reference is released. Digest and
 length checks avoid paging old image payloads into the manager during insertion.
 The history tracks mapped image and in-memory payload budgets separately.
+
+Persistence defaults to seven days unless disabled or configured otherwise.
+When enabled, `clipboard/history.h` retains immutable representations on the main queue
+and sends them to a separate serial queue. `clipboard/History.swift` bridges to CryptoKit,
+Security and SQLite. The bundle identifier scopes both the Keychain service and
+`~/Library/Application Support/<bundle identifier>/Clipboard/history.sqlite`.
+One transaction reconciles retained IDs and inserts the new encrypted row. The manager
+drains this queue on quit. Restore checks the history generation before publishing
+rows. Restored images retain lengths and digests for equality. Visible rows request
+image data by random token and ignore results for removed or replaced entries.
+Restored entries have no live pasteboard generation and cannot serve as rollback data.
+
 The worker can also map a bounded PNG for outgoing paste. The original snapshot
 stays separate for rollback.
 A copy can contain several items with several

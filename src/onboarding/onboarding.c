@@ -35,10 +35,11 @@ enum SetupAction {
     Finish,
     Cancel,
     Login,
-    Automatic
+    Automatic,
+    SaveClipboard
 };
 static struct {
-    id window, target, view, timer, icons[3], cards[2], radios[2], tilingLabel;
+    id window, target, view, timer, icons[3], cards[2], radios[2], tilingLabel, clipboardHint;
     enum SetupPage page;
     SetupRequest request;
     SetupResult result;
@@ -146,6 +147,10 @@ static void chooseSetup(id self, SEL selector, id sender) {
         setup.result.automatic = MSG(long, sender, "state") == 1;
         updateTilingPreview();
         break;
+    case SaveClipboard:
+        setup.result.saveClipboard = MSG(long, sender, "state") == 1;
+        updateClipboardHint();
+        break;
     case Finish:
         if (setup.request.mode != SetupReplay && !setupHasAccess()) {
             setupPage(Access);
@@ -175,7 +180,8 @@ SetupResult runOnboarding(SetupRequest request) {
     setup.selectStarter = !request.validFile;
     setup.fileSpaces = request.config->n;
     setup.fileBindings = request.config->count;
-    setup.result = (SetupResult){.automatic = true, .login = request.loginEnabled};
+    setup.result = (SetupResult){
+        .automatic = true, .login = request.loginEnabled, .saveClipboard = !request.sessionOnly};
     Class cls = CLS("OrbitWelcome");
     if (!cls) {
         cls = objc_allocateClassPair(CLS("NSObject"), "OrbitWelcome", 0);

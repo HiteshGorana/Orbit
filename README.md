@@ -79,7 +79,7 @@ For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local
 
 Click the workspace number in the menu bar to **Pause Tiling**, replay **Welcome to Orbit…** or quit.
 
-> **Privacy** — [Clipboard recording](docs/clipboard.md) starts enabled. Unmarked secrets can appear in memory until you quit. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](docs/screenshots.md).
+> **Privacy** — [Clipboard recording](docs/clipboard.md) starts enabled. Unmarked secrets can appear in history. Orbit saves encrypted copies for seven days by default. Change retention or disable saving under **Preferences → Clipboard Storage**. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](docs/screenshots.md).
 
 ## Essential shortcuts
 

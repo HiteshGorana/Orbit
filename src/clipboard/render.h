@@ -20,6 +20,7 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     if (clip.preview) {
         int idx = clip.filtered[clip.selected];
         ClipItem *it = &clip.items[idx];
+        historyRequestImages(it);
         CGRect pr = CGRectInset(bounds, 10, 8);
         id bg = ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16);
         MSG(void, bg, "setFill");
@@ -59,6 +60,7 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
         if (fi >= clip.filteredCount)
             break;
         ClipItem *it = &clip.items[clip.filtered[fi]];
+        historyRequestImages(it);
         double y = bounds.size.height - 4 - (row + 1) * ClipRowH;
         CGRect rr = CGRectMake(8, y + 2, bounds.size.width - 16, ClipRowH - 4);
         int order = clipMarkIndex(it->id);

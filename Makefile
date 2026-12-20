@@ -1,6 +1,6 @@
 CC = xcrun clang
 FLAGS = -std=c17 -D_DARWIN_C_SOURCE -fblocks -Wall -Wextra -Werror -Wno-deprecated-declarations -Isrc -Ivendor -O2
-LIBS = -framework CoreMedia -framework CoreVideo -framework CoreText -framework ImageIO -framework Cocoa -framework ServiceManagement -framework Carbon -framework ApplicationServices -lobjc
+LIBS = -L$(shell xcrun --show-sdk-path)/usr/lib/swift -lsqlite3 -framework Security -framework CoreMedia -framework CoreVideo -framework CoreText -framework ImageIO -framework Cocoa -framework ServiceManagement -framework Carbon -framework ApplicationServices -lobjc
 SIGN_IDENTITY ?= Logid-C Dev
 OUT = build
 APP = $(OUT)/Orbit.app
@@ -21,6 +21,16 @@ WORKER_TEST_SOURCES := $(filter-out src/main.c src/screenshots/capture.c,$(SOURC
 
 all: $(BIN)
 
+HISTORY = $(OUT)/history.o
+$(HISTORY): src/clipboard/History.swift Makefile
+	@mkdir -p "$(OUT)"
+	@set -eu; for arch in arm64 x86_64; do \
+		xcrun swiftc -parse-as-library -O -target $$arch-apple-macosx14.0 -c $< -o "$(OUT)/history-$$arch.o"; \
+	done
+	xcrun lipo -create $(OUT)/history-arm64.o $(OUT)/history-x86_64.o -output $@
+
+$(BIN) release-executable dev-executable clipboard-test clipboard-bench live-test latency framework-test lifecycle-test overview-test: $(HISTORY)
+
 .PHONY: onboarding
 onboarding: local-build
 	"build/Orbit Local.app/Contents/MacOS/Orbit" --preview-onboarding
@@ -34,7 +44,7 @@ $(BIN): $(SOURCES) $(HEADERS) vendor/toml.* Info.plist $(RESOURCES) Makefile
 	mkdir -p "$$app/Contents/MacOS" "$$app/Contents/Resources"; \
 	cp Info.plist "$$app/Contents/"; \
 	cp $(RESOURCES) "$$app/Contents/Resources/"; \
-	$(CC) $(FLAGS) $(SOURCES) vendor/toml.c $(LIBS) -o "$$app/Contents/MacOS/Orbit"; \
+	$(CC) $(FLAGS) $(SOURCES) $(HISTORY) vendor/toml.c $(LIBS) -o "$$app/Contents/MacOS/Orbit"; \
 	codesign --force --sign "$(SIGN_IDENTITY)" --identifier local.orbit.manager "$$app"; \
 	codesign --verify --strict "$$app"; \
 	mkdir -p "$(@D)" "$(APP)/Contents/_CodeSignature" "$(APP)/Contents/Resources"; \
@@ -94,13 +104,13 @@ architecture-test:
 .PHONY: clipboard-bench
 clipboard-bench:
 	mkdir -p $(OUT)
-	$(CC) $(FLAGS) tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(LIBS) -o $(OUT)/clipboard-bench
+	$(CC) $(FLAGS) tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(LIBS) -o $(OUT)/clipboard-bench
 	$(OUT)/clipboard-bench --measure
 
 .PHONY: clipboard-test
 clipboard-test:
 	mkdir -p $(OUT)
-	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(LIBS) -o $(OUT)/clipboard-test
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(LIBS) -o $(OUT)/clipboard-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/clipboard-test
 
 .PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test
@@ -151,7 +161,7 @@ verify: test
 
 .PHONY: live-test
 live-test: all
-	$(CC) $(FLAGS) tests/integration/live.c $(MANAGER_TEST_SOURCES) $(LIBS) -o build/live
+	$(CC) $(FLAGS) tests/integration/live.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(LIBS) -o build/live
 	build/live
 
 # Measure the existing processes without rebuilding or relaunching the app.
@@ -166,7 +176,7 @@ idle-test:
 .PHONY: latency
 latency:
 	mkdir -p build
-	$(CC) $(FLAGS) -DLATENCY tests/integration/live.c $(PROFILE_SOURCES) $(LIBS) -o build/latency
+	$(CC) $(FLAGS) -DLATENCY tests/integration/live.c $(PROFILE_SOURCES) $(HISTORY) $(LIBS) -o build/latency
 	build/latency
 
 .PHONY: scale
@@ -197,13 +207,13 @@ framework-test lifecycle-test:
 	mkdir -p build/frameworks
 	$(CC) -dynamiclib -framework AppKit tests/integration/frameworks/accessory.m -o build/frameworks/accessory.dylib
 	xcrun swiftc tests/integration/frameworks/fixture.swift -o build/frameworks/native
-	$(CC) $(FLAGS) -Wno-unused-function -DLATENCY -DFRAMEWORKS tests/integration/live.c $(PROFILE_SOURCES) $(LIBS) -o build/frameworks/check
+	$(CC) $(FLAGS) -Wno-unused-function -DLATENCY -DFRAMEWORKS tests/integration/live.c $(PROFILE_SOURCES) $(HISTORY) $(LIBS) -o build/frameworks/check
 	python3 tests/integration/frameworks/run.py $(FRAMEWORKS)
 
 .PHONY: overview-test
 overview-test:
 	mkdir -p $(OUT)
-	$(CC) $(FLAGS) tests/tiling/overview.c $(MANAGER_TEST_SOURCES) $(LIBS) -o $(OUT)/overview-test
+	$(CC) $(FLAGS) tests/tiling/overview.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(LIBS) -o $(OUT)/overview-test
 	$(OUT)/overview-test
 
 .PHONY: capture-test
@@ -286,7 +296,7 @@ release package:
 
 release-executable:
 	$(CC) $(FLAGS) -DORBIT_RELEASE $(CHANNEL_FLAGS) -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
-		$(SOURCES) vendor/toml.c $(LIBS) -F"$(SPARKLE)" -framework Sparkle \
+		$(SOURCES) $(HISTORY) vendor/toml.c $(LIBS) -F"$(SPARKLE)" -framework Sparkle \
 		-Wl,-rpath,@executable_path/../Frameworks -o "$(APP_BINARY)"
 
 .PHONY: dev dev-build dev-executable local-build watch stop restart reset-local
@@ -300,4 +310,21 @@ dev-build:
 	python3 scripts/release.py dev-build
 
 dev-executable:
-	$(CC) $(FLAGS) $(CHANNEL_FLAGS) $(SOURCES) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"
+	$(CC) $(FLAGS) $(CHANNEL_FLAGS) $(SOURCES) $(HISTORY) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"
+
+.PHONY: history-test history-bench
+$(OUT)/history-tests: src/clipboard/History.swift tests/clipboard/HistoryTests.swift Makefile
+	@mkdir -p "$(OUT)"
+	xcrun swiftc -parse-as-library -O $(filter %.swift,$^) -o $@
+
+history-test: $(OUT)/history-tests $(OUT)/history-bridge
+	$(OUT)/history-tests
+	@set -eu; dir=$$(mktemp -d "$(OUT)/fixture.XXXXXX"); $(OUT)/history-bridge "$$dir"; rmdir "$$dir"
+
+history-bench: $(OUT)/history-tests
+	$(OUT)/history-tests --measure
+
+$(OUT)/history-bridge: src/clipboard/History.swift tests/clipboard/history_bridge.c src/clipboard/item.c $(HEADERS) Makefile
+	@mkdir -p "$(OUT)"
+	xcrun swiftc -parse-as-library -target $$(uname -m)-apple-macosx14.0 -D HISTORY_FIXTURE -c $< -o $(OUT)/history-fixture.o
+	$(CC) $(FLAGS) tests/clipboard/history_bridge.c src/clipboard/item.c $(OUT)/history-fixture.o $(LIBS) -o $@

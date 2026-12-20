@@ -173,7 +173,10 @@ int main(int argc, char **argv) {
     }
     app = GET(CLS("NSApplication"), "sharedApplication");
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
+    loadClipboardPreference(preferences);
     SetupRequest request = {.mode = resumeSetup ? SetupAfterInstall : SetupFirstLaunch,
+                            .sessionOnly = !history.enabled,
+                            .retentionDays = history.days,
                             .config = &cfg,
                             .configPath = missing ? NULL : path,
                             .validFile = validFile};

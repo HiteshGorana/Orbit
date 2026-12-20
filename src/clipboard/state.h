@@ -2,7 +2,7 @@
 #include "clipboard/item.h"
 
 enum {
-    ClipMax = 200,
+    ClipMax = 1000,
     ClipMaxImages = 100,
     ClipMaxPasteImages = 20,
     ClipMaxTextBytes = 64 * 1024,
@@ -26,6 +26,7 @@ enum {
 static struct {
     ClipItem items[ClipMax];
     int count;
+    size_t imageBudget;
     int filtered[ClipMax];
     int filteredCount;
     int selected;

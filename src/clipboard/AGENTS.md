@@ -8,6 +8,7 @@ pasteboard ownership checks, activation tracking and delayed paste.
 - `state.h` defines manager state. `item.c` owns image mappings, item cleanup, equality and search matching.
 - `snapshot.h` filters pasteboard types and copies immutable format data.
 - `storage.h` handles retention and deduplication. `search.h` filters the visible list.
+- `history.h` owns persistence preferences and lazy image requests. `History.swift` owns SQLite, Keychain and CryptoKit.
 - `paste_formats.h` builds pasteboard representations from stored items.
 - `panel_lifecycle.h`, `keyboard.h` and `list_events.h` handle panel interactions.
 - `layout.h`, `render.h` and `thumbnail.h` control presentation.
@@ -15,7 +16,7 @@ pasteboard ownership checks, activation tracking and delayed paste.
 ## Preserve these invariants
 
 - Read through `clipCurrentPasteboard` so isolated fixtures can supply a private board.
-- Keep image mapping and hashing on the clipboard worker. Check the image and memory budgets independently.
+- Keep image mapping and hashing on the capture or history worker. Check the image and memory budgets independently.
 - Keep concealed, transient and auto-generated content out of history.
 - Preserve item boundaries and representations. A display label cannot reconstruct a copy.
 - Recheck the generation after reading. Discard stale asynchronous results.
@@ -28,5 +29,5 @@ pasteboard ownership checks, activation tracking and delayed paste.
 ## Regression coverage
 
 See [test guidance](../../tests/AGENTS.md) and follow root approval rules.
-Add cases in `tests/clipboard/clipboard.c`. For paste changes, cover an intervening
+Use disposable stores and keys for persistence fixtures. Add panel cases in `tests/clipboard/clipboard.c`. For paste changes, cover an intervening
 copy, an incomplete snapshot and a destination change.

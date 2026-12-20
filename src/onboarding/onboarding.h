@@ -9,6 +9,8 @@ typedef struct {
     const char *configPath; // NULL when no configuration file was found.
     bool validFile;
     bool loginEnabled;
+    bool sessionOnly;
+    long retentionDays;
 } SetupRequest;
 
 typedef struct {
@@ -16,6 +18,7 @@ typedef struct {
     bool preferStarter; // Explicit choice to ignore an existing file.
     bool automatic;
     bool login;
+    bool saveClipboard;
 } SetupResult;
 
 // Returned binding belongs to config and is valid until reload.

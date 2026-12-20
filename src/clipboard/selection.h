@@ -29,6 +29,7 @@ static void clipTogglePin(void) {
     clip.userMoved = true;
     int idx = clip.filtered[clip.selected];
     clip.items[idx].pinned = !clip.items[idx].pinned;
+    historyEdit(clip.items[idx].token, clip.items[idx].pinned);
     if (clip.listView)
         ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
 }
@@ -39,6 +40,7 @@ static void clipDeleteSelected(void) {
     int idx = clip.filtered[clip.selected];
     if (clipMarkIndex(clip.items[idx].id) >= 0)
         clipToggleMark();
+    historyEdit(clip.items[idx].token, -1);
     clipRemoveAt(idx);
     clipRebuildFilter(0);
     if (clip.filteredCount == 0)

@@ -7,6 +7,8 @@ static void beginSession(void) {
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV1"), NULL, kCFPreferencesCurrentApplication);
 }
 static void finishSession(void) {
+    if (history.queue)
+        dispatch_sync(history.queue, ^{});
     CFDictionaryRef data = saveDesktops();
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
     if (data)
@@ -188,6 +190,10 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
         startupError("Orbit couldn’t start window recovery.");
         return 5;
     }
+    // The menu reads this preference to initialize its checkmark and the history worker.
+    if (choices)
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"),
+                                                    choices->saveClipboard, STR("ClipboardPersistence"));
     menu();
     if (choices) {
         saveSetup(*choices);
@@ -195,6 +201,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
           showMenuHint();
         });
     }
+    historyStart();
     startClipboard();
     startDesktops();
     beginSession();

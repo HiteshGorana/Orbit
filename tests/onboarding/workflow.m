@@ -69,6 +69,13 @@ static void walkthrough(void) {
     checkTitle(@"Switch back", 260, 122);
     click(@"Show Me");
     checkTitle(@"You’re ready to go.", 265, 184);
+    NSSwitch *save = nil;
+    for (NSView *view in page().subviews)
+        if ([view isKindOfClass:NSSwitch.class] && [view.accessibilityLabel isEqual:@"Save clipboard history"])
+            save = (NSSwitch *)view;
+    assert(save && save.state == NSControlStateValueOn);
+    save.state = NSControlStateValueOff;
+    [save sendAction:save.action to:save.target];
     click(@"Start Orbit");
 }
 
@@ -93,6 +100,8 @@ int main(void) {
                                                }];
             SetupResult result = runOnboarding(request);
             assert(result.accepted == (i == 0) && !result.preferStarter);
+            if (result.accepted)
+                assert(!result.saveClipboard);
             assert(!onboardingHandlesKey(NULL) && !NSApp.modalWindow);
             assert(practiceBinding(&config, "move-node-to-workspace", "2"));
         }

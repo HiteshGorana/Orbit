@@ -15,6 +15,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `test` | Architecture and the seven feature targets below, including a signed build |
 | `config-test` | Signed CLI plus sanitizer checks for malformed TOML, bounds and reload |
 | `scratchpad-test` | Temporary note files, UTF-8 counts, size limits and failed reads and writes |
+| `history-test` | Disposable SQLite database and key, crash recovery, authenticated reads, lazy image restore and expiry |
 | `item-test` | Clipboard UTF-8, equality and partial snapshot cleanup without a panel |
 | `onboarding-test` | Starter and imported practice bindings without opening setup |
 | `tiling-test` | Isolated tree and geometry checks, then simulated windows, shortcuts and session restore |
@@ -38,6 +39,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 - `scale` and `soak-test` exercise simulated workloads. The latter includes image processing.
 - `idle-test` samples an existing manager and recovery worker.
 - `perf-report` includes live latency, scale, soak and optional idle measurements.
+- `history-bench` measures clean reopen, recovery and peak reader RSS with 1,000 synthetic rows including 100 image blobs. It skips Keychain, panel and pasteboard access.
 - `clipboard-bench` uses the clipboard harness, including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
 
 ## Adding a regression
