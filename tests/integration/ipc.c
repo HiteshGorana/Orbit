@@ -47,11 +47,15 @@ static void checkRecovery(void) {
         assert(writes == (failures == 2 ? 0 : 4));
     }
     failedList = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+    failures = 1;
+    lists = ids = writes = 0;
+    recover(batch, 1);
+    assert(lists == 2 && ids == 2 && writes == 2 && CFGetRetainCount(failedList) == 1);
     failures = 2;
     for (int n = 1; n <= 2; n++) {
         lists = ids = writes = 0;
         recover(batch, n);
-        assert(lists == n && !ids && !writes && CFGetRetainCount(failedList) == 1);
+        assert(lists == 2 && !ids && !writes && CFGetRetainCount(failedList) == 1);
     }
     CFRelease(failedList);
     failedList = NULL;

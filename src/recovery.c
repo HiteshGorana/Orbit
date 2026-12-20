@@ -106,9 +106,8 @@ static void recover(const Record *records, int count) {
         AXUIElementRef app = AXUIElementCreateApplication(pid);
         CFArrayRef windows = NULL;
         AXError error = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute, (CFTypeRef *)&windows);
-        // A lost first reply used to leave later records another chance.
-        // Preserve one retry for the group, independent of its size.
-        if (remaining > 1 && error == kAXErrorCannotComplete) {
+        // Give even a single parked window one chance to survive a transient AX timeout.
+        if (error == kAXErrorCannotComplete) {
             if (windows) {
                 CFRelease(windows);
                 windows = NULL;
