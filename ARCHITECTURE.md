@@ -136,14 +136,17 @@ the session generation before publishing results.
 
 `clipboard.h` polls the pasteboard change count while recording is active.
 A serial clipboard queue builds snapshots and the main queue accepts results
-into the in-memory history. A copy can contain several items with several
+into the in-memory history. Each read retains its pasteboard through validation.
+A generation change during a read triggers at most one immediate follow-up read
+per poll. A copy can contain several items with several
 formats each. Paste restoration depends on completeness and continued ownership
 of the pasteboard generation. Delayed paste also depends on the active application.
 
 ## Scratchpad
 
 The manager creates the panel on first use and retains it while hidden. The main
-queue coalesces edits for 500 ms. Closing the panel, locking the session or
+queue resets one 500 ms timer on each edit. Failed autosaves within the size limit
+retry once after one second. Closing the panel, locking the session or
 quitting flushes pending changes and removes event monitors. The storage module
 replaces the note atomically. The status button shares its attributed title with
 Pomodoro and reserves the rightmost segment for the note while visible.

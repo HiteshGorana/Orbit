@@ -120,7 +120,7 @@ Press **⌃ ⌥ N** or choose **Scratchpad** in the menu bar to open a floating 
 
 The footer shows word and character counts. Use **•••** for **Copy All**, **Clear Note** or **Hide Scratchpad**. Standard editing shortcuts work, including **⌘ Z** and **⇧ ⌘ Z** for undo and redo.
 
-Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.txt` after half a second of inactivity and when the panel closes. The file is plain text. If the footer reports that the note exceeds 256 KiB, shorten it before quitting. The last saved version stays on disk.
+Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.txt` after half a second of inactivity and when the panel closes. If an autosave fails within the size limit, Orbit retries once after one second. If the error persists, copy the note before quitting. The file is plain text. If the footer reports that the note exceeds 256 KiB, shorten it before quitting. The last saved version stays on disk.
 
 ## Default Browser
 

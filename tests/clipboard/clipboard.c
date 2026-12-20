@@ -358,6 +358,19 @@ static void testSelectionRaces(void) {
     CHECK_CLIP(!strcmp(clip.items[0].text, "between polls"));
     clipClosePanel(false);
 
+    // Replace the copy after the worker finishes but before the main queue commits it.
+    setPrivateText(testPBRef, "superseded");
+    clipScheduleCaptureIfChanged();
+    dispatch_sync(clip.worker, ^{
+                  });
+    setPrivateText(testPBRef, "latest");
+    pump(.05);
+    dispatch_sync(clip.worker, ^{
+                  });
+    pump(.05);
+    CHECK_CLIP(!clip.captureBusy && !strcmp(clip.items[0].text, "latest"));
+    CHECK_CLIP(strcmp(clip.items[1].text, "superseded"));
+
     // A deliberate selection still commits even when a new copy has not been polled.
     toggleClipboard();
     clipMoveSelection(1);

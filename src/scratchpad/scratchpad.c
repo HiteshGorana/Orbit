@@ -29,10 +29,11 @@ static struct {
     bool loaded;
     bool dirty;
     bool userMoved;
-    unsigned saveGen;
+    dispatch_source_t saveTimer;
+    bool retryAllowed;
 } scratch;
 
-static void scratchFlush(void);
+static void scratchFlush(bool retry);
 static void scratchClose(bool restoreApp);
 static void scratchOpen(void);
 static void scratchToggle(void);
@@ -60,8 +61,28 @@ static void scratchCheckLinks(void) {
         ONE(void, scratch.textView, "checkTextInDocument:", id, NULL);
 }
 
-static void scratchFlush(void) {
-    scratch.saveGen++;
+static bool scratchArmSave(unsigned delayMs, bool retry) {
+    scratch.retryAllowed = retry;
+    if (!scratch.saveTimer) {
+        scratch.saveTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+        if (!scratch.saveTimer)
+            return false;
+        dispatch_source_set_event_handler(scratch.saveTimer, ^{
+          scratchFlush(scratch.retryAllowed);
+        });
+        dispatch_resume(scratch.saveTimer);
+    }
+    dispatch_source_set_timer(scratch.saveTimer, dispatch_time(DISPATCH_TIME_NOW, delayMs * NSEC_PER_MSEC),
+                              DISPATCH_TIME_FOREVER, 0);
+    return true;
+}
+
+static void scratchFlush(bool retry) {
+    if (scratch.saveTimer) {
+        dispatch_source_cancel(scratch.saveTimer);
+        dispatch_release(scratch.saveTimer);
+        scratch.saveTimer = NULL;
+    }
     if (!scratch.dirty || !scratch.textView)
         return;
     id ns = GET(scratch.textView, "string");
@@ -69,20 +90,18 @@ static void scratchFlush(void) {
         scratch.dirty = false;
         scratchUpdateCounts();
     } else {
+        bool oversized = ONE(unsigned long, ns, "lengthOfBytesUsingEncoding:", unsigned long, 4) > ScratchMaxBytes;
         ONE(void, scratch.countLabel, "setStringValue:", id,
-            STR(ONE(unsigned long, ns, "lengthOfBytesUsingEncoding:", unsigned long, 4) > ScratchMaxBytes
-                    ? "Not saved · 256 KB limit"
-                    : "Couldn’t save note"));
+            STR(oversized ? "Not saved · 256 KB limit" : "Couldn’t save note"));
+        if (retry && !oversized)
+            scratchArmSave(1000, false);
     }
 }
 
 static void scratchScheduleSave(void) {
     scratch.dirty = true;
-    unsigned gen = ++scratch.saveGen;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ScratchSaveDelayMs * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-      if (gen == scratch.saveGen && scratch.dirty)
-          scratchFlush();
-    });
+    if (!scratchArmSave(ScratchSaveDelayMs, true))
+        scratchFlush(false);
 }
 
 // A failed read must never turn into a blank note that overwrites the original.
@@ -166,6 +185,8 @@ static void scratchTextDidChange(id self, SEL cmd, id note) {
     (void)self;
     (void)cmd;
     (void)note;
+    if (!scratch.loaded)
+        return;
     scratchUpdateCounts();
     scratchScheduleSave();
 }
@@ -193,7 +214,7 @@ static void scratchMenuClear(id self, SEL cmd, id sender) {
     ONE(void, scratch.textView, "delete:", id, NULL);
     scratchUpdateCounts();
     scratch.dirty = true;
-    scratchFlush();
+    scratchFlush(false);
 }
 
 static void scratchMenuHide(id self, SEL cmd, id sender) {
@@ -486,7 +507,7 @@ static void scratchOpen(void) {
 }
 
 static void scratchClose(bool restoreApp) {
-    scratchFlush();
+    scratchFlush(false);
     if (!scratch.visible)
         return;
     scratch.visible = false;

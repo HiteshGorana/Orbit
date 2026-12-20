@@ -471,11 +471,18 @@ static void checkScratchpad(id entries) {
     waitForDisplay(.7);
     id data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
     assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯"), "dataUsingEncoding:", unsigned long, 4)));
+    assert(!unlink(path) && !mkdir(path, 0700));
+    ONE(void, text, "insertText:", id, STR("?"));
+    waitForDisplay(.7);
+    assert(!rmdir(path));
+    waitForDisplay(1.1);
+    data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
+    assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯?"), "dataUsingEncoding:", unsigned long, 4)));
     ONE(void, text, "insertText:", id, STR("!"));
     scratchpadClose();
     assert(!scratchpadWidth() && !MSG(BOOL, panel, "isVisible"));
     data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
-    assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯!"), "dataUsingEncoding:", unsigned long, 4)));
+    assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯?!"), "dataUsingEncoding:", unsigned long, 4)));
     assert(runBuiltin(&scratchpadBinding));
     waitForDisplay(.1);
     assert(MSG(BOOL, panel, "isVisible"));
@@ -595,7 +602,8 @@ int main(void) {
         assert(rows[2].pids[0] == 202 && rows[2].pids[1] == 303);
         memset(wins, 0, 5 * sizeof *wins);
         n = 0;
-        cfg.n = 3;
+        assert(workspaceSnapshot(rows, SPACES) == 2); // Empty dynamic workspaces disappear.
+        cfg.n = cfg.persistent = 3;
         strlcpy(boundMode, "main", sizeof boundMode);
         transitionsDisabled = true;
         toggleSwitcher();

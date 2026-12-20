@@ -211,7 +211,7 @@ static dispatch_queue_t clipWorker(void) {
     return clip.worker;
 }
 
-static void clipScheduleCaptureIfChanged(void) {
+static void clipCaptureIfChanged(bool catchUp) {
     if (clip.paused || sessionLocked || quitting || clip.captureBusy)
         return;
     id pb = clipCurrentPasteboard();
@@ -241,6 +241,7 @@ static void clipScheduleCaptureIfChanged(void) {
 
     uint64_t gen = clip.captureGen;
     clip.captureBusy = true;
+    MSG(id, pb, "retain");
     char *appCopy = strdup(appName);
     dispatch_async(clipWorker(), ^{
       id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -254,10 +255,11 @@ static void clipScheduleCaptureIfChanged(void) {
         clip.captureBusy = false;
         if (clip.visible && !clip.userMoved && !clip.query[0])
             clipResetHint();
-        id curPB = clipCurrentPasteboard();
-        bool stillValid = ok && !quitting && !sessionLocked && !clip.paused && gen == clip.captureGen && curPB &&
-                          MSG(long, curPB, "changeCount") == cc;
-        if (stillValid) {
+        bool active =
+            !quitting && !sessionLocked && !clip.paused && gen == clip.captureGen && pb == clipCurrentPasteboard();
+        bool changed = active && MSG(long, pb, "changeCount") != cc;
+        MSG(void, pb, "release");
+        if (ok && active && !changed) {
             // Select newest item on initial open unless the user already interacted or searched.
             uint64_t keepID = (clip.visible && (clip.userMoved || clip.query[0])) ? clipSelectedID() : 0;
             clipInsertItem(built, keepID);
@@ -274,9 +276,14 @@ static void clipScheduleCaptureIfChanged(void) {
                 clipFreeItem(built);
             free(built);
         }
+        // Bound extra work during a burst. Further changes wait for the next poll.
+        if (changed && catchUp)
+            clipCaptureIfChanged(false);
       });
     });
 }
+
+static void clipScheduleCaptureIfChanged(void) { clipCaptureIfChanged(true); }
 
 static void loadClipboardPreference(id preferences) {
     id clipPref = ONE(id, preferences, "objectForKey:", id, STR("ClipboardHistoryEnabled"));
