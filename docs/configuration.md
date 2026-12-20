@@ -2,9 +2,9 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
-[Orbit Dev](development.md#development-channel) reads only `~/.orbit-dev.toml` and uses an orange badge. Its notes live in `~/Library/Application Support/Orbit Dev/scratchpad.txt`.
+Orbit reads `~/.config/orbit/config.toml`. On the first regular launch after upgrading, Orbit copies your previous configuration if the destination is missing. The original stays untouched. Edit the Orbit copy going forward. [Dev and Local](development.md#development-channel) use separate files.
 
-Stable Orbit checks `~/.aerospace.toml` first and falls back to `~/.config/aerospace/aerospace.toml`. With neither file present, Orbit uses the following defaults. To customize them, save a copy as `~/.aerospace.toml` and restart.
+Without a file, Orbit uses these defaults. To customize them, create the directory, save this example as `~/.config/orbit/config.toml` and restart.
 
 ```toml
 persistent-workspaces = ["1", "2"]
@@ -24,7 +24,7 @@ alt-shift-semicolon = "mode service"
 esc = ["reload-config", "mode main"]
 ```
 
-If you import an AeroSpace configuration, include at least one shortcut in `[mode.main.binding]`. To inspect the parsed bindings without registering shortcuts, run this from the repository root after building.
+If you import a configuration, include at least one shortcut in `[mode.main.binding]`. To inspect the parsed bindings without registering shortcuts, run this from the repository root after building.
 
 ```sh
 build/Orbit.app/Contents/MacOS/Orbit --check-config
@@ -58,7 +58,7 @@ Press **⌃ ⌥ N** or choose **Scratchpad** in the menu bar to open a floating 
 
 The footer shows word and character counts. Use **•••** for **Copy All**, **Clear Note** or **Hide Scratchpad**. Standard editing shortcuts work, including **⌘ Z** and **⇧ ⌘ Z** for undo and redo.
 
-Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.txt` after half a second of inactivity and when the panel closes. The file is plain text and separate from AeroC’s note. If the footer reports that the note exceeds 256 KiB, shorten it before quitting. The last saved version stays on disk.
+Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.txt` after half a second of inactivity and when the panel closes. The file is plain text. If the footer reports that the note exceeds 256 KiB, shorten it before quitting. The last saved version stays on disk.
 
 ## Default Browser
 

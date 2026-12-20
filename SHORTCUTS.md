@@ -1,6 +1,6 @@
 # Orbit Keyboard Shortcuts
 
-Default and built-in keyboard shortcuts for Orbit. Window management bindings are configured in `~/.aerospace.toml` (or `~/.config/aerospace/aerospace.toml`).
+Default and built-in keyboard shortcuts for Orbit. Window management bindings are configured in `~/.config/orbit/config.toml`.
 
 ## First launch
 

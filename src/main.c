@@ -1,3 +1,4 @@
+#include "app/config_path.h"
 #include "orbit.h"
 #include "onboarding/onboarding.h"
 #include <ctype.h>
@@ -112,18 +113,24 @@ int main(int argc, char **argv) {
     const char *home = getenv("HOME");
     if (!home)
         return 1;
-#ifdef ORBIT_DEV
-    snprintf(path, sizeof path, "%s/.orbit-dev.toml", home);
-#else
-    snprintf(path, sizeof path, "%s/.aerospace.toml", home);
-    if (access(path, F_OK) && errno == ENOENT)
-        snprintf(path, sizeof path, "%s/.config/aerospace/aerospace.toml", home);
-#endif
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
+    preferences = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    bool migrate = ORBIT_INSTALLABLE && !check && !smoke && !previewSetup &&
+                   !ONE(BOOL, preferences, "boolForKey:", id, STR("ConfigPathMigrated"));
+    if (!resolveConfigPath(path, home, migrate)) {
+        if (migrate) {
+            app = GET(CLS("NSApplication"), "sharedApplication");
+            startupError("Couldn’t prepare your Orbit configuration. Check file permissions in ~/.config.");
+        }
+        MSG(void, pool, "drain");
+        return 1;
+    }
+    if (migrate)
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), YES,
+                                                    STR("ConfigPathMigrated"));
     if (check && argc == 3)
         strlcpy(path, argv[2], sizeof path);
     bool missing = access(path, F_OK) && errno == ENOENT && !(check && argc == 3);
-    id pool = GET(CLS("NSAutoreleasePool"), "new");
-    preferences = GET(CLS("NSUserDefaults"), "standardUserDefaults");
     bool first = previewSetup || (!check && !smoke && !ONE(BOOL, preferences, "boolForKey:", id, STR("SetupComplete")));
     useStarter = missing || (!check && !first && ONE(BOOL, preferences, "boolForKey:", id, STR("PreferStarter")));
     bool validFile = load(useStarter ? NULL : path, &cfg);
@@ -164,7 +171,8 @@ int main(int argc, char **argv) {
     if (first || !AXIsProcessTrusted()) {
         if (!first)
             request.mode = SetupAccessOnly;
-        request.loginEnabled = MSG(long, GET(CLS("SMAppService"), "mainAppService"), "status") == LoginEnabled;
+        request.loginEnabled =
+            ORBIT_INSTALLABLE && MSG(long, GET(CLS("SMAppService"), "mainAppService"), "status") == LoginEnabled;
         choices = runOnboarding(request);
         if (!choices.accepted) {
             MSG(void, pool, "drain");

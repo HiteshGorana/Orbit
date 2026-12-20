@@ -16,8 +16,9 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: make -s docs-check test dev-build
+      - run: make -s docs-check test dev-build local-build
       - run: python3 tests/integration/channels.py
+      - run: python3 tests/integration/local_watch.py
 
   publish:
     needs: verify

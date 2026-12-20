@@ -15,10 +15,10 @@ Fork the repository, clone your fork and create a branch. Follow the [build inst
 
 ```sh
 export SIGN_IDENTITY=-
-make dev-build
+make local-build
 ```
 
-Run `make dev` to launch [Orbit Dev](docs/development.md#development-channel) with separate settings. Use `make onboarding` to preview setup without managing your windows. For a stable signing identity across rebuilds, see [Build and test](docs/development.md#build-and-test).
+Run `make dev` to launch [Orbit Local](docs/development.md#development-channel) with separate settings or `make watch` to rebuild on edits. Use `make onboarding` to preview setup without managing your windows. For a stable signing identity across rebuilds, see [Build and test](docs/development.md#build-and-test).
 
 ## Prepare a pull request
 

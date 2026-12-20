@@ -1,0 +1,59 @@
+"""Exercise the Local watcher without launching AppKit or signaling a real manager."""
+from pathlib import Path
+import os
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path("scripts").resolve()))
+import local
+
+
+def check(root):
+    app = root / "Orbit Local.app"
+    binary = app / "Contents/MacOS/Orbit"
+    binary.parent.mkdir(parents=True)
+    source = root / "dummy.c"
+    source.write_text("#include <unistd.h>\nint main(void) { pause(); }\n")
+    subprocess.run(["cc", source, "-o", binary], check=True)
+    launches = []
+
+    def build(stage, channel, version, identity):
+        assert channel == local.LOCAL and identity == "-"
+        if not launches:
+            launches.append("failed")
+            raise subprocess.CalledProcessError(1, "compile")
+        replacement = stage / app.name
+        replacement.mkdir()
+        return replacement
+
+    def edit(delay):
+        if len(launches) == 1:
+            assert child.poll() is None and binary.exists()
+            source.write_text("changed")
+        else:
+            raise KeyboardInterrupt
+
+    with subprocess.Popen([binary]) as child:
+        try:
+            with patch.multiple(local, BUILD=root, APP=app, build_app=build,
+                                run=lambda *args: launches.append(args)), \
+                    patch.dict(os.environ, SIGN_IDENTITY="-"), \
+                    patch.object(local, "snapshot", lambda: source.read_text()), \
+                    patch.object(local.time, "sleep", lambda delay: child.wait(timeout=5) if delay == .1 else edit(delay)):
+                assert list(local.managers()) == [child.pid]
+                try:
+                    local.watch()
+                except KeyboardInterrupt:
+                    pass
+                assert child.wait(timeout=5) == -15
+                assert launches == ["failed", ("open", "--stderr", local.LOG.absolute(), app)]
+        finally:
+            if child.poll() is None:
+                child.kill()
+
+
+with tempfile.TemporaryDirectory(dir="build") as temp:
+    check(Path(temp).resolve())
+print("Local watcher preserved the running process on failure and restarted after an edit")

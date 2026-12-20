@@ -6,7 +6,7 @@ typedef enum { SetupFirstLaunch, SetupAfterInstall, SetupPreview, SetupAccessOnl
 typedef struct {
     SetupMode mode;
     Config *config;
-    const char *configPath; // NULL when no AeroSpace file was found.
+    const char *configPath; // NULL when no configuration file was found.
     bool validFile;
     bool loginEnabled;
 } SetupRequest;

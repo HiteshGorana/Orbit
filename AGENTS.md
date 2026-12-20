@@ -1,8 +1,17 @@
 # Working on Orbit
 
 Orbit is a macOS menu bar app written in C17. It calls AppKit through the Objective-C runtime.
-Build from the repository root with `make all` to produce `build/Orbit.app`.
-See [Development](docs/development.md#build-and-test) for signing and first-launch preview instructions.
+Default to [Orbit Local](docs/development.md#development-channel) for development. Run commands from the repository root.
+
+## Local workflow
+
+- After app code, resource or build changes, automatically run `make -s local-build` once before finishing.
+  Skip documentation-only edits. If this checkout already has a watcher, verify its latest rebuild instead.
+- For a launch request use `make dev`. For continuous rebuilding use `make watch` and reuse any active watcher.
+  Use `make onboarding` for a setup preview. A build request alone should leave the desktop unchanged.
+- Only stop, reset or switch a running app when requested. Keep local changes out of installed apps.
+- Use `make all` for Stable and `make dev-build` for Dev when the task needs those identities.
+  A push to main publishes Dev after CI passes. Push or publish a Stable release only when requested.
 
 ## Before editing
 
@@ -37,7 +46,7 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 
 Run tests and benchmarks only with explicit user approval for the current task.
 Run only the approved targets. This rule overrides any other testing instructions.
-Building with `make all` and writing regression tests need no approval.
+Building with `make local-build` or `make all` and writing regression tests need no approval.
 Use disposable processes for recovery tests and private pasteboards for clipboard and screenshot tests.
 Distinguish simulated checks
 from live desktop and physical input checks.
@@ -48,10 +57,10 @@ from live desktop and physical input checks.
 - Start production include paths at `src/`. Keep C basenames unique and private headers with their owner.
 - Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](docs/development.md#lint-and-formatting).
 - Prefer event callbacks and stop timers when idle to preserve low idle CPU usage.
-- Preserve AeroSpace configuration compatibility. Keep Stable and Dev identities, signing keys and feeds separate.
+- Preserve configuration syntax and migration. Keep Local isolated from Stable and Dev settings and update feeds.
   See [Development channel](docs/development.md#development-channel).
 - Keep global shortcut registration and dispatch in `src/hotkeys.h`.
-- Keep the shared `local.aeroc.lock` in `src/manager_lifecycle.h` so Orbit and AeroC cannot manage windows simultaneously.
+- Keep the shared `local.orbit.lock` and legacy lock in `src/manager_lifecycle.h` to exclude competing managers.
 - Keep browser discovery and selection in `src/status_menu.h`. Handle both HTTP and HTTPS.
 - Keep Pomodoro controls and timer state in `src/pomodoro.h`. Use a monotonic deadline and one main-queue timer during playback.
   Keep countdown updates independent of workspace changes.

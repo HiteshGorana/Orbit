@@ -3,7 +3,7 @@
 static const char installPath[] = "/Applications/" ORBIT_NAME ".app";
 
 static bool offerInstall(void) {
-    if (setup.request.mode != SetupFirstLaunch && !isPreview())
+    if ((!ORBIT_INSTALLABLE || setup.request.mode != SetupFirstLaunch) && !isPreview())
         return false;
     if (isPreview())
         return !setup.simulatedInstall;

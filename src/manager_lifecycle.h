@@ -49,13 +49,13 @@ static void quitNotice(id self, SEL action, id note) {
     }
 }
 
-static bool isAeroSpace(id running) {
+static bool isCompetingManager(id running) {
     id name = GET(running, "bundleIdentifier");
     return name && ONE(BOOL, name, "hasPrefix:", id, STR("bobko.aerospace"));
 }
 static void track(id running) {
-    if (isAeroSpace(running)) {
-        fprintf(stderr, "Quit AeroSpace before starting Orbit.\n");
+    if (isCompetingManager(running)) {
+        fprintf(stderr, "Quit the other window manager before starting Orbit.\n");
         stop();
         return;
     }
@@ -119,24 +119,28 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace"), apps = GET(workspace, "runningApplications");
     unsigned long count = MSG(unsigned long, apps, "count");
     for (unsigned long i = 0; i < count; i++)
-        if (isAeroSpace(ONE(id, apps, "objectAtIndex:", unsigned long, i))) {
-            startupError("Quit AeroSpace before starting Orbit.");
+        if (isCompetingManager(ONE(id, apps, "objectAtIndex:", unsigned long, i))) {
+            startupError("Quit the other window manager before starting Orbit.");
             return 2;
         }
-    char lock[PATH_MAX];
-    // Share the manager lock with AeroC so both cannot tile the same windows.
-    snprintf(lock, sizeof lock, "%s/Library/Caches/local.aeroc.lock", home);
-    int managerLock = acquireManagerLock(lock);
-    if (managerLock < 0 && errno == EWOULDBLOCK) {
-        enum Handoff result = confirmHandoff();
-        if (result == HandoffCancelled)
-            return 0;
-        if (result == HandoffReady)
-            managerLock = acquireManagerLock(lock);
-    }
-    if (managerLock < 0) {
-        startupError("Orbit couldn’t lock the window manager. Check whether Orbit or AeroC is already running.");
-        return 2;
+    // Hold both descriptors until exit. Older releases only honor the second lock.
+    const char *locks[] = {"local.orbit.lock", "local.aeroc.lock"};
+    for (size_t i = 0; i < sizeof locks / sizeof *locks; i++) {
+        char lock[PATH_MAX];
+        if (snprintf(lock, sizeof lock, "%s/Library/Caches/%s", home, locks[i]) >= PATH_MAX)
+            return 2;
+        int fd = acquireManagerLock(lock);
+        if (fd < 0 && errno == EWOULDBLOCK) {
+            enum Handoff result = confirmHandoff();
+            if (result == HandoffCancelled)
+                return 0;
+            if (result == HandoffReady)
+                fd = acquireManagerLock(lock);
+        }
+        if (fd < 0) {
+            startupError("Orbit couldn’t lock the window manager. Check whether another window manager is running.");
+            return 2;
+        }
     }
     tilingPaused = choices ? !choices->automatic : ONE(BOOL, preferences, "boolForKey:", id, STR("StartPaused"));
     EventTypeSpec spec[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};

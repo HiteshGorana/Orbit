@@ -18,7 +18,7 @@ static void configOption(bool starter) {
     CGRect frame = CGRectMake(44, starter ? 94 : 154, 496, starter ? 46 : 62);
     id card = surface(setup.view, frame, 10, selected ? setupTint(.14) : uiInkColor(.035),
                       selected ? setupColor("systemBlueColor") : setupColor("separatorColor"));
-    const char *title = starter ? "Use recommended settings" : "Import AeroSpace configuration";
+    const char *title = starter ? "Use recommended settings" : "Import configuration";
     caption(setup.view, title, CGRectMake(95, starter ? 106 : 184, 310, 22), 15, .23);
     char detail[128] = "";
     if (!starter) {
@@ -120,7 +120,7 @@ static void renderReady(void) {
     caption(setup.view, "Welcome to " ORBIT_NAME "…", CGRectMake(x + 34, 94, 162, 20), 13, 0);
     if (!replay) {
         uiDivider(setup.view, CGRectMake(286, 86, 1, 143));
-        if (CLS("SMAppService"))
+        if (ORBIT_INSTALLABLE && CLS("SMAppService"))
             setupSwitch("Start at login", Login, 192, setup.result.login);
         setupSwitch("Enable automatic tiling", Automatic, 146, setup.result.automatic);
         caption(setup.view, "Arranges your open windows.", CGRectMake(320, 122, 230, 20), 13, -1);

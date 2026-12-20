@@ -22,8 +22,8 @@ WORKER_TEST_SOURCES := $(filter-out src/main.c src/screenshots/capture.c,$(SOURC
 all: $(BIN)
 
 .PHONY: onboarding
-onboarding: all
-	"$(BIN)" --preview-onboarding
+onboarding: local-build
+	"build/Orbit Local.app/Contents/MacOS/Orbit" --preview-onboarding
 
 $(BIN): $(SOURCES) $(HEADERS) vendor/toml.* Info.plist $(RESOURCES) Makefile
 	@mkdir -p "$(dir $(APP))"
@@ -127,6 +127,10 @@ recovery-test:
 	ORBIT_WORKER_EXIT=1 $(OUT)/ipc-test
 
 config-test: all
+	@set -e; for channel in STABLE DEV LOCAL; do \
+		$(CC) $(FLAGS) -DORBIT_$$channel tests/config/migration.c src/app/config_path.c -o $(OUT)/migration-test; \
+		$(OUT)/migration-test; \
+	done
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/config/reload.c $(CONFIG_SOURCES) $(LIBS) -o $(OUT)/reload-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/reload-test
 	$(BIN) --check-config tests/fixtures/example.toml >/dev/null
@@ -236,6 +240,8 @@ scratchpad-test:
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-test
 	$(CC) $(FLAGS) -DORBIT_DEV -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-dev-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-dev-test
+	$(CC) $(FLAGS) -DORBIT_LOCAL -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-local-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-local-test
 
 .PHONY: item-test coverage
 item-test:
@@ -283,12 +289,15 @@ release-executable:
 		$(SOURCES) vendor/toml.c $(LIBS) -F"$(SPARKLE)" -framework Sparkle \
 		-Wl,-rpath,@executable_path/../Frameworks -o "$(APP_BINARY)"
 
-.PHONY: dev dev-build dev-executable
-dev: dev-build
-	open "build/Orbit Dev.app"
+.PHONY: dev dev-build dev-executable local-build watch stop restart reset-local
+dev restart watch stop reset-local:
+	python3 scripts/local.py $@
 
-dev-build:
+local-build:
 	python3 scripts/release.py local
 
+dev-build:
+	python3 scripts/release.py dev-build
+
 dev-executable:
-	$(CC) $(FLAGS) -DORBIT_DEV $(SOURCES) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"
+	$(CC) $(FLAGS) $(CHANNEL_FLAGS) $(SOURCES) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"

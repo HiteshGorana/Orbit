@@ -205,7 +205,7 @@ static BOOL reopenOrbit(id self, SEL action, id sender, BOOL visible) {
 }
 
 #include "app/welcome_hint.h"
-#ifdef ORBIT_DEV
+#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
 #include <spawn.h>
 extern char **environ;
 
@@ -214,27 +214,36 @@ static bool stableInstalled(void) {
     return ONE(BOOL, GET(bundle, "bundleIdentifier"), "isEqualToString:", id, STR(OTHER_ID));
 }
 
-static void switchToStable(id self, SEL action, id sender) {
-    (void)self;
-    (void)action;
-    (void)sender;
-    if (!stableInstalled())
-        return;
+static void launchAfterExit(char *bundle, char *log, bool reset) {
     // Older stable builds cannot wait for our manager lock. Launch only after normal exit.
     char pid[32];
     snprintf(pid, sizeof pid, "%d", getpid());
     char *args[] = {"/bin/sh",
                     "-c",
                     "i=0; while kill -0 \"$1\" 2>/dev/null; do i=$((i+1)); [ $i -lt 100 ] || exit 1; "
-                    "/bin/sleep 0.1; done; exec /usr/bin/open /Applications/Orbit.app",
+                    "/bin/sleep 0.1; done; "
+                    "if [ \"$4\" = reset ]; then /usr/bin/defaults delete local.orbit.local || exit 1; fi; "
+                    "if [ -n \"$3\" ]; then exec /usr/bin/open --stderr \"$3\" \"$2\"; fi; exec /usr/bin/open \"$2\"",
                     "orbit-switch",
                     pid,
+                    bundle,
+                    log,
+                    reset ? "reset" : "",
                     NULL};
     pid_t child;
     if (!posix_spawn(&child, args[0], NULL, NULL, args, environ))
         stop();
 }
+static void switchToStable(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    if (!stableInstalled())
+        return;
+    launchAfterExit("/Applications/Orbit.app", "", false);
+}
 #endif
+#include "app/local_menu.h"
 static void menu(void) {
     item = ONE(id, GET(CLS("NSStatusBar"), "systemStatusBar"), "statusItemWithLength:", double, -1.);
     MSG(id, item, "retain");
@@ -265,8 +274,13 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("popoverDidClose:"), (IMP)timerClosed, "v@:@");
     class_addMethod(cls, sel_registerName("applicationShouldHandleReopen:hasVisibleWindows:"), (IMP)reopenOrbit,
                     __OBJC_BOOL_IS_BOOL ? "B@:@B" : "c@:@c");
-#ifdef ORBIT_DEV
+#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
     class_addMethod(cls, sel_registerName("switchToStable:"), (IMP)switchToStable, "v@:@");
+#endif
+#ifdef ORBIT_LOCAL
+    const char *actions[] = {"openLocalConfig:", "openLocalLog:", "restartLocal:", "resetLocal:"};
+    for (size_t i = 0; i < sizeof actions / sizeof *actions; i++)
+        class_addMethod(cls, sel_registerName(actions[i]), (IMP)localAction, "v@:@");
 #endif
     objc_registerClassPair(cls);
     id target = GET(cls, "new");
@@ -276,9 +290,9 @@ static void menu(void) {
     loadPanelPreferences();
     ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, menu, "setDelegate:", id, target);
-#if defined(ORBIT_DEV) || defined(ORBIT_RELEASE)
+#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL) || defined(ORBIT_RELEASE)
     id info = GET(GET(CLS("NSBundle"), "mainBundle"), "infoDictionary");
-#ifdef ORBIT_DEV
+#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
     id revision = ONE(id, info, "objectForKey:", id, STR("OrbitRevision"));
 #else
     id revision = ONE(id, info, "objectForKey:", id, STR("CFBundleShortVersionString"));
@@ -322,16 +336,20 @@ static void menu(void) {
     ONE(void, browserMenu, "setDelegate:", id, target);
     ONE(void, browserItem, "setSubmenu:", id, browserMenu);
     MSG(void, browserMenu, "release");
-    if (CLS("SMAppService"))
+    if (ORBIT_INSTALLABLE && CLS("SMAppService"))
         loginItem = menuEntry(menu, target, "Start at Login", "toggleLogin:");
     ONE(void, capture, "setAccessibilityLabel:", id, STR("Capture Screenshot, Shift Command X"));
     ONE(void, clipItem, "setAccessibilityLabel:", id, STR("Clipboard History, Control Option V"));
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+#ifdef ORBIT_LOCAL
+    developerMenu(menu, target);
+#else
     menuEntry(menu, target, "Welcome to " ORBIT_NAME "…", "welcome:");
+#endif
 #ifdef ORBIT_RELEASE
     addUpdates(menu);
 #endif
-#ifdef ORBIT_DEV
+#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
     if (stableInstalled())
         menuEntry(menu, target, "Switch to Stable", "switchToStable:");
 #endif

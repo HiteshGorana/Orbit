@@ -68,12 +68,12 @@ make all SIGN_IDENTITY=-
 open build/Orbit.app
 ```
 
-For repeat builds, see [signing and development](docs/development.md#build-and-test). To try the tutorial without managing real windows, replace the last command with `make onboarding SIGN_IDENTITY=-`.
+For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local** after edits with separate settings and notes. For repeat builds, see [signing and development](docs/development.md#build-and-test). To try the tutorial without managing real windows, replace the last command with `make onboarding SIGN_IDENTITY=-`.
 
 ### First launch
 
-1. Quit AeroC and AeroSpace before starting window management. If prompted, choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
-2. Choose the recommended settings or import a [compatible AeroSpace configuration](COMPATIBILITY.md). Orbit leaves your file untouched.
+1. Quit other window managers before starting window management. If prompted, choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
+2. Choose the recommended settings or import an [Orbit configuration](COMPATIBILITY.md). Orbit leaves your file untouched.
 3. Grant **Accessibility** in System Settings so Orbit can move and resize windows. Return to Orbit to practice on a simulated desktop or choose **Skip**.
 4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.
 
@@ -97,7 +97,7 @@ With the recommended settings, try these shortcuts. Open **Shortcuts** in the me
 ## Documentation
 
 - [Window management](docs/window-management.md) · [All shortcuts](SHORTCUTS.md)
-- [Configuration and menu bar](docs/configuration.md) · [AeroSpace compatibility](COMPATIBILITY.md)
+- [Configuration and menu bar](docs/configuration.md) · [Supported configuration](COMPATIBILITY.md)
 - [Clipboard History](docs/clipboard.md) · [Screenshot editor](docs/screenshots.md) · [Pomodoro](docs/pomodoro.md)
 - [Development and testing](docs/development.md) · [Architecture](ARCHITECTURE.md)
 

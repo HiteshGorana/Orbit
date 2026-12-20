@@ -428,7 +428,7 @@ int main(int argc, char **argv) {
     }
     if (argc == 3 && (!strcmp(argv[1], "--exercise") || !strcmp(argv[1], "--lifecycle"))) {
         checkQueueOrder();
-        snprintf(path, sizeof path, "%s/.aerospace.toml", getenv("HOME"));
+        snprintf(path, sizeof path, "%s/.config/orbit/config.toml", getenv("HOME"));
         assert(load(path, &cfg));
         exercise(atoi(argv[2]), !strcmp(argv[1], "--lifecycle"));
         return 0;

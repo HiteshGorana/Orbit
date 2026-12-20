@@ -20,7 +20,9 @@ int main(void) {
     assert(!mkdir("Library", 0700));
     assert(!mkdir("Library/Application Support", 0700));
     expect(scratchNoteLoad(home), "");
-#ifdef ORBIT_DEV
+#ifdef ORBIT_LOCAL
+    const char *folder = "Library/Application Support/Orbit Local";
+#elif defined(ORBIT_DEV)
     const char *folder = "Library/Application Support/Orbit Dev";
 #else
     const char *folder = "Library/Application Support/Orbit";

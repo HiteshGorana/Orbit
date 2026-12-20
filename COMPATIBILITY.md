@@ -1,4 +1,4 @@
-# AeroSpace configuration compatibility
+# Supported Orbit configuration
 
 Orbit reads numbered workspaces, binding modes, command arrays, fixed gaps, accordion padding and default root layout and orientation. See [the starter configuration](docs/configuration.md) and [nested layout example](docs/window-management.md#try-a-nested-layout).
 

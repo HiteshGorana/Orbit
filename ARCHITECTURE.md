@@ -39,8 +39,10 @@ table documents which translation units may use each interface.
 
 ## Configuration and setup
 
-Worker flags branch before normal startup. The manager looks for `~/.aerospace.toml`
-first and falls back to `~/.config/aerospace/aerospace.toml` when the first is absent.
+Worker flags branch before normal startup. `app/config_path.c` resolves [channel paths](docs/development.md#development-channel).
+Stable and Dev copy a legacy file once using an exclusive rename. The per-channel
+`ConfigPathMigrated` preference prevents reimport after deletion. CLI checks, previews
+and Local skip legacy discovery.
 The parser loads built-in defaults through `load(NULL, &cfg)`. This lets setup offer
 a starter configuration without overwriting the user's TOML.
 
@@ -57,14 +59,14 @@ shortcut registration or recovery startup fails.
 
 ## Manager lifecycle
 
-1. `runManager` in `manager_lifecycle.h` checks for AeroSpace and acquires the
-   shared AeroC lock. Holding its descriptor prevents competing managers.
+1. `runManager` in `manager_lifecycle.h` checks for a known conflicting manager and acquires
+   `local.orbit.lock` plus the legacy lock. Both descriptors stay open until exit.
 2. The manager chooses the paused state, installs the Carbon hotkey handler,
    binds the main mode and starts the recovery worker.
 3. It builds the menu, saves accepted setup choices, starts clipboard recording
    when enabled, initializes desktops and consumes the saved workspace session.
 4. It installs signal and workspace observers, tracks running apps and enters
-   the AppKit event loop. New applications are also checked for AeroSpace.
+   the AppKit event loop. New applications are also checked for conflicts.
 
 Workspace notifications arrive on the main queue. Activation feeds both the pending
 clipboard paste and window focus handling. A Space change stops capture and dismisses
@@ -158,10 +160,12 @@ See the [test map](tests/AGENTS.md) for fixture boundaries and desktop effects.
 ## Release updates
 
 The shared channel header selects product strings, install destination and note directory.
-Dev uses its own TOML file, bundle preferences, login item and permission identity.
+Each channel has separate configuration, preferences, notes and permission identity.
+Local disables installation, login registration and updates. `scripts/local.py` stages and signs
+a rebuild before stopping the checkout’s Local process. The Developer menu lives in `app/local_menu.h`.
 Opening the other channel when the lock is busy offers a normal termination request,
 then retries the same exclusive lock. Cancellation leaves the manager alone.
-The Dev menu can return to an installed stable copy after Dev exits.
+Dev and Local can reopen an installed Stable copy after exiting.
 
 Only distributed builds link the bundled Sparkle framework. The manager owns one updater controller
 in `status_menu.h`. Workers and onboarding never start it. Sparkle checks the stable feed daily or the Dev prerelease feed hourly, validates the signed feed and archive and requests user approval to install.

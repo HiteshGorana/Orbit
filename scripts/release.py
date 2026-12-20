@@ -30,6 +30,8 @@ STABLE = Channel("Orbit", "local.orbit.manager", "R4qfIavySEnEMEqGv+ZR9Xmy5IUzt8
 DEV = Channel("Orbit Dev", "local.orbit.dev", "/dDKBservftu4Ehgk184V+cNKZv4NMU64bUydOBkcjI=",
               f"{URL}/download/dev/appcast.xml", 3600)
 
+LOCAL = Channel("Orbit Local", "local.orbit.local", "", "", 0)
+
 SDK = "2.11.0"
 DIGEST = "34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e"
 BUILD = Path("build")
@@ -67,15 +69,15 @@ def build_app(stage, channel, version, identity, sdk=None):
     for resource in Path("resources").iterdir():
         if resource.suffix in (".ttf", ".txt"):
             shutil.copy(resource, resources)
-    icon = "OrbitDev.icns" if channel == DEV else "Orbit.icns"
+    icon = channel.name.replace(" ", "") + ".icns"
     shutil.copy(Path("resources") / icon, resources / "Orbit.icns")
     shutil.copy("LICENSE", resources / "Orbit-LICENSE.txt")
     info = plistlib.loads(Path("Info.plist").read_bytes())
     info.update(CFBundleName=channel.name, CFBundleIdentifier=channel.identifier,
                 CFBundleVersion=version, CFBundleShortVersionString=version)
-    if channel == DEV:
+    if channel in (DEV, LOCAL):
         revision = output("git", "rev-parse", "--short=7", "HEAD")
-        info["OrbitRevision"] = ("main" if sdk else "Local") + " · " + revision
+        info["OrbitRevision"] = (output("git", "rev-parse", "--abbrev-ref", "HEAD") if channel == LOCAL else "main" if sdk else "Dev") + " · " + revision
     if sdk:
         shutil.copy(sdk / "LICENSE", resources / "Sparkle-LICENSE.txt")
         run("ditto", sdk / "Sparkle.framework", contents / "Frameworks/Sparkle.framework")
@@ -90,7 +92,8 @@ def build_app(stage, channel, version, identity, sdk=None):
         flags = "-DORBIT_DEV" if channel == DEV else ""
         run("make", "release-executable", f"APP_BINARY={binary}", f"SPARKLE={sdk}", f"CHANNEL_FLAGS={flags}")
     else:
-        run("make", "dev-executable", f"APP_BINARY={binary}")
+        flags = "-DORBIT_LOCAL" if channel == LOCAL else "-DORBIT_DEV"
+        run("make", "dev-executable", f"APP_BINARY={binary}", f"CHANNEL_FLAGS={flags}")
     run("codesign", "--force", "--sign", identity, app)
     run("codesign", "--verify", "--deep", "--strict", app)
     return app
@@ -156,8 +159,8 @@ def package(stage, version, identity, channel=STABLE):
 def development(mode):
     BUILD.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir=BUILD) as stage:
-        if mode == "local":
-            app = build_app(Path(stage), DEV, "1", os.environ["SIGN_IDENTITY"])
+        if mode in ("local", "dev-build"):
+            app = build_app(Path(stage), LOCAL if mode == "local" else DEV, "1", os.environ["SIGN_IDENTITY"])
             target = BUILD / app.name
             if target.exists():
                 target.rename(Path(stage) / "previous.app")
@@ -170,7 +173,7 @@ def development(mode):
 
 
 def main():
-    if sys.argv[1] in ("local", "dev-package"):
+    if sys.argv[1] in ("local", "dev-build", "dev-package"):
         return development(sys.argv[1])
     version = os.environ.get("VERSION", "")
     if not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):

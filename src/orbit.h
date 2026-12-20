@@ -24,6 +24,7 @@ typedef struct {
 } Config;
 extern Config cfg;
 const char *bindingKeyName(unsigned key);
+const char *starterConfig(void);
 bool load(const char *path, Config *out);
 int space(const Config *c, const char *name);
 bool valid(const Config *c, const char *cmd);
