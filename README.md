@@ -1,12 +1,68 @@
-# Orbit
+<p align="center">
+  <img src="docs/assets/orbit.png" width="128" height="128" alt="">
+</p>
+<h1 align="center">Orbit</h1>
+<p align="center"><strong>A keyboard-driven tiling window manager for macOS</strong></p>
+<p align="center">
+  <a href="docs/assets/orbit-demo.mp4">48-second demo</a> ·
+  <a href="#screenshots">Screenshots</a> ·
+  <a href="#quick-start">Quick start</a> ·
+  <a href="SHORTCUTS.md">Shortcuts</a> ·
+  <a href="#optional-configuration">Configuration</a> ·
+  <a href="CONTRIBUTING.md">Contribute</a> ·
+  <a href="LICENSE">MIT license</a>
+</p>
 
-Orbit is an experimental macOS tiling window manager written in C17. It arranges windows in nested groups, switches workspaces with keyboard shortcuts (see [SHORTCUTS.md](SHORTCUTS.md)), and shows the active workspace in the menu bar. Choose **Pause Tiling** in the menu bar to [position individual windows manually](#manual-tiling). Orbit reads a subset of AeroSpace’s TOML configuration.
+Orbit lives in the menu bar. It tiles windows as you open them, keeps the active workspace in view and lets you move between layouts without reaching for the mouse. It’s an experimental native Mac app written in C17.
+
+<p align="center">
+  <img src="docs/assets/welcome.png" width="584" alt="Orbit welcome screen with a sample tiled layout of Safari, Notes and Terminal">
+</p>
+
+| What you can do | Where to start |
+| --- | --- |
+| Arrange windows in nested groups or place them by hand | [Nested layouts](#try-a-nested-layout) · [Manual tiling](#manual-tiling) |
+| Switch workspaces and bring back a saved layout | [Workspace HUD](#workspace-switching-hud) · [Resume a layout](#resume-a-workspace-layout) |
+| Search recent copies and paste several in order | [Clipboard History](#clipboard-history) |
+| Capture a scrolling region and annotate it | [Screenshots](#screenshot-capture) · macOS 14+ |
+| Run a focus timer from the menu bar | [Pomodoro](#pomodoro) |
+
+## Screenshots
+
+The interactive tutorial lets you practice switching workspaces and moving windows before Orbit arranges your desktop.
+
+| Switch workspaces | Move a window |
+| :---: | :---: |
+| ![Option 2 selects workspace 2](docs/assets/switch-workspace.png) | ![Control Option 1 moves Terminal to workspace 1](docs/assets/move-window.png) |
+| **[Clipboard History](#clipboard-history)** | **[Screenshot editor](#screenshot-capture)** |
+| ![Clipboard search with five sample entries](docs/assets/clipboard.png) | ![Crop selection and annotation toolbar over the welcome screen](docs/assets/screenshot-editor.png) |
 
 ## Quick start
 
-Open Orbit and choose **Move to Applications** to finish setup from `/Applications/Orbit.app`, or **Use Here** to keep running from its current location. Orbit copies the app from disk images and other volumes and never replaces an existing installation. If you’re already in Applications, choose **Get Started**. Orbit comes with built-in settings. If it finds an AeroSpace configuration, choose whether to use it or the recommended settings. Orbit leaves the file untouched. Quit AeroC and AeroSpace before starting window management.
+### Build from source
 
-Allow Accessibility in System Settings and return to Orbit. Try the shortcuts in the simulated desktop or choose **Skip**. Choose **Start Orbit** when you’re ready to arrange windows. Click the workspace number in the menu bar to replay the tutorial under **Welcome to Orbit…** or quit the app.
+On a Mac with Xcode Command Line Tools installed, run the following in Terminal.
+The `-` signing identity creates an ad hoc build without a personal signing certificate.
+
+```sh
+git clone https://github.com/HiteshGorana/Orbit.git
+cd Orbit
+make all SIGN_IDENTITY=-
+open build/Orbit.app
+```
+
+For repeat builds, see [signing and development](#build-and-test). To try the tutorial without managing real windows, replace the last command with `make onboarding SIGN_IDENTITY=-`.
+
+### First launch
+
+1. Quit AeroC and AeroSpace before starting window management. Choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
+2. Choose the recommended settings or import a [compatible AeroSpace configuration](COMPATIBILITY.md). Orbit leaves your file untouched.
+3. Grant **Accessibility** in System Settings so Orbit can move and resize windows. Return to Orbit to practice on a simulated desktop or choose **Skip**.
+4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.
+
+Click the workspace number in the menu bar to **Pause Tiling**, replay **Welcome to Orbit…** or quit.
+
+> **Privacy** — [Clipboard recording](#clipboard-history) starts enabled. Unmarked secrets can appear in memory until you quit. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](#screenshot-capture).
 
 ## Optional configuration
 
@@ -30,16 +86,13 @@ alt-shift-semicolon = "mode service"
 esc = ["reload-config", "mode main"]
 ```
 
-To build from source, install Xcode Command Line Tools and configure a signing identity. From the repository root, build and validate your configuration. See [Build and test](#build-and-test) if your signing identity differs from the development machine’s.
+If you import an AeroSpace configuration, include at least one shortcut in `[mode.main.binding]`. To inspect the parsed bindings without registering shortcuts, run this from the repository root after building.
 
 ```sh
-make
 build/Orbit.app/Contents/MacOS/Orbit --check-config
 ```
 
-If you import an AeroSpace configuration, include at least one shortcut in `[mode.main.binding]`. Orbit checks this before registering shortcuts.
-
-Quit AeroC and AeroSpace, then run `open build/Orbit.app`.
+### Menu bar and login
 
 On macOS 13 or later, click the workspace label and choose **Start at Login** to launch Orbit automatically when you sign in. If macOS asks for approval, enable Orbit in Login Items. Choose the checked menu item again to turn it off. Keep the app in the location where you enabled it.
 
@@ -207,6 +260,8 @@ Choose **Default Browser** in the menu bar and select a browser. Confirm the cha
 
 ### Pomodoro
 
+<img src="docs/assets/pomodoro.png" width="291" alt="Focus timer and break settings">
+
 Choose **Pomodoro** in the workspace menu. Right-click or Control-click anywhere on the Orbit badge to open the timer and press Play. A single ordinary click anywhere on the badge opens the workspace menu. Click outside the toolbar or settings to dismiss both and leave the countdown running. Pause preserves the remaining time. Reset, switching modes or changing the current duration returns the selected mode to its full duration and pauses it.
 
 Use the single chevron beside the current mode to choose Focus, Short break or Long break. The gear turns blue while settings are open. Blue switches are on and gray switches are off. Click **−** or **+** for one step. Hold either button to repeat, accelerating to five at a time. You can also click the blue number, type a value and press Return or click away. Changes save automatically. Invalid entries restore the previous value.
@@ -218,6 +273,8 @@ Hiding the countdown pauses it. Showing it again retains the remaining time unti
 Run `make overview-test` for timer, mode label fit and control checks. Check both countdowns in Light and Dark Mode. Running focus is blue, running breaks are green and paused timers are gray. Switch modes with settings open and check that the toolbar stays aligned, the badge has no duplicate background and the switches retain their colors with another app active. For a manual check, hold each stepper button through acceleration to its limit. Type a value and reopen settings to check persistence. Set focus and short break to one minute, enable automatic breaks, start focus and close the toolbar. Click the workspace number to check the menu, then right-click the workspace number to reopen the controls. Repeat both clicks over the countdown. Open settings, click another app and verify the panel closes, the click reaches that app and the countdown continues. Switch workspaces, listen for both completion sounds and confirm the next focus waits for Play.
 
 ### Workspace switching HUD
+
+<img src="docs/assets/workspace-hud.png" width="88" alt="Workspace 2 indicator">
 
 When a shortcut changes your workspace, a small panel at the selected position shows the menu bar icon at twice its usual size alongside the destination label. For example, **Option + 3** shows the icon and **3** with the starter bindings.
 
@@ -248,13 +305,13 @@ See [Architecture](ARCHITECTURE.md) for process lifetimes, state ownership and d
 
 ## Build and test
 
-Run `make onboarding` to preview first launch repeatedly. The preview detects your configuration, simulates moving to Applications and lets you choose **Simulate Access** even if Accessibility is already granted. **Start Orbit** closes the preview without saving settings, registering shortcuts or starting window management. Use **Show Me** if another running window manager owns the shortcuts.
+Run `make onboarding SIGN_IDENTITY=-` to preview first launch repeatedly. The preview detects your configuration, simulates moving to Applications and lets you choose **Simulate Access** even if Accessibility is already granted. **Start Orbit** closes the preview without saving settings, registering shortcuts or starting window management. Use **Show Me** if another running window manager owns the shortcuts.
 
 Use Xcode command line tools on macOS. The default build signs `build/Orbit.app` with the existing Keychain identity `Logid-C Dev` and bundle ID `local.orbit.manager`. The build stops if signing fails. On another Mac, choose a consistent local code signing identity with `make -B SIGN_IDENTITY="Your Identity"`. Use the same identity for future rebuilds. The build verifies a staged signature before replacing the executable. Restart Orbit to run a new build.
 
 ```sh
-make
-make test
+make all SIGN_IDENTITY=-
+make test SIGN_IDENTITY=-
 build/Orbit.app/Contents/MacOS/Orbit --check-config
 build/Orbit.app/Contents/MacOS/Orbit --check-menu
 ```
@@ -281,3 +338,14 @@ These tools are optional for the app build.
 - `make format-check` reports style differences without writing files.
 - `make format` rewrites the onboarding Objective-C fixture, C files and headers under `src/` and `tests/` using `.clang-format`.
   To limit formatting to selected files, use `make format FORMAT_FILES="src/main.c src/hotkeys.h"`.
+
+## Contributing
+
+Found a bug or want to improve Orbit? Read the [contribution guide](CONTRIBUTING.md) for local setup, focused checks and what to include in a pull request. The [architecture guide](ARCHITECTURE.md) maps the app’s components.
+
+## License
+
+Orbit is available under the [MIT License](LICENSE). Bundled dependencies retain their own licenses.
+
+- [tomlc99](vendor/LICENSE) — MIT
+- [Excalifont](resources/Excalifont-OFL.txt) and [Patrick Hand](resources/PatrickHand-OFL.txt) — SIL Open Font License
