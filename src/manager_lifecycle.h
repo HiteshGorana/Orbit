@@ -74,13 +74,28 @@ static void listenNotification(id center, const char *name, void (^cb)(id)) {
 
 enum { ScreenLocked = 1, SessionInactive = 2, SystemAsleep = 4 };
 static unsigned sessionHolds;
+static uint64_t wakeGeneration;
+static bool wakePending;
+
+// Displays and native Spaces can finish reconnecting after the wake notification.
+static void scheduleWakeRefresh(void (^refreshWindows)(void)) {
+    uint64_t generation = ++wakeGeneration;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (generation == wakeGeneration && !sessionLocked && !quitting)
+          refreshWindows();
+    });
+}
 
 static bool updateSessionHold(unsigned reason, bool held) {
     bool wasLocked = sessionLocked;
-    if (held)
+    if (held) {
+        wakeGeneration++;
         sessionHolds |= reason;
-    else
+    } else {
+        if (reason == SystemAsleep)
+            wakePending = true;
         sessionHolds &= ~reason;
+    }
     sessionLocked = sessionHolds != 0;
     if (wasLocked == sessionLocked)
         return false;
@@ -103,6 +118,13 @@ static void listenSession(id center, const char *begin, const char *end, unsigne
           resume();
       else if (reason == SystemAsleep && !sessionLocked)
           environmentChanged();
+      if (wakePending && !sessionLocked && !quitting) {
+          wakePending = false;
+          scheduleWakeRefresh(^{
+            desktopChanged();
+            environmentChanged();
+          });
+      }
     });
 }
 
@@ -182,12 +204,27 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     }
     tilingPaused = choices ? !choices->automatic : ONE(BOOL, preferences, "boolForKey:", id, STR("StartPaused"));
     EventTypeSpec spec[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};
-    if (InstallApplicationEventHandler(hotkey, 2, spec, NULL, NULL) || !bindMode(&cfg, "main")) {
-        startupError("Orbit couldn’t register keyboard shortcuts. Check your main mode bindings.");
+    if (InstallApplicationEventHandler(hotkey, 2, spec, NULL, NULL)) {
+        startupError("Orbit couldn’t listen for keyboard shortcuts. Quit and reopen Orbit.");
+        return 4;
+    }
+    if (!bindMode(&cfg, "main")) {
+        char reason[384] = "Add at least one shortcut to [mode.main.binding] and reopen Orbit.";
+        for (int i = 0; i < cfg.count; i++) {
+            if (!shortcutFailures[i].error || shortcutFailures[i].error == eventHotKeyExistsErr)
+                continue;
+            char key[96];
+            shortcutName(i, key, sizeof key);
+            snprintf(reason, sizeof reason, "macOS rejected %s (error %d). Check Keyboard Shortcuts in System "
+                                            "Settings or change the binding and reopen Orbit.",
+                     key, (int)shortcutFailures[i].error);
+            break;
+        }
+        startupError(reason);
         return 4;
     }
     if (!startRecovery(stop)) {
-        startupError("Orbit couldn’t start window recovery.");
+        startupError("Orbit couldn’t start window recovery. No windows were moved. Reopen Orbit to try again.");
         return 5;
     }
     // The menu reads this preference to initialize its checkmark and the history worker.

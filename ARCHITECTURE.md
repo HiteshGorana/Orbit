@@ -58,7 +58,10 @@ a starter configuration without overwriting the user's TOML.
 - `--continue-setup` selects the post-install path after moving to Applications.
 
 A first launch with an invalid file can still offer defaults. A returning user
-who has lost Accessibility access gets the access-only flow. Canceling setup exits
+who has lost Accessibility access gets the access-only flow with an explicit Continue button.
+First launch skips already granted access and advances to practice when permission arrives.
+If access is lost at Finish, granting it again restores the final choices. Back retraces
+practice one step at a time and skips completed permission prompts. Canceling setup exits
 before manager startup. Accepted first-launch choices travel in `SetupResult`
 until recovery starts. The manager applies the clipboard choice before building the menu
 so its checkmark and storage worker agree, then commits the remaining choices in `saveSetup`. This avoids marking setup complete when
@@ -75,13 +78,19 @@ shortcut registration or recovery startup fails.
 4. It installs signal and workspace observers, tracks running apps and enters
    the AppKit event loop. New applications are also checked for conflicts.
 
+`hotkeys.h` records failed Carbon registrations by slot for the active mode. A main-mode
+key already in use leaves the other bindings active. Temporary modes require all their
+configured keys. The status menu can retry failed slots without releasing working keys.
+Panel and capture owners suspend retries while they own keyboard input.
+
 Workspace notifications arrive on the main queue. Activation feeds both the pending
 clipboard paste and window focus handling. A Space change stops capture and dismisses
 the HUD before updating the active desktop. Sleep, screen lock and an inactive
 user session each suspend the manager. It resumes and refreshes the environment
 only after all three conditions clear. While suspended, the window manager skips
 frame checks and observer retries. Resuming enumerates running apps and schedules
-a fresh check of visible tiles.
+a fresh check of visible tiles. A wake also queues one desktop and environment refresh
+one second after the final hold clears. A new hold, a newer refresh or quit invalidates it.
 
 Locking cancels paste, closes the clipboard panel, stops recording and capture,
 and dismisses the HUD. Unlock resets the clipboard baseline and refreshes desktop

@@ -42,7 +42,31 @@ static const struct {
     {&switcherBinding, &switcherKey, "Workspace switcher shortcut unavailable. Use the menu bar.\n"},
 };
 
+enum { BuiltinCount = sizeof builtinKeys / sizeof *builtinKeys };
 static bool defaultAvailable[2];
+static struct {
+    unsigned code, mods;
+    OSStatus error;
+} shortcutFailures[KeySlots + BuiltinCount];
+
+static OSStatus registerShortcut(unsigned slot, unsigned code, unsigned mods) {
+    EventHotKeyID key = {0x41455243, slot};
+    EventHotKeyRef ref = NULL;
+    OSStatus error = RegisterEventHotKey(code, mods, key, GetApplicationEventTarget(), 0, &ref);
+    shortcutFailures[slot].code = code;
+    shortcutFailures[slot].mods = mods;
+    shortcutFailures[slot].error = error;
+    EventHotKeyRef *destination = slot < KeySlots ? &refs[slot] : builtinKeys[slot - KeySlots].ref;
+    *destination = error ? NULL : ref;
+    return error;
+}
+
+static void shortcutName(unsigned slot, char *out, size_t size) {
+    unsigned mods = shortcutFailures[slot].mods;
+    const char *key = bindingKeyName(shortcutFailures[slot].code);
+    snprintf(out, size, "%s%s%s%s%s", mods & controlKey ? "Control + " : "", mods & optionKey ? "Option + " : "",
+             mods & shiftKey ? "Shift + " : "", mods & cmdKey ? "Command + " : "", key ? key : "?");
+}
 
 static void clearKeysFrom(int first) {
     for (int i = first; i < KeySlots; i++)
@@ -62,8 +86,10 @@ static ManualAction manualForID(unsigned key) {
 }
 static void bindManualKeys(const Config *config) {
     clearKeysFrom(ManualBase);
-    for (int k = 0; k <= ShiftPlus; k++)
+    for (int k = 0; k <= ShiftPlus; k++) {
         manualIDs[k] = KeySlots;
+        shortcutFailures[ManualBase + k].error = noErr;
+    }
     if (!tilingPaused || !boundMode[0])
         return;
     for (int k = 0; k <= ShiftPlus; k++) {
@@ -78,15 +104,14 @@ static void bindManualKeys(const Config *config) {
         }
         if (manualIDs[k] != KeySlots)
             continue;
-        EventHotKeyID key = {0x41455243, ManualBase + k};
-        if (!RegisterEventHotKey(code, mods, key, GetApplicationEventTarget(), 0, &refs[key.id]))
-            manualIDs[k] = key.id;
+        if (!registerShortcut(ManualBase + k, code, mods))
+            manualIDs[k] = ManualBase + k;
         else
             fprintf(stderr, "Manual shortcut unavailable: %s\n", manualKeys[k == ShiftPlus ? ManualGrow : k].title);
     }
 }
 static bool bindMode(const Config *config, const char *name) {
-    enum { BuiltinCount = (int)(sizeof builtinKeys / sizeof *builtinKeys) };
+    memset(shortcutFailures, 0, sizeof shortcutFailures);
     bool usedBuiltin[BuiltinCount] = {0};
     for (int k = 0; k < BuiltinCount; k++)
         if (*builtinKeys[k].ref) {
@@ -101,12 +126,14 @@ static bool bindMode(const Config *config, const char *name) {
             continue;
         for (int k = 0; k < BuiltinCount; k++)
             usedBuiltin[k] |= b->key == builtinKeys[k].binding->key && b->mods == builtinKeys[k].binding->mods;
-        EventHotKeyID key = {0x41455243, (UInt32)i};
-        OSStatus err = RegisterEventHotKey(b->key, b->mods, key, GetApplicationEventTarget(), 0, &refs[i]);
+        OSStatus err = registerShortcut(i, b->key, b->mods);
         if (err) {
             fprintf(stderr, "Shortcut registration failed: %s (%d)\n", b->cmd[0], (int)err);
-            clearKeysFrom(0);
-            return false;
+            // Never enter a temporary mode with a missing exit binding.
+            if (err != eventHotKeyExistsErr || strcmp(name, "main")) {
+                clearKeysFrom(0);
+                return false;
+            }
         }
         any = true;
     }
@@ -122,9 +149,7 @@ static bool bindMode(const Config *config, const char *name) {
                 for (int j = 0; j < b->count; j++)
                     used |= !strcmp(b->cmd[j], d->cmd[0]);
             }
-            EventHotKeyID key = {0x41455243, KEYS + k};
-            defaultAvailable[k] =
-                !used && !RegisterEventHotKey(d->key, d->mods, key, GetApplicationEventTarget(), 0, &refs[KEYS + k]);
+            defaultAvailable[k] = !used && !registerShortcut(KEYS + k, d->key, d->mods);
             if (!used && !defaultAvailable[k])
                 fprintf(stderr, "Default %s shortcut unavailable.\n", d->cmd[0]);
         }
@@ -133,14 +158,33 @@ static bool bindMode(const Config *config, const char *name) {
         bindManualKeys(config);
         // Explicit bindings take precedence over built-in shortcuts.
         for (int k = 0; k < BuiltinCount; k++) {
-            EventHotKeyID key = {0x41455243, (UInt32)(KeySlots + k)};
-            if (!usedBuiltin[k] && RegisterEventHotKey(builtinKeys[k].binding->key, builtinKeys[k].binding->mods, key,
-                                                       GetApplicationEventTarget(), 0, builtinKeys[k].ref))
+            const Binding *b = builtinKeys[k].binding;
+            if (!usedBuiltin[k] && registerShortcut(KeySlots + k, b->key, b->mods))
                 fputs(builtinKeys[k].warn, stderr);
         }
     }
     return any;
 }
+static bool canRetryShortcuts(void) {
+    return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !captureRunning();
+}
+
+static void retryShortcuts(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    if (!canRetryShortcuts())
+        return;
+    for (int i = 0; i < KeySlots + BuiltinCount; i++) {
+        if (!shortcutFailures[i].error || registerShortcut(i, shortcutFailures[i].code, shortcutFailures[i].mods))
+            continue;
+        if (i >= ManualBase && i < KeySlots)
+            manualIDs[i - ManualBase] = i;
+        else if (i >= KEYS && i < ManualBase)
+            defaultAvailable[i - KEYS] = true;
+    }
+}
+
 void mode(const char *name) {
     if (!bindMode(&cfg, name) && !bindMode(&cfg, "main"))
         stop();

@@ -1,5 +1,35 @@
 #pragma once
 
+// Keep AppKit's full hit area and tracking geometry. Only the visible thumb is narrower.
+static void clipDrawScrollKnob(id self, SEL cmd) {
+    (void)cmd;
+    enum { Knob = 2 };
+    CGRect knob;
+#ifdef __x86_64__
+    ((void (*)(CGRect *, id, SEL, long))objc_msgSend_stret)(&knob, self, sel_registerName("rectForPart:"), Knob);
+#else
+    knob = ONE(CGRect, self, "rectForPart:", long, Knob);
+#endif
+    if (CGRectIsEmpty(knob))
+        return;
+    double width = 5;
+    knob.origin.x = round(CGRectGetMidX(knob) - width / 2);
+    knob.size.width = width;
+    MSG(void, uiInkColor(.36), "setFill");
+    id path = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
+        (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), knob, width / 2,
+        width / 2);
+    MSG(void, path, "fill");
+}
+
+static void clipDrawScrollTrack(id self, SEL cmd, CGRect slot, BOOL highlight) {
+    // Leave the panel material visible through the track.
+    (void)self;
+    (void)cmd;
+    (void)slot;
+    (void)highlight;
+}
+
 static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
@@ -48,6 +78,8 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
         return;
     }
 
+    if (clip.filteredCount > ClipVisibleRows)
+        bounds.size.width -= rect(clip.scroller, "frame").size.width;
     time_t now = time(NULL);
     id focusBg = ONE(id, accent, "colorWithAlphaComponent:", double, .18);
     id markedBg = clip.marked ? ONE(id, accent, "colorWithAlphaComponent:", double, .065) : NULL;

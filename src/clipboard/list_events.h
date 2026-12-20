@@ -1,5 +1,52 @@
 #pragma once
 
+static void clipScrollTo(int offset) {
+    int limit = clip.filteredCount - ClipVisibleRows;
+    if (clip.preview || limit <= 0)
+        return;
+    offset = offset < 0 ? 0 : offset > limit ? limit : offset;
+    if (offset == clip.scrollOffset)
+        return;
+    clip.scrollOffset = offset;
+    clip.hoverRow = -1;
+    // Keep Return tied to a visible row without changing any marked items.
+    int last = offset + ClipVisibleRows - 1;
+    clipSelectRow(clip.selected < offset ? offset : clip.selected > last ? last : clip.selected, false);
+}
+
+static void clipListScroll(id self, SEL cmd, id event) {
+    (void)self;
+    (void)cmd;
+    if (clip.preview || clip.filteredCount <= ClipVisibleRows)
+        return;
+    double delta = -MSG(double, event, "scrollingDeltaY");
+    if (!delta)
+        return;
+    if (MSG(BOOL, event, "hasPreciseScrollingDeltas")) {
+        if (MSG(unsigned long, event, "phase") & 1 || delta * clip.scrollRemainder < 0)
+            clip.scrollRemainder = 0;
+        clip.scrollRemainder += delta;
+        delta = trunc(clip.scrollRemainder / ClipRowH);
+        clip.scrollRemainder -= delta * ClipRowH;
+    } else {
+        clip.scrollRemainder = 0;
+        delta = copysign(fmax(1, round(fabs(delta))), delta);
+    }
+    clipScrollTo(clip.scrollOffset + (int)delta);
+}
+
+static void clipScrollerChanged(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    enum { DecrementPage = 1, IncrementPage = 3 };
+    long part = MSG(long, sender, "hitPart");
+    clip.scrollRemainder = 0;
+    if (part == DecrementPage || part == IncrementPage)
+        clipScrollTo(clip.scrollOffset + (part == DecrementPage ? -ClipVisibleRows : ClipVisibleRows));
+    else
+        clipScrollTo((int)round(MSG(double, sender, "doubleValue") * (clip.filteredCount - ClipVisibleRows)));
+}
+
 static void clipListMouseDown(id self, SEL cmd, id event) {
     (void)cmd;
     if (clip.preview)
@@ -97,6 +144,7 @@ static void clipSearchChanged(id self, SEL cmd, id note) {
     clip.userMoved = true;
     clip.selected = 0;
     clip.scrollOffset = 0;
+    clip.scrollRemainder = 0;
     clip.hoverRow = -1;
     clip.preview = false;
     clipResetHint();

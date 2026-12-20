@@ -35,6 +35,8 @@ static struct {
     id groupBar, countLabel, separatorBar, separatorBtns[6], customFieldBox, customField, pasteButton;
     int separatorIndex;
     int scrollOffset;
+    double scrollRemainder;
+    id scroller;
     uint64_t nextID;
     uint64_t openGen;
     uint64_t pasteGen;

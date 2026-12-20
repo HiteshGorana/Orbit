@@ -529,6 +529,24 @@ static void testClipRanges(void) {
         clipInsertItem(&item, 0);
     }
     toggleClipboard();
+    assert(clip.scroller && !MSG(BOOL, clip.scroller, "isHidden"));
+    ONE(void, clip.scroller, "setDoubleValue:", double, 1.0);
+    clipScrollerChanged(clip.listView, NULL, clip.scroller);
+    assert(clip.scrollOffset == 2 && clip.selected == 2 && !clip.marked);
+    CGEventRef wheel = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1, 3);
+    assert(wheel);
+    id event = ONE(id, CLS("NSEvent"), "eventWithCGEvent:", CGEventRef, wheel);
+    ONE(void, clip.listView, "scrollWheel:", id, event);
+    CFRelease(wheel);
+    assert(clip.scrollOffset == 0 && clip.selected == 2);
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(MSG(BOOL, clip.scroller, "isHidden"));
+    clipScrollTo(2);
+    assert(!clip.scrollOffset);
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(!MSG(BOOL, clip.scroller, "isHidden"));
+    clipSelectRow(0, false);
+    assert(!clip.scrollOffset && MSG(double, clip.scroller, "doubleValue") == 0);
     unsigned long shift = 1UL << 17;
     clipHandleKey(kVK_Return, shift, false);
     clipHandleKey(kVK_Return, shift, true);
@@ -541,6 +559,7 @@ static void testClipRanges(void) {
     assert(clip.marked == 3 && clipMarkedRow(2) == 2);
     for (int i = 0; i < 9; i++)
         clipHandleKey(kVK_DownArrow, shift, true);
+    assert(MSG(double, clip.scroller, "doubleValue") == 1);
     assert(clip.selected == 9 && clip.scrollOffset == 2 && clip.marked == 8 && clipMarkedRow(7) == 9);
     clipHandleKey(kVK_Escape, 0, false);
     clipMoveSelection(-9);
@@ -557,6 +576,7 @@ static void testClipRanges(void) {
     ONE(void, clip.searchField, "setStringValue:", id, STR("row 0"));
     clipSearchChanged(NULL, NULL, NULL);
     clipHandleKey(kVK_DownArrow, shift, false);
+    assert(MSG(BOOL, clip.scroller, "isHidden"));
     assert(clip.marked == 4 && clipMarkedRow(3) == 9);
     clipClosePanel(false);
     clearHistory();

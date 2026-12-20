@@ -7,13 +7,13 @@ static void practicePrompt(void) {
     int count = 0;
     if (key) {
         if (binding->mods & controlKey)
-            keys[count++] = STR("⌃");
+            keys[count++] = STR("Control");
         if (binding->mods & optionKey)
-            keys[count++] = STR("⌥");
+            keys[count++] = STR("Option");
         if (binding->mods & shiftKey)
-            keys[count++] = STR("⇧");
+            keys[count++] = STR("Shift");
         if (binding->mods & cmdKey)
-            keys[count++] = STR("⌘");
+            keys[count++] = STR("Command");
         keys[count++] = GET(STR(key), "uppercaseString");
     }
     char prompt[128];

@@ -80,10 +80,34 @@ static void clipEnsurePanel(void) {
     class_addMethod(viewCls, sel_registerName("mouseExited:"), (IMP)clipListMouseExited, "v@:@");
     class_addMethod(viewCls, sel_registerName("updateTrackingAreas"), (IMP)clipListUpdateTracking, "v@:");
     class_addMethod(viewCls, sel_registerName("acceptsFirstMouse:"), (IMP)clipAcceptsFirstMouse, "c@:@");
+    class_addMethod(viewCls, sel_registerName("scrollWheel:"), (IMP)clipListScroll, "v@:@");
+    class_addMethod(viewCls, sel_registerName("scrollHistory:"), (IMP)clipScrollerChanged, "v@:@");
     objc_registerClassPair(viewCls);
     id listView =
         ONE(id, GET(viewCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, ClipFootH, ClipW, ClipRowH + 8));
     ONE(void, fx, "addSubview:", id, listView);
+
+    // A standalone legacy-style scroller stays visible even with auto-hiding system scrollbars.
+    Class scrollerCls = objc_allocateClassPair(CLS("NSScroller"), "OrbitClipScroller", 0);
+    SEL slot = sel_registerName("drawKnobSlotInRect:highlight:");
+    class_addMethod(scrollerCls, slot, (IMP)clipDrawScrollTrack,
+                    method_getTypeEncoding(class_getInstanceMethod(CLS("NSScroller"), slot)));
+    class_addMethod(scrollerCls, sel_registerName("drawKnob"), (IMP)clipDrawScrollKnob, "v@:");
+    objc_registerClassPair(scrollerCls);
+    double height = ClipVisibleRows * ClipRowH;
+    id scroller = ONE(id, GET(scrollerCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, 12, height));
+    ONE(void, scroller, "setScrollerStyle:", long, 0);
+    ONE(void, scroller, "setControlSize:", long, 1);
+    double width = ((double (*)(id, SEL, long, long))objc_msgSend)(
+        (id)CLS("NSScroller"), sel_registerName("scrollerWidthForControlSize:scrollerStyle:"), 1, 0);
+    ONE(void, scroller, "setFrame:", CGRect, CGRectMake(ClipW - width, 4, width, height));
+    ONE(void, scroller, "setTarget:", id, listView);
+    ONE(void, scroller, "setAction:", SEL, sel_registerName("scrollHistory:"));
+    ONE(void, scroller, "setEnabled:", BOOL, YES);
+    ONE(void, scroller, "setAccessibilityLabel:", id, STR("Clipboard history"));
+    ONE(void, listView, "addSubview:", id, scroller);
+    clip.scroller = scroller;
+    MSG(void, scroller, "release");
 
     id fSep = clipMakeSeparator();
     ONE(void, fx, "addSubview:", id, fSep);
@@ -137,6 +161,7 @@ static void toggleClipboard(void) {
     clip.query[0] = '\0';
     clip.selected = 0;
     clip.scrollOffset = 0;
+    clip.scrollRemainder = 0;
     clip.hoverRow = -1;
     clip.userMoved = false;
     clip.preview = false;

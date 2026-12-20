@@ -43,7 +43,7 @@ static struct {
     enum SetupPage page;
     SetupRequest request;
     SetupResult result;
-    bool granted, simulatedInstall, selectStarter;
+    bool granted, simulatedInstall, selectStarter, resumeReady, showAccessStep;
     int step, fileSpaces, fileBindings;
     const Binding *keys[3];
     const char *spaces[2];
@@ -68,9 +68,15 @@ static enum SetupPage afterWelcome(void) {
 static enum SetupPage previousPage(void) {
     switch (setup.page) {
     case Ready:
+        if (setup.step == 3)
+            setup.step--;
         return Practice;
     case Practice:
-        return setup.request.mode == SetupReplay ? Welcome : Access;
+        if (setup.step > 0) {
+            setup.step--;
+            return Practice;
+        }
+        return setup.request.configPath ? Configuration : Welcome;
     case Access:
         return setup.request.configPath ? Configuration : Welcome;
     default:
@@ -103,6 +109,7 @@ static void chooseSetup(id self, SEL selector, id sender) {
             checkAccess();
         break;
     case Back:
+        setup.resumeReady = false;
         setupPage(previousPage());
         break;
     case Starter:
@@ -153,6 +160,7 @@ static void chooseSetup(id self, SEL selector, id sender) {
         break;
     case Finish:
         if (setup.request.mode != SetupReplay && !setupHasAccess()) {
+            setup.resumeReady = true;
             setupPage(Access);
             break;
         }
@@ -177,6 +185,7 @@ SetupResult runOnboarding(SetupRequest request) {
     app = GET(CLS("NSApplication"), "sharedApplication");
     memset(&setup, 0, sizeof setup);
     setup.request = request;
+    setup.showAccessStep = request.mode != SetupReplay && !setupHasAccess();
     setup.selectStarter = !request.validFile;
     setup.fileSpaces = request.config->n;
     setup.fileBindings = request.config->count;

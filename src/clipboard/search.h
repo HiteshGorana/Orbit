@@ -29,6 +29,8 @@ static void clipRebuildFilter(uint64_t keepID) {
         clip.scrollOffset = clip.selected;
     if (clip.selected >= clip.scrollOffset + ClipVisibleRows)
         clip.scrollOffset = clip.selected - ClipVisibleRows + 1;
+    if (clip.scrollOffset > clip.filteredCount - ClipVisibleRows)
+        clip.scrollOffset = clip.filteredCount - ClipVisibleRows;
     if (clip.scrollOffset < 0)
         clip.scrollOffset = 0;
 }

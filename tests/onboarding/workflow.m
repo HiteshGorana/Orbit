@@ -61,10 +61,16 @@ static void walkthrough(void) {
     click(@"Continue");
     checkTitle(@"Allow window management", 230, 273);
     click(@"Simulate Access");
+    checkTitle(@"Switch workspaces", 260, 193);
+    click(@"‹  Back");
+    checkTitle(@"Choose your settings", 245, 211);
     click(@"Continue");
     checkTitle(@"Switch workspaces", 260, 193);
     click(@"Show Me");
     checkTitle(@"Move a window", 260, 152);
+    click(@"‹  Back");
+    checkTitle(@"Switch workspaces", 260, 193);
+    click(@"Show Me");
     click(@"Show Me");
     checkTitle(@"Switch back", 260, 122);
     click(@"Show Me");
@@ -76,6 +82,10 @@ static void walkthrough(void) {
     assert(save && save.state == NSControlStateValueOn);
     save.state = NSControlStateValueOff;
     [save sendAction:save.action to:save.target];
+    click(@"‹  Back");
+    checkTitle(@"Switch back", 260, 122);
+    click(@"Skip");
+    checkTitle(@"You’re ready to go.", 252, 184);
     click(@"Start Orbit");
 }
 

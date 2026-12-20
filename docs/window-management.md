@@ -68,11 +68,11 @@ History lives in memory and resets when Orbit quits. It also resets if Orbit reu
 
 ## Keyboard shortcuts reference
 
-Click the workspace label in the menu bar and choose **Shortcuts**. The full-screen overlay groups your loaded bindings by task and mode. It follows the system appearance and switches from three columns to two or one on narrower screens. When focus and move share all four direction keys, a grid shows their mapping. The legend for ⌃ Control, ⌥ Option, ⇧ Shift and ⌘ Command stays visible as you scroll.
+See [Keyboard Shortcuts](../SHORTCUTS.md) for the defaults. The menu bar shows key combinations next to common tools. If macOS cannot register a shortcut, open **Unavailable Shortcuts** to see the affected actions and [retry registration](configuration.md).
 
-When three or more consecutive number keys share the same modifiers and each switches to or moves a window to its matching workspace, Orbit groups them into a range such as **⌥ 1–9**. Custom exceptions appear separately. A shortcut with several actions lists them in execution order. Hover over an action to see its configuration command.
+## After sleep
 
-The list updates when you reload your configuration, pause tiling or resume it. While paused, the **Manual tiling** section shows only available shortcuts. If none are available, the section stays hidden. It includes the built-in Undo and Redo shortcuts when registered. The Service mode heading shows when that mode is active. Press **Escape** or click the outlined **esc** button to dismiss the overlay. If Escape is bound in the current mode, its configured action also runs.
+Orbit waits for your Mac to wake, your account to become active and the screen to unlock before refreshing windows. It checks displays and Spaces again one second later to catch displays that reconnect after wake.
 
 ## Workspace switching HUD
 

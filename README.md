@@ -73,17 +73,17 @@ For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local
 ### First launch
 
 1. Quit other window managers before starting window management. If prompted, choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
-2. Choose the recommended settings or import an [Orbit configuration](COMPATIBILITY.md). Orbit leaves your file untouched.
-3. Grant **Accessibility** in System Settings so Orbit can move and resize windows. Return to Orbit to practice on a simulated desktop or choose **Skip**.
+2. Orbit starts with recommended settings. If it finds an [Orbit configuration](COMPATIBILITY.md), you can import it or keep the defaults. Your file stays unchanged.
+3. If prompted, turn on Orbit in **System Settings → Privacy & Security → Accessibility**. Practice starts automatically once access is granted. Try the displayed keys, click **Show Me** or choose **Skip**.
 4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.
 
-Click the workspace number in the menu bar to **Pause Tiling**, replay **Welcome to Orbit…** or quit.
+Press **Option + Space** to see your workspaces. Click the workspace number in the menu bar to **Pause Tiling**, replay **Welcome to Orbit…** or quit.
 
 > **Privacy** — [Clipboard recording](docs/clipboard.md) starts enabled. Unmarked secrets can appear in history. Orbit saves encrypted copies for seven days by default. Change retention or disable saving under **Preferences → Clipboard Storage**. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](docs/screenshots.md).
 
 ## Essential shortcuts
 
-With the recommended settings, try these shortcuts. Open **Shortcuts** in the menu bar to see your active bindings.
+With the recommended settings, try these shortcuts. See the [shortcut guide](SHORTCUTS.md) for more actions.
 
 | Shortcut | Action |
 | --- | --- |

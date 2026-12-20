@@ -4,12 +4,16 @@
 #include <sys/stat.h>
 static bool rejectManualKeys;
 static int mainRegistrations;
+static int rejectedSlot = -1;
+static OSStatus rejection = eventHotKeyExistsErr;
 static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, EventTargetRef target, OptionBits flags,
                               EventHotKeyRef *ref) {
     (void)target;
     (void)flags;
     if (key.id == 0)
         mainRegistrations++;
+    if ((int)key.id == rejectedSlot)
+        return rejection;
     if (key.id >= KEYS + 2) {
         if (code == kVK_ANSI_X)
             assert(mods == (cmdKey | shiftKey));
@@ -516,7 +520,16 @@ int main(void) {
     assert(!updateSessionHold(SystemAsleep, false) && sessionLocked);
     assert(!updateSessionHold(ScreenLocked, false) && sessionLocked);
     assert(!updateSessionHold(ScreenLocked, false) && sessionLocked);
-    assert(updateSessionHold(SessionInactive, false) && !sessionLocked);
+    assert(updateSessionHold(SessionInactive, false) && !sessionLocked && wakePending);
+    wakePending = false;
+    __block int refreshes = 0;
+    scheduleWakeRefresh(^{ refreshes += 10; });
+    assert(updateSessionHold(ScreenLocked, true));
+    assert(updateSessionHold(ScreenLocked, false));
+    scheduleWakeRefresh(^{ refreshes += 100; });
+    scheduleWakeRefresh(^{ refreshes++; });
+    waitForDisplay(1.1);
+    assert(refreshes == 1);
     checkQueueOrder();
     assert(CFEqual(actionTitle("resize smart +50"), CFSTR("Grow by 50")));
     assert(CFEqual(actionTitle("resize smart-opposite -25"), CFSTR("Shrink smart-opposite by 25")));
@@ -535,7 +548,8 @@ int main(void) {
     id options = GET(settings, "submenu");
     assert(options && GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
     long first = menuActionIndex(options, "toggleHUD:");
-    assert(first == 0 && ONE(id, options, "itemAtIndex:", long, 1) == positionItem);
+    assert(first == 1 && ONE(id, options, "itemAtIndex:", long, first + 1) == positionItem);
+    assert(ONE(id, options, "itemAtIndex:", long, 0) == history.menuItem);
     assert(!ONE(id, entries, "itemWithTitle:", id, STR("Workspace Overview")));
     id hudItem = ONE(id, options, "itemAtIndex:", long, first);
     id positions = GET(positionItem, "submenu");
@@ -656,6 +670,38 @@ int main(void) {
         strlcpy(cfg.names[2], savedName2, sizeof cfg.names[2]);
         strlcpy(cfg.names[3], savedName3, sizeof cfg.names[3]);
     }
+    rejectedSlot = 1;
+    assert(bindMode(&cfg, "main") && refs[0] && !refs[1] && refs[2]);
+    updateShortcutWarning(GET(entries, "delegate"));
+    assert(!MSG(BOOL, shortcutWarning, "isHidden"));
+    id detail = ONE(id, GET(shortcutWarning, "submenu"), "itemAtIndex:", long, 0);
+    assert(ONE(BOOL, GET(detail, "title"), "hasPrefix:", id, STR("Option + Shift + 2")));
+    rejectedSlot = -1;
+    int beforeRetry = mainRegistrations;
+    clip.suspendedKeys = true;
+    retryShortcuts(NULL, NULL, NULL);
+    assert(!refs[1]);
+    clip.suspendedKeys = false;
+    retryShortcuts(NULL, NULL, NULL);
+    assert(refs[1] && mainRegistrations == beforeRetry);
+    updateShortcutWarning(GET(entries, "delegate"));
+    assert(MSG(BOOL, shortcutWarning, "isHidden"));
+    rejectedSlot = KeySlots + 3;
+    assert(bindMode(&cfg, "main") && !switcherKey);
+    retryShortcuts(NULL, NULL, NULL);
+    assert(!switcherKey && shortcutFailures[rejectedSlot].error == eventHotKeyExistsErr);
+    rejectedSlot = -1;
+    retryShortcuts(NULL, NULL, NULL);
+    assert(switcherKey && !shortcutFailures[KeySlots + 3].error);
+    rejectedSlot = 3;
+    mode("service");
+    assert(!strcmp(boundMode, "main") && refs[0] && !refs[3]);
+    rejectedSlot = 1;
+    rejection = paramErr;
+    assert(!bindMode(&cfg, "main") && !refs[0] && !refs[1]);
+    rejectedSlot = -1;
+    rejection = eventHotKeyExistsErr;
+    assert(bindMode(&cfg, "main"));
     checkScratchpad(entries);
     checkPomodoro(entries, menuActionIndex(entries, "pomodoro:"));
     testServiceModeHotkeys();
@@ -681,6 +727,9 @@ int main(void) {
     rejectManualKeys = true;
     bindManualKeys(&cfg);
     rejectManualKeys = false;
+    retryShortcuts(NULL, NULL, NULL);
+    for (int k = 0; k <= ShiftPlus; k++)
+        assert(manualIDs[k] == (unsigned)(ManualBase + k) && refs[ManualBase + k]);
     Binding savedBindings[2] = {cfg.binds[0], cfg.binds[1]};
     cfg.binds[0] = (Binding){.mode = "main",
                              .mods = controlKey | optionKey,

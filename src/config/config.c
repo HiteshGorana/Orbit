@@ -160,6 +160,13 @@ static bool parse(toml_table_t *t, Config *c) {
                 fprintf(stderr, "Invalid shortcut %s\n", key);
                 return false;
             }
+            for (int j = 0; j < c->count - 1; j++) {
+                const Binding *prior = &c->binds[j];
+                if (prior->key == b->key && prior->mods == b->mods && !strcmp(prior->mode, name)) {
+                    fprintf(stderr, "Duplicate shortcut %s in mode %s\n", key, name);
+                    return false;
+                }
+            }
             toml_array_t *arr = toml_array_in(bt, key);
             b->count = arr ? toml_array_nelem(arr) : 1;
             if (b->count < 1 || b->count > ACTIONS)

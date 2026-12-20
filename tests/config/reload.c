@@ -24,6 +24,7 @@ int main(void) {
                              "gaps.outer.left='2'" MAIN,
                              "[mode.service.binding]\nesc='mode main'",
                              MAIN "alt-x=[]",
+                             MAIN "alt-shift-x='undo'\nshift-alt-x='redo'",
                              MAIN "alt-x=['undo',false]",
                              MAIN "alt-x='mode missing'",
                              MAIN "alt-x='swap --swap-focus --swap-focus left'",
@@ -38,6 +39,7 @@ int main(void) {
         assert(cfg.n == 1 && cfg.pad == 9999 && cfg.count == 1 && !strcmp(cfg.names[0], "1"));
         assert(!valid(&cfg, "mode service"));
     }
+    checkLoad(MAIN "[mode.service.binding]\nalt-1='mode main'", true);
     assert(valid(&cfg, "resize width -10000"));
     assert(valid(&cfg, "swap --swap-focus --wrap-around right"));
     assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 50);

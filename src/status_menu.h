@@ -179,11 +179,47 @@ static void selectBrowser(id self, SEL action, id sender) {
 #ifdef ORBIT_LOCAL
 static void updateDeveloperMenu(id menu);
 #endif
+static id shortcutWarning;
+static void updateShortcutWarning(id target) {
+    id submenu = GET(shortcutWarning, "submenu");
+    MSG(void, submenu, "removeAllItems");
+    int count = 0;
+    for (int i = 0; i < KeySlots + BuiltinCount; i++) {
+        if (!shortcutFailures[i].error)
+            continue;
+        char key[96], line[320];
+        shortcutName(i, key, sizeof key);
+        const char *title;
+        if (i < KEYS)
+            title = MSG(const char *, actionTitle(cfg.binds[i].cmd[0]), "UTF8String");
+        else if (i < ManualBase)
+            title = MSG(const char *, actionTitle(defaults[i - KEYS].cmd[0]), "UTF8String");
+        else if (i < KeySlots)
+            title = manualKeys[i == ManualBase + ShiftPlus ? ManualGrow : i - ManualBase].title;
+        else
+            title = builtinKeys[i - KeySlots].binding->cmd[0];
+        snprintf(line, sizeof line, "%s — %s", key, title);
+        id row = menuEntry(submenu, NULL, line, NULL);
+        ONE(void, row, "setEnabled:", BOOL, NO);
+        count++;
+    }
+    ONE(void, shortcutWarning, "setHidden:", BOOL, !count);
+    if (!count)
+        return;
+    ONE(void, submenu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    id hint = menuEntry(submenu, NULL, "Free the shortcut in the other app, then retry.", NULL);
+    ONE(void, hint, "setEnabled:", BOOL, NO);
+    id retry = menuEntry(submenu, target, "Retry Shortcuts", "retryShortcuts:");
+    ONE(void, retry, "setEnabled:", BOOL, canRetryShortcuts());
+}
+
 static void menuUpdate(id self, SEL action, id menu) {
     (void)action;
 #ifdef ORBIT_LOCAL
     updateDeveloperMenu(menu);
 #endif
+    if (menu == GET(item, "menu"))
+        updateShortcutWarning(self);
     if (menu == browserMenu) {
         populateBrowserMenu(self);
         return;
@@ -297,6 +333,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("quit:"), (IMP)quitAction, "v@:@");
     class_addMethod(cls, sel_registerName("terminating:"), (IMP)quitNotice, "v@:@");
     class_addMethod(cls, sel_registerName("toggleTiling:"), (IMP)toggleTiling, "v@:@");
+    class_addMethod(cls, sel_registerName("retryShortcuts:"), (IMP)retryShortcuts, "v@:@");
     class_addMethod(cls, sel_registerName("toggleHUD:"), (IMP)toggleHUD, "v@:@");
     class_addMethod(cls, sel_registerName("selectPosition:"), (IMP)selectPosition, "v@:@");
     class_addMethod(cls, sel_registerName("selectBrowser:"), (IMP)selectBrowser, "v@:@");
@@ -355,6 +392,13 @@ static void menu(void) {
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    shortcutWarning = menuEntry(menu, NULL, "Unavailable Shortcuts", NULL);
+    menuSymbol(shortcutWarning, "exclamationmark.triangle");
+    id conflicts = GET(CLS("NSMenu"), "new");
+    ONE(void, conflicts, "setAutoenablesItems:", BOOL, NO);
+    ONE(void, shortcutWarning, "setSubmenu:", id, conflicts);
+    MSG(void, conflicts, "release");
+    updateShortcutWarning(target);
     id settings = menuEntry(menu, NULL, "Preferences", NULL);
     menuSymbol(settings, "gearshape");
     id options = GET(CLS("NSMenu"), "new");

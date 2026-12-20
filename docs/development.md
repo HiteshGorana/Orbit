@@ -42,7 +42,7 @@ The stable signing identity and Sparkle key stay on the signing Mac. Keep both c
 
 ## Build and test
 
-Run `make onboarding SIGN_IDENTITY=-` to preview first launch repeatedly. The preview detects your configuration, simulates moving to Applications and lets you choose **Simulate Access** even if Accessibility is already granted. **Start Orbit Local** closes the preview without saving settings, registering shortcuts or starting window management. Use **Show Me** if another running window manager owns the shortcuts.
+Run `make onboarding SIGN_IDENTITY=-` to preview first launch repeatedly. The preview detects your configuration, simulates moving to Applications and lets you choose **Simulate Access** even if Accessibility is already granted. **Start Orbit Local** closes the preview without saving settings, registering shortcuts or starting window management. Simulating access opens practice directly. Use **Show Me** for missing or unavailable shortcuts. **Back** revisits the preceding exercise and keeps your final choices.
 
 Use Xcode command line tools on macOS. The default build signs `build/Orbit.app` with the existing Keychain identity `Logid-C Dev` and bundle ID `local.orbit.manager`. The build stops if signing fails. On another Mac, choose a consistent local code signing identity with `make -B SIGN_IDENTITY="Your Identity"`. Use the same identity for future rebuilds. The build verifies a staged signature before replacing the executable. Restart Orbit to run a new build.
 

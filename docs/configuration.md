@@ -76,6 +76,8 @@ alt-shift-k = ["join-with up", "mode main"]
 alt-shift-l = ["join-with right", "mode main"]
 ```
 
+If another app already uses a shortcut in main mode, Orbit keeps the other shortcuts active. Open the workspace menu and look for **Unavailable Shortcuts**. It lists the keys and actions that failed to register. Change the conflicting shortcut in the other app or System Settings, then choose **Retry Shortcuts**. The warning disappears the next time you open the menu if all keys are available. Close Clipboard History, Workspace Switcher or screenshot capture before retrying. If a temporary mode cannot register its bindings, Orbit returns to main mode.
+
 If you import a configuration, include at least one shortcut in `[mode.main.binding]`. To inspect the parsed bindings without registering shortcuts, run this from the repository root after building.
 
 ```sh

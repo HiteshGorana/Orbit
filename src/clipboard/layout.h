@@ -55,6 +55,7 @@ static void clipLayoutPanel(void) {
     ONE(void, clip.closeBtn, "setFrame:", CGRect, CGRectMake(ClipW - 32, h - ClipHeaderH + 10, 22, 22));
     ONE(void, clip.headerSep, "setFrame:", CGRect, CGRectMake(0, h - ClipHeaderH, ClipW, 1));
     ONE(void, clip.listView, "setFrame:", CGRect, CGRectMake(0, foot, ClipW, listH));
+    clipSyncScroller();
     ONE(void, clip.footSep, "setFrame:", CGRect, CGRectMake(0, foot, ClipW, 1));
     ONE(void, clip.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, ClipW - 24, 15));
 }

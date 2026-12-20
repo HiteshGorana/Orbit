@@ -50,6 +50,16 @@ static void clipDeleteSelected(void) {
         ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
 }
 
+static void clipSyncScroller(void) {
+    int limit = clip.filteredCount - ClipVisibleRows;
+    bool show = limit > 0 && !clip.preview;
+    ONE(void, clip.scroller, "setHidden:", BOOL, !show);
+    if (show) {
+        ONE(void, clip.scroller, "setKnobProportion:", double, (double)ClipVisibleRows / clip.filteredCount);
+        ONE(void, clip.scroller, "setDoubleValue:", double, (double)clip.scrollOffset / limit);
+    }
+}
+
 static void clipSelectRow(int next, bool extend) {
     if (clip.filteredCount <= 0)
         return;
@@ -81,6 +91,7 @@ static void clipSelectRow(int next, bool extend) {
         clip.scrollOffset = clip.selected;
     if (clip.selected >= clip.scrollOffset + ClipVisibleRows)
         clip.scrollOffset = clip.selected - ClipVisibleRows + 1;
+    clipSyncScroller();
     if (extend)
         clipGroupChanged();
     else if (clip.listView)

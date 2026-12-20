@@ -159,8 +159,9 @@ int main(int argc, char **argv) {
     if (!validFile && !(first && !useStarter && load(NULL, &cfg))) {
         if (!check && !smoke) {
             app = GET(CLS("NSApplication"), "sharedApplication");
-            char reason[PATH_MAX + 64];
-            snprintf(reason, sizeof reason, "Orbit couldn’t load its configuration at %s.", path);
+            char reason[PATH_MAX + 192];
+            snprintf(reason, sizeof reason, "Orbit couldn’t read %s. Check the file permissions and shortcut "
+                                             "bindings, or rename the file and reopen Orbit to use the defaults.", path);
             startupError(reason);
         }
         MSG(void, pool, "drain");

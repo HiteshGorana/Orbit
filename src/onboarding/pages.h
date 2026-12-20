@@ -3,7 +3,7 @@
 static void renderWelcome(void) {
     picture(setup.view, indicatorImage(), CGRectMake(270, 251, 44, 44));
     centered("Welcome to " ORBIT_NAME, 216, 23, .3);
-    centered("Arrange windows automatically. Switch workspaces with your keyboard.", 190, 14, 0);
+    centered("Group windows into workspaces. Try it here without moving your windows.", 190, 14, 0);
     welcomePreview();
     if (offerInstall()) {
         secondary("Use Here", Forward, 12);
@@ -67,7 +67,7 @@ static void renderAccess(void) {
         primary("Continue", Forward);
     } else {
         centered(isPreview() ? "Preview only. Your Mac’s permissions won’t change."
-                             : "Turn on " ORBIT_NAME " in System Settings, then return here.",
+                             : "In Privacy & Security → Accessibility, turn on " ORBIT_NAME " and return here.",
                  77, 13, -1);
         primary(isPreview() ? "Simulate Access" : "Open System Settings", Settings);
         if (!isPreview())
@@ -84,8 +84,12 @@ static void renderPractice(void) {
     setup.keys[2] = practiceBinding(config, "workspace", setup.spaces[0]);
     const char *titles[] = {"Switch workspaces", "Move a window", "Switch back"};
     centered(titles[setup.step], 260, 22, .3);
-    centered(setup.step == 2 ? "Terminal moved. Switch back to see all three windows."
-                             : "This preview won’t move your windows.",
+    const char *tips[] = {"Try the keys below or click Show Me. Your windows stay put.",
+                          "Send Terminal to the other workspace without switching to it.",
+                          "Terminal moved. Switch back to see all three windows."};
+    const Binding *binding = setup.keys[setup.step];
+    centered(binding && bindingKeyName(binding->key) ? tips[setup.step]
+                                                    : "Click Show Me to try this step without a shortcut.",
              231, 14, 0);
     workspacePreview(0);
     workspacePreview(1);
@@ -123,7 +127,7 @@ static void renderReady(void) {
     surface(setup.view, CGRectMake(x, 86, 201, 101), 12, uiInkColor(.06), uiInkColor(.24));
     setup.tilingLabel = caption(setup.view, "", CGRectMake(x + 34, 154, 155, 20), 13, 0);
     updateTilingPreview();
-    caption(setup.view, "✓   Switching HUD", CGRectMake(x + 14, 129, 180, 20), 13, 0);
+    caption(setup.view, "Workspace Switcher", CGRectMake(x + 34, 129, 162, 20), 13, 0);
     uiDivider(setup.view, CGRectMake(x + 12, 121, 177, 1));
     caption(setup.view, "Welcome to " ORBIT_NAME "…", CGRectMake(x + 34, 94, 162, 20), 13, 0);
     if (!replay) {
@@ -151,7 +155,7 @@ static void setupFooter(void) {
     if (setup.request.mode == SetupAccessOnly)
         return;
     int access = 1 + (setup.request.configPath != NULL);
-    int practice = replay ? 1 : access + 1;
+    int practice = replay ? 1 : access + setup.showAccessStep;
     int current = setup.page == Ready           ? practice + 3
                   : setup.page == Practice      ? practice + setup.step
                   : setup.page == Access        ? access
@@ -167,7 +171,15 @@ static void setupFooter(void) {
 
 static void setupPage(enum SetupPage page) {
     stopAccessTimer();
-    if (page == Practice && setup.page != Practice)
+    // Keep access-only recovery explicit before restarting window management.
+    if (page == Access && setup.request.mode != SetupAccessOnly) {
+        if (setupHasAccess()) {
+            page = setup.resumeReady ? Ready : Practice;
+            setup.resumeReady = false;
+        } else
+            setup.showAccessStep = true;
+    }
+    if (page == Practice && setup.page != Practice && setup.page != Ready)
         setup.step = 0;
     setup.page = page;
     ONE(void, setup.window, "setDefaultButtonCell:", id, NULL);
