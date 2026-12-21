@@ -326,6 +326,7 @@ int main(int argc, char **argv) {
     assert(pm.snippets && pm.visible && !pm.advanced);
     pmLoadEditorFields("Email signature", "", "Best regards,\nParth {{cursor}}");
     ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":sig, :bye"));
+    pmSyncChipsFromField();
     pmSetEditorDraftState();
     capturePanel(captureDir, "13_snippet.png");
     pmAction(NULL, sel_registerName("pmAdvanced:"), NULL);
@@ -352,6 +353,7 @@ int main(int argc, char **argv) {
     assert(pm.store.items[saved].trigger.flags == TriggerWord);
     pmOpenEditorForNew("Conflict", "body", "", false);
     ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":SIG"));
+    pmSyncChipsFromField();
     pmSaveEditor();
     assert(pm.page == PmPageEditor);
     capturePanel(captureDir, "16_conflict.png");
