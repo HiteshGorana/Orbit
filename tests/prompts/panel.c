@@ -72,16 +72,16 @@ static void capturePanel(const char *dir, const char *name) {
     MSG(void, view, "display");
     id rep = ONE(id, view, "bitmapImageRepForCachingDisplayInRect:", CGRect, bounds);
     assert(rep);
-    ((void (*)(id, SEL, CGRect, id))objc_msgSend)(view, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"), bounds,
-                                                  rep);
-    id data = ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(
-        rep, sel_registerName("representationUsingType:properties:"), 4 /* PNG */,
-        MSG(id, CLS("NSDictionary"), "dictionary"));
+    ((void (*)(id, SEL, CGRect, id))objc_msgSend)(view, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"),
+                                                  bounds, rep);
+    id data =
+        ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(rep, sel_registerName("representationUsingType:properties:"),
+                                                           4 /* PNG */, MSG(id, CLS("NSDictionary"), "dictionary"));
     assert(data);
     char out[512];
     snprintf(out, sizeof out, "%s/%s", dir, name);
-    BOOL ok = ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out),
-                                                          YES);
+    BOOL ok =
+        ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out), YES);
     assert(ok);
 }
 
@@ -190,9 +190,9 @@ int main(int argc, char **argv) {
     assert(pmHandleKey(kVK_Return, 0, false));
     assert(!pm.visible && insertCount == 1);
     assert(strstr(lastInserted, "He go to school yesterday.") != NULL);
-    assert(!strcmp(MSG(const char *, ONE(id, testPBRef, "stringForType:", id, STR("public.utf8-plain-text")),
-                       "UTF8String"),
-                   "const x = 1;"));
+    assert(!strcmp(
+        MSG(const char *, ONE(id, testPBRef, "stringForType:", id, STR("public.utf8-plain-text")), "UTF8String"),
+        "const x = 1;"));
 
     // 7. Test Cmd+C copies resolved prompt
     togglePrompts();
@@ -201,9 +201,9 @@ int main(int argc, char **argv) {
     pm.selected = 1;
     assert(pmHandleKey(kVK_ANSI_C, 1UL << 20, false));
     assert(!pm.visible);
-    assert(strstr(MSG(const char *, ONE(id, testPBRef, "stringForType:", id, STR("public.utf8-plain-text")),
-                      "UTF8String"),
-                  "const x = 1;") != NULL);
+    assert(
+        strstr(MSG(const char *, ONE(id, testPBRef, "stringForType:", id, STR("public.utf8-plain-text")), "UTF8String"),
+               "const x = 1;") != NULL);
 
     // Reopen and test New Prompt Editor with inline variable pill
     togglePrompts();
@@ -271,8 +271,9 @@ int main(int argc, char **argv) {
     assert(pm.page == PmPageInput);
     capturePanel(captureDir, "10_input.png");
     id storage = GET(pm.inputText, "textStorage");
-    ((void (*)(id, SEL, id))objc_msgSend)(storage, sel_registerName("setAttributedString:"),
-                                          pmBuildAttributedWithTokens("prompt manager feature", 13.0, uiInkColor(0.92)));
+    ((void (*)(id, SEL, id))objc_msgSend)(
+        storage, sel_registerName("setAttributedString:"),
+        pmBuildAttributedWithTokens("prompt manager feature", 13.0, uiInkColor(0.92)));
     assert(pmHandleKey(kVK_Return, 0, false));
     assert(strstr(lastInserted, "prompt manager feature") != NULL);
 
@@ -285,7 +286,9 @@ int main(int argc, char **argv) {
     setAppearanceDark(true);
 
     // 11b. 3-line prompt preview must clamp cleanly to 2 lines with ellipsis (no slicing)
-    int mlIdx = promptsCreateItem(&pm.store, "Multi-line check", "", "First line of prompt\nSecond line of prompt\nThird line should not clip", NULL, false, 300);
+    int mlIdx =
+        promptsCreateItem(&pm.store, "Multi-line check", "",
+                          "First line of prompt\nSecond line of prompt\nThird line should not clip", NULL, false, 300);
     assert(mlIdx >= 0);
     pmRebuildFilter(pm.store.items[mlIdx].id);
     pmLayoutPanel();

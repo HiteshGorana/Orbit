@@ -267,6 +267,10 @@ static void scratchMoreClick(id self, SEL cmd, id sender) {
             ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(m, sel_registerName("addItemWithTitle:action:keyEquivalent:"),
                                                          STR(items[i].title), sel_registerName(items[i].sel), STR(""));
         ONE(void, e, "setTarget:", id, scratch.target);
+        if (i == 0) {
+            bool hasText = scratch.textView && MSG(unsigned long, GET(scratch.textView, "string"), "length") > 0;
+            ONE(void, e, "setEnabled:", BOOL, hasText);
+        }
     }
     CGRect b = rect(sender, "bounds");
     ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(m,
@@ -330,7 +334,9 @@ static void scratchBuildPanel(void) {
     id layer = GET(fx, "layer");
     ONE(void, layer, "setBorderWidth:", double, 0.75);
     id border = uiInkColor(0.18);
-    ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, border, "CGColor"));
+    ONE(void, GET(panel, "effectiveAppearance"), "performAsCurrentDrawingAppearance:", void (^)(void), ^{
+      ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, border, "CGColor"));
+    });
     ONE(void, panel, "setContentView:", id, fx);
     MSG(void, fx, "release");
 

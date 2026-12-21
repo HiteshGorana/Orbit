@@ -267,10 +267,6 @@ VoiceAction voiceMachineEvent(VoiceMachine *m, VoiceEvent ev, double now) {
     return VoiceActNone;
 }
 
-bool voiceMachineIsExpanded(const VoiceMachine *m) {
-    return m && m->state == VoiceHandsFree;
-}
+bool voiceMachineIsExpanded(const VoiceMachine *m) { return m && m->state == VoiceHandsFree; }
 
-bool voiceMachineIsActive(const VoiceMachine *m) {
-    return m && m->state != VoiceIdle;
-}
+bool voiceMachineIsActive(const VoiceMachine *m) { return m && m->state != VoiceIdle; }

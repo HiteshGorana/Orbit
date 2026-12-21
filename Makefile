@@ -37,7 +37,7 @@ $(TRANSCRIBER): src/voice/Transcriber.swift Makefile
 	done
 	xcrun lipo -create $(OUT)/transcriber-arm64.o $(OUT)/transcriber-x86_64.o -output $@
 
-$(BIN) release-executable dev-executable clipboard-test clipboard-bench live-test latency framework-test lifecycle-test overview-test prompts-ui-test: $(HISTORY) $(TRANSCRIBER)
+$(BIN) release-executable dev-executable clipboard-test clipboard-bench live-test latency framework-test lifecycle-test overview-test prompts-ui-test capture-test: $(HISTORY) $(TRANSCRIBER)
 
 .PHONY: onboarding
 onboarding: local-build
@@ -244,7 +244,7 @@ capture-test: all
 	mkdir -p $(OUT)
 	$(CC) $(FLAGS) -g -fsanitize=address,undefined tests/screenshots/capture.c $(LIBS) -o $(OUT)/capture-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/capture-test
-	$(CC) $(FLAGS) tests/screenshots/worker.c $(WORKER_TEST_SOURCES) $(LIBS) -o $(OUT)/worker-test
+	$(CC) $(FLAGS) tests/screenshots/worker.c $(WORKER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/worker-test
 	$(OUT)/worker-test --capture </dev/null
 
 

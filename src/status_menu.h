@@ -219,7 +219,7 @@ static void menuUpdate(id self, SEL action, id menu) {
 #ifdef ORBIT_LOCAL
     updateDeveloperMenu(menu);
 #endif
-    if (menu == GET(item, "menu")){
+    if (menu == GET(item, "menu")) {
         updateShortcutWarning(self);
         updateRuleShortcut();
     }

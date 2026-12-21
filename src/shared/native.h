@@ -8,7 +8,15 @@
 #define CLS(name) objc_getClass(name)
 #define STR(s) ONE(id, CLS("NSString"), "stringWithUTF8String:", const char *, s)
 static inline id uiInkColor(double alpha) {
-    return ONE(id, GET(CLS("NSColor"), "labelColor"), "colorWithAlphaComponent:", double, alpha);
+    return ((id (*)(id, SEL, id, id (^)(id)))objc_msgSend)(
+        (id)CLS("NSColor"), sel_registerName("colorWithName:dynamicProvider:"), NULL, ^id(id appearance) {
+          __block id color;
+          ((void (*)(id, SEL, void (^)(void)))objc_msgSend)(
+              appearance, sel_registerName("performAsCurrentDrawingAppearance:"), ^{
+                color = ONE(id, GET(CLS("NSColor"), "labelColor"), "colorWithAlphaComponent:", double, alpha);
+              });
+          return color;
+        });
 }
 
 static inline CGRect rect(id obj, const char *selector) {

@@ -610,11 +610,17 @@ int main(void) {
     assert(updateSessionHold(SessionInactive, false) && !sessionLocked && wakePending);
     wakePending = false;
     __block int refreshes = 0;
-    scheduleWakeRefresh(^{ refreshes += 10; });
+    scheduleWakeRefresh(^{
+      refreshes += 10;
+    });
     assert(updateSessionHold(ScreenLocked, true));
     assert(updateSessionHold(ScreenLocked, false));
-    scheduleWakeRefresh(^{ refreshes += 100; });
-    scheduleWakeRefresh(^{ refreshes++; });
+    scheduleWakeRefresh(^{
+      refreshes += 100;
+    });
+    scheduleWakeRefresh(^{
+      refreshes++;
+    });
     waitForDisplay(1.1);
     assert(refreshes == 1);
     checkQueueOrder();
@@ -684,23 +690,25 @@ int main(void) {
     const char *group1[] = {"switcher:", "toggleTiling:", "showRules:", "quickRule:"};
     for (long i = 0; i < 4; ++i)
         assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, i), "action") == sel_registerName(group1[i]));
-    assert(ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
+    assert(
+        ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
     assert(MSG(unsigned long, ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalentModifierMask") == (1UL << 19));
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 4), "isSeparatorItem"));
-    const char *tools[] = {"capture:", "clipboard:", "prompts:", "saveSelectionPrompt:", "scratchpad:", "pomodoro:"};
-    const char *keys[] = {"x", "v", "p", "", "n", ""};
-    const unsigned long masks[] = {(1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0};
-    for (long i = 0; i < 6; ++i) {
+    const char *tools[] = {"capture:", "clipboard:",           "snippets:",   "undoExpansion:",
+                           "prompts:", "saveSelectionPrompt:", "scratchpad:", "pomodoro:"};
+    const char *keys[] = {"x", "v", "s", "", "p", "", "n", ""};
+    const unsigned long masks[] = {(1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
+    for (long i = 0; i < 8; ++i) {
         id tool = ONE(id, entries, "itemAtIndex:", long, 5 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 11), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 12);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 13);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 14), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 13), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 14);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 15);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 16), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
@@ -802,8 +810,8 @@ int main(void) {
     assert(bindMode(&cfg, "main"));
     assert(defaultAvailable[2] && refs[KEYS + 2]);
     assert(!strcmp(defaults[2].cmd[0], "focus last"));
-    cfg.binds[cfg.count++] = (Binding){.mode = "main", .key = kVK_ANSI_G, .mods = optionKey,
-                                      .count = 1, .cmd = {"focus last"}};
+    cfg.binds[cfg.count++] =
+        (Binding){.mode = "main", .key = kVK_ANSI_G, .mods = optionKey, .count = 1, .cmd = {"focus last"}};
     assert(bindMode(&cfg, "main") && !defaultAvailable[2] && !refs[KEYS + 2]);
     cfg.count--;
     assert(bindMode(&cfg, "main") && defaultAvailable[2]);

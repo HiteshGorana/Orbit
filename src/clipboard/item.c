@@ -196,8 +196,7 @@ bool clipItemsEqual(const ClipItem *a, const ClipItem *b) {
             if (fa->mapped && fb->mapped) {
                 size_t alen = fa->data ? MSG(size_t, fa->data, "length") : fa->storedLength;
                 size_t blen = fb->data ? MSG(size_t, fb->data, "length") : fb->storedLength;
-                if (!alen || alen != blen ||
-                    memcmp(fa->digest, fb->digest, sizeof fa->digest))
+                if (!alen || alen != blen || memcmp(fa->digest, fb->digest, sizeof fa->digest))
                     return false;
             } else if (!fa->data || !fb->data || !ONE(BOOL, fa->data, "isEqualToData:", id, fb->data))
                 return false;

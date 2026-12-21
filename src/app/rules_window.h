@@ -284,7 +284,18 @@ static id ruleRow(id self, SEL sel, id table, id column, long row) {
                        : *r->layout == 'f' ? "Floating"
                                            : "Tiling"),
                    CGRectMake(296, 10, 70, 20), uiInkColor(.72), 12.);
+        id track = ruleView("NSBox", v, CGRectMake(380, 12, 34, 16));
+        ONE(void, track, "setBoxType:", long, 4);
+        ONE(void, track, "setBorderWidth:", double, 0);
+        ONE(void, track, "setCornerRadius:", double, 8);
+        ONE(void, track, "setFillColor:", id,
+            GET(CLS("NSColor"), !r->disabled ? "systemBlueColor" : "systemGrayColor"));
         id toggle = ruleView("NSSwitch", v, CGRectMake(374, 8, 44, 24));
+        ONE(void, toggle, "setControlSize:", long, 2); // NSControlSizeMini
+        MSG(void, toggle, "sizeToFit");
+        CGSize tsz = rect(toggle, "frame").size;
+        ONE(void, toggle, "setFrameOrigin:", CGPoint,
+            CGPointMake(round(397 - tsz.width / 2), round(20 - tsz.height / 2)));
         ONE(void, toggle, "setState:", long, !r->disabled);
         ONE(void, toggle, "setTag:", long, index);
         ONE(void, toggle, "setAccessibilityLabel:", id, STR("Enable rule"));
@@ -397,6 +408,7 @@ static void showRulePage(enum RulePage page) {
     }
     ONE(BOOL, p.panel, "makeFirstResponder:", id, p.searchField);
 }
+static bool rulesVisible(void) { return rulesUI.visible; }
 static void closeRules(void) {
     if (!rulesUI.visible)
         return;

@@ -187,7 +187,7 @@ static void recordCrop(Drawing *drawing, CGRect before, CGRect after) {
     discardChanges(&drawing->redo);
     drawing->undo = entry;
 }
-static void history(Drawing *drawing, bool redo, CGRect *crop) {
+static void drawingHistory(Drawing *drawing, bool redo, CGRect *crop) {
     Change **from = redo ? &drawing->redo : &drawing->undo;
     Change **to = redo ? &drawing->undo : &drawing->redo;
     Change *entry = *from;

@@ -7,6 +7,16 @@ static void pmSingleLine(id field) {
     ONE(void, cell, "setScrollable:", BOOL, YES);
 }
 
+static void pmRefreshRuleFields(void) {
+    for (int i = 0; i < 3; i++) {
+        id f = pm.ruleFields[i];
+        id layer = f ? GET(f, "layer") : NULL;
+        if (!layer)
+            continue;
+        ONE(void, layer, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.06), "CGColor"));
+        ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.12), "CGColor"));
+    }
+}
 static void pmMakeTriggerEditor(id parent) {
     const char *labels[] = {"Triggers", "Apps", "Exclude"};
     const char *placeholders[] = {":sig, :bye (optional)", "All apps or bundle IDs, comma separated",
@@ -17,11 +27,19 @@ static void pmMakeTriggerEditor(id parent) {
         ONE(void, field, "setPlaceholderString:", id, STR(placeholders[i]));
         ONE(void, field, "setAccessibilityLabel:", id, STR(labels[i]));
         ONE(void, field, "setDelegate:", id, pm.target);
+        ONE(void, field, "setBezeled:", BOOL, NO);
+        ONE(void, field, "setBordered:", BOOL, NO);
+        ONE(void, field, "setDrawsBackground:", BOOL, NO);
+        ONE(void, field, "setFocusRingType:", long, 1);
+        ONE(void, field, "setWantsLayer:", BOOL, YES);
+        ONE(void, GET(field, "layer"), "setCornerRadius:", double, 5.);
+        ONE(void, GET(field, "layer"), "setBorderWidth:", double, 1.);
         pmSingleLine(field);
         ONE(void, field, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 12));
         ONE(void, parent, "addSubview:", id, field);
         pm.ruleFields[i] = field;
     }
+    pmRefreshRuleFields();
     pm.advancedBtn = pmMakeFlatButton(CGRectZero, "Advanced…", "pmAdvanced:", 12, uiInkColor(.72));
     ONE(void, parent, "addSubview:", id, pm.advancedBtn);
     const char *options[] = {"Match case", "Whole word", "After Space", "Disabled"};

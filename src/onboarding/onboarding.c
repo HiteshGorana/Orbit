@@ -189,8 +189,8 @@ SetupResult runOnboarding(SetupRequest request) {
     setup.selectStarter = !request.validFile;
     setup.fileSpaces = request.config->n;
     setup.fileBindings = request.config->count;
-    setup.result = (SetupResult){
-        .automatic = true, .login = request.loginEnabled, .saveClipboard = !request.sessionOnly};
+    setup.result =
+        (SetupResult){.automatic = true, .login = request.loginEnabled, .saveClipboard = !request.sessionOnly};
     Class cls = CLS("OrbitWelcome");
     if (!cls) {
         cls = objc_allocateClassPair(CLS("NSObject"), "OrbitWelcome", 0);

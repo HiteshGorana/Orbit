@@ -187,7 +187,7 @@ static bool bindMode(const Config *config, const char *name) {
 }
 static bool canRetryShortcuts(void) {
     return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !pm.suspendedKeys &&
-           !captureRunning();
+           !rulesVisible() && !captureRunning();
 }
 
 static void retryShortcuts(id self, SEL action, id sender) {
@@ -336,7 +336,8 @@ static bool runBuiltin(const Binding *binding) {
         captureAction(NULL, NULL, NULL);
     else if (binding == &snippetBinding)
         pmToggleLibrary(true);
-    else if (binding == &promptsBinding || (binding && binding->count == 1 && !strcmp(binding->cmd[0], "prompt-manager")))
+    else if (binding == &promptsBinding ||
+             (binding && binding->count == 1 && !strcmp(binding->cmd[0], "prompt-manager")))
         togglePrompts();
     else
         return false;

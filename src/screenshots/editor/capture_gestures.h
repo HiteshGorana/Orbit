@@ -51,7 +51,7 @@ static void finishDrag(bool recognize) {
         }
         if (!s.path && CGRectIsEmpty(s.box) &&
             ((s.tool != Arrow && !measuring(s) && s.tool != Line) || (!s.box.size.width && !s.box.size.height))) {
-            history(&editor.drawing, false, &editor.crop);
+            drawingHistory(&editor.drawing, false, &editor.crop);
             discardChanges(&editor.drawing.redo);
         } else if (!effectTool(s.tool) && s.tool != Arrow && !measuring(s))
             editor.drawing.selected = NULL;

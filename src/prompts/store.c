@@ -25,9 +25,7 @@ static const PromptVar kPromptVars[] = {
 enum { PromptVarTotal = (int)(sizeof kPromptVars / sizeof *kPromptVars) };
 
 int promptsVarCount(void) { return PromptVarTotal; }
-const PromptVar *promptsVarAt(int index) {
-    return (index >= 0 && index < PromptVarTotal) ? &kPromptVars[index] : NULL;
-}
+const PromptVar *promptsVarAt(int index) { return (index >= 0 && index < PromptVarTotal) ? &kPromptVars[index] : NULL; }
 const PromptVar *promptsVarFind(const char *name, size_t len) {
     for (int i = 0; i < PromptVarTotal; i++)
         if (strlen(kPromptVars[i].name) == len && !memcmp(kPromptVars[i].name, name, len))
@@ -982,9 +980,8 @@ static bool jParseInt64(JParser *j, int64_t *out) {
         j->p++;
     }
     if (j->p < j->end && (*j->p == '.' || *j->p == 'e' || *j->p == 'E')) {
-        while (j->p < j->end &&
-               (isdigit((unsigned char)*j->p) || *j->p == '.' || *j->p == 'e' || *j->p == 'E' || *j->p == '+' ||
-                *j->p == '-'))
+        while (j->p < j->end && (isdigit((unsigned char)*j->p) || *j->p == '.' || *j->p == 'e' || *j->p == 'E' ||
+                                 *j->p == '+' || *j->p == '-'))
             j->p++;
     }
     *out = neg ? -(int64_t)val : (int64_t)val;

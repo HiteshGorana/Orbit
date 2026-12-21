@@ -322,8 +322,8 @@ static void voiceButtonMouseUp(id view, SEL cmd, id ev) {
     ONE(void, view, "setNeedsDisplay:", BOOL, YES);
     if (!wasPressed)
         return;
-    CGPoint pt = ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(
-        view, sel_registerName("convertPoint:fromView:"), MSG(CGPoint, ev, "locationInWindow"), (id)NULL);
+    CGPoint pt = ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(view, sel_registerName("convertPoint:fromView:"),
+                                                                   MSG(CGPoint, ev, "locationInWindow"), (id)NULL);
     if (!CGRectContainsPoint(rect(view, "bounds"), pt))
         return;
     if (isCancel)
@@ -444,7 +444,8 @@ static void voiceEnsurePanel(void) {
     Class waveCls = CLS("OrbitVoiceWaveView");
     if (!waveCls) {
         waveCls = objc_allocateClassPair(CLS("NSView"), "OrbitVoiceWaveView", 0);
-        class_addMethod(waveCls, sel_registerName("drawRect:"), (IMP)voiceWaveDraw, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
+        class_addMethod(waveCls, sel_registerName("drawRect:"), (IMP)voiceWaveDraw,
+                        "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
         class_addMethod(waveCls, sel_registerName("viewDidChangeEffectiveAppearance"), (IMP)voiceAppearanceChanged,
                         "v@:");
         objc_registerClassPair(waveCls);
@@ -481,9 +482,9 @@ static void voiceEnsurePanel(void) {
     ONE(void, cancelBtn, "setAccessibilityRole:", id, STR("AXButton"));
     ONE(void, fx, "addSubview:", id, cancelBtn);
 
-    id confirmBtn = ONE(id, GET(btnCls, "alloc"), "initWithFrame:", CGRect,
-                        CGRectMake(VOICE_EXPANDED_W - VOICE_BTN_INSET - VOICE_BTN_SIZE, btnY, VOICE_BTN_SIZE,
-                                   VOICE_BTN_SIZE));
+    id confirmBtn =
+        ONE(id, GET(btnCls, "alloc"), "initWithFrame:", CGRect,
+            CGRectMake(VOICE_EXPANDED_W - VOICE_BTN_INSET - VOICE_BTN_SIZE, btnY, VOICE_BTN_SIZE, VOICE_BTN_SIZE));
     ONE(void, confirmBtn, "setWantsLayer:", BOOL, YES);
     ONE(void, confirmBtn, "setHidden:", BOOL, YES);
     ONE(void, confirmBtn, "setAlphaValue:", double, 0.0);
@@ -917,8 +918,8 @@ static void voiceCompleteTranscription(uint64_t gen) {
 static void voiceStartRecognitionTaskOnAudioQueue(uint64_t gen, uint64_t tgen);
 
 static void voiceRolloverTask(uint64_t gen) {
-    if (gen != voice.sessionGen || !voiceMachineIsActive(&voice.machine) ||
-        voice.machine.state == VoiceTranscribing || quitting || sessionLocked)
+    if (gen != voice.sessionGen || !voiceMachineIsActive(&voice.machine) || voice.machine.state == VoiceTranscribing ||
+        quitting || sessionLocked)
         return;
     if (!voice.currentSegment && ++voice.emptyRollovers > VoiceMaxEmptyRollovers)
         return;
@@ -950,8 +951,7 @@ static void voiceStartRecognitionTaskOnAudioQueue(uint64_t gen, uint64_t tgen) {
         ONE(void, req, "setAddsPunctuation:", BOOL, YES);
 
     id task = ((id (*)(id, SEL, id, void (^)(id, id)))objc_msgSend)(
-        voice.recognizer, sel_registerName("recognitionTaskWithRequest:resultHandler:"), req,
-        ^(id result, id error) {
+        voice.recognizer, sel_registerName("recognitionTaskWithRequest:resultHandler:"), req, ^(id result, id error) {
           id textCopy = NULL;
           bool isFinal = false;
           if (result) {
@@ -1027,8 +1027,8 @@ static void voiceAnalyzerResult(uint64_t gen, const char *utf8, bool isFinal) {
 }
 
 static void voiceStartCapturePipeline(uint64_t gen) {
-    if (gen != voice.sessionGen || !voiceMachineIsActive(&voice.machine) ||
-        voice.machine.state == VoiceTranscribing || quitting || sessionLocked)
+    if (gen != voice.sessionGen || !voiceMachineIsActive(&voice.machine) || voice.machine.state == VoiceTranscribing ||
+        quitting || sessionLocked)
         return;
     if (!voice.audioQueue)
         voice.audioQueue = dispatch_queue_create("local.orbit.voice.audio", DISPATCH_QUEUE_SERIAL);
@@ -1071,8 +1071,7 @@ static void voiceStartCapturePipeline(uint64_t gen) {
 
       ONE(void, input, "removeTapOnBus:", unsigned long, 0);
       ((void (*)(id, SEL, unsigned long, unsigned int, id, void (^)(id, id)))objc_msgSend)(
-          input, sel_registerName("installTapOnBus:bufferSize:format:block:"), 0, 1024, format,
-          ^(id buffer, id when) {
+          input, sel_registerName("installTapOnBus:bufferSize:format:block:"), 0, 1024, format, ^(id buffer, id when) {
             (void)when;
             if (!buffer)
                 return;
@@ -1233,33 +1232,32 @@ static void voiceBeginTranscribe(void) {
 
     // Drain the tail audio buffer (~200 ms) before stopping mic and ending the request
     // so the final words of a sentence are not clipped on release.
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)VOICE_TAIL_DRAIN_MS * NSEC_PER_MSEC),
-                   dispatch_get_main_queue(), ^{
-                     if (gen != voice.sessionGen)
-                         return;
-                     voiceStopAudioOnly();
-                     if (useAnalyzer) {
-                         orbitVoiceAnalyzerFinish(gen);
-                     } else {
-                         if (voice.request)
-                             MSG(void, voice.request, "endAudio");
-                         if (!voice.task) {
-                             voiceCompleteTranscription(gen);
-                             return;
-                         }
-                     }
-                     voiceStopTranscribeTimeout();
-                     voice.transcribeTimeout =
-                         dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-                     dispatch_source_set_timer(voice.transcribeTimeout,
-                                               dispatch_time(DISPATCH_TIME_NOW,
-                                                             (int64_t)(VOICE_TRANSCRIBE_TIMEOUT_SEC * NSEC_PER_SEC)),
-                                               DISPATCH_TIME_FOREVER, 50ULL * NSEC_PER_MSEC);
-                     dispatch_source_set_event_handler(voice.transcribeTimeout, ^{
-                       voiceCompleteTranscription(gen);
-                     });
-                     dispatch_resume(voice.transcribeTimeout);
-                   });
+    dispatch_after(
+        dispatch_time(DISPATCH_TIME_NOW, (int64_t)VOICE_TAIL_DRAIN_MS * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+          if (gen != voice.sessionGen)
+              return;
+          voiceStopAudioOnly();
+          if (useAnalyzer) {
+              orbitVoiceAnalyzerFinish(gen);
+          } else {
+              if (voice.request)
+                  MSG(void, voice.request, "endAudio");
+              if (!voice.task) {
+                  voiceCompleteTranscription(gen);
+                  return;
+              }
+          }
+          voiceStopTranscribeTimeout();
+          voice.transcribeTimeout = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+          dispatch_source_set_timer(
+              voice.transcribeTimeout,
+              dispatch_time(DISPATCH_TIME_NOW, (int64_t)(VOICE_TRANSCRIBE_TIMEOUT_SEC * NSEC_PER_SEC)),
+              DISPATCH_TIME_FOREVER, 50ULL * NSEC_PER_MSEC);
+          dispatch_source_set_event_handler(voice.transcribeTimeout, ^{
+            voiceCompleteTranscription(gen);
+          });
+          dispatch_resume(voice.transcribeTimeout);
+        });
 }
 
 static void voiceDispatchAction(VoiceAction action) {
@@ -1320,8 +1318,8 @@ static CGEventRef voiceEventCallback(CGEventTapProxy proxy, CGEventType type, CG
     if (type == kCGEventFlagsChanged && keyCode == VoiceKeyFn) {
         CGEventFlags flags = CGEventGetFlags(event);
         bool fnDown = (flags & kCGEventFlagMaskSecondaryFn) != 0;
-        CGEventFlags otherMods =
-            flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskShift);
+        CGEventFlags otherMods = flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl |
+                                          kCGEventFlagMaskAlternate | kCGEventFlagMaskShift);
         if (fnDown && otherMods && !voiceMachineIsActive(&voice.machine))
             return event;
         // Deduplicate repeated hardware flagsChanged events with the same Fn state.
@@ -1402,7 +1400,8 @@ static void stopVoice(void) {
     voiceStopTimer();
     voiceReleaseColorCache();
     if (voice.insertQueue) {
-        dispatch_sync(voice.insertQueue, ^{});
+        dispatch_sync(voice.insertQueue, ^{
+                      });
         dispatch_release(voice.insertQueue);
         voice.insertQueue = NULL;
     }

@@ -109,15 +109,16 @@ Available while **Pause Tiling** is active in the menu bar (non-conflicting bind
 
 | Action | Shortcut |
 | --- | --- |
-| Copy to clipboard | `Return` or `⌘ C` |
+| Copy to clipboard | `⌘ C` |
 | Cancel / close | `Esc` |
 | Undo / Redo | `⌘ Z` / `⇧ ⌘ Z` |
 | Delete selected annotation | `Delete` / `Backspace` |
-| Crop | `C` |
-| Arrow / Line / Rectangle / Circle / Highlight / Number / Freehand | Tool shortcuts in toolbar |
+| Color and stroke | `C` |
+| Crop | Toolbar button (`Return` to apply, `Esc` to cancel) |
+| Arrow / Line / Rectangle / Circle / Star / Highlight / Number / Freehand | Tool shortcuts in toolbar (`S` for Star) |
 | Text | `T` |
 | Pixelate / Redact / Spotlight / Magnifier | Tool shortcuts in toolbar |
-| Scroll Capture | `S` (then `Return` to finish, `Esc` to cancel) |
+| Scroll Capture | Toolbar button (then `Return` to finish, `Esc` to cancel) |
 
 ## Clipboard History (`⌃ ⌥ V`)
 

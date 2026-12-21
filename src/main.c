@@ -58,6 +58,7 @@ int screens(CGRect *out) {
 static void switcherClosePanel(bool restoreApp);
 static void pmClosePanel(bool restoreApp);
 static void closeRules(void);
+static bool rulesVisible(void);
 static void snippetOpen(const char *content);
 static void promptOpenNewWithContent(const char *initialTitle, const char *initialContent);
 #include "clipboard.h"
@@ -131,6 +132,9 @@ static void captureAction(id self, SEL action, id sender) {
     }
     dismissHUD();
     switcherClosePanel(false);
+    clipClosePanel(false);
+    pmClosePanel(false);
+    closeRules();
     // Let the editor receive Escape and typing even in a custom binding mode.
     clearKeysFrom(0);
     if (!spawnCaptureWorker(captureFinished))
@@ -189,8 +193,10 @@ int main(int argc, char **argv) {
         if (!check && !smoke) {
             app = GET(CLS("NSApplication"), "sharedApplication");
             char reason[PATH_MAX + 192];
-            snprintf(reason, sizeof reason, "Orbit couldn’t read %s. Check the file permissions and shortcut "
-                                             "bindings, or rename the file and reopen Orbit to use the defaults.", path);
+            snprintf(reason, sizeof reason,
+                     "Orbit couldn’t read %s. Check the file permissions and shortcut "
+                     "bindings, or rename the file and reopen Orbit to use the defaults.",
+                     path);
             startupError(reason);
         }
         MSG(void, pool, "drain");

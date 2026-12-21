@@ -160,7 +160,7 @@ static void perform(int button) {
         editor.palette = !palette && styleTool() != Pixelate;
     } else if (button == Undo || button == Redo) {
         releaseEffects(editor.active);
-        history(drawing, button == Redo, &editor.crop);
+        drawingHistory(drawing, button == Redo, &editor.crop);
         if (!editor.placed)
             placeBar();
         nextMarker();

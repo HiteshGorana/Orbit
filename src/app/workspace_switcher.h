@@ -689,6 +689,7 @@ static void toggleSwitcher(void) {
         return;
     clipClosePanel(false);
     pmClosePanel(false);
+    closeRules();
     switcherEnsurePanel();
     id prev = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
     if (prev && MSG(pid_t, prev, "processIdentifier") != getpid())

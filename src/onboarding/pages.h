@@ -89,7 +89,7 @@ static void renderPractice(void) {
                           "Terminal moved. Switch back to see all three windows."};
     const Binding *binding = setup.keys[setup.step];
     centered(binding && bindingKeyName(binding->key) ? tips[setup.step]
-                                                    : "Click Show Me to try this step without a shortcut.",
+                                                     : "Click Show Me to try this step without a shortcut.",
              231, 14, 0);
     workspacePreview(0);
     workspacePreview(1);

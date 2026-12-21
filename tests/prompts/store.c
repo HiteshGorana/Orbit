@@ -36,7 +36,8 @@ static void testVariablesAndHelpers(void) {
         "Sel={{selection}} Clip={{clipboard}} Date={{date}} Time={{time}} App={{app}} In={{input}} Keep={{custom}}",
         &vars, &len);
     assert(out != NULL);
-    assert(!strcmp(out, "Sel=hello world Clip=clip text Date=2026-12-21 Time=16:30 App=Xcode In=concise tone Keep={{custom}}"));
+    assert(!strcmp(
+        out, "Sel=hello world Clip=clip text Date=2026-12-21 Time=16:30 App=Xcode In=concise tone Keep={{custom}}"));
     assert(len == strlen(out));
     free(out);
 
@@ -83,7 +84,8 @@ static void testCrudAndSearch(void) {
     assert(s.folderCount == 2);
 
     assert(promptsCreateItem(&s, "   ", "", "empty title", NULL, false, 10) == -1);
-    int p1 = promptsCreateItem(&s, "Fix my English", s.folders[fw].id, "Correct grammar:\n{{selection}}", NULL, true, 100);
+    int p1 =
+        promptsCreateItem(&s, "Fix my English", s.folders[fw].id, "Correct grammar:\n{{selection}}", NULL, true, 100);
     int p2 = promptsCreateItem(&s, "Review code", s.folders[fc].id, "Find bugs in {{clipboard}}", NULL, false, 110);
     int p3 = promptsCreateItem(&s, "Summarize notes", "", "Summarize:\n{{selection}}", NULL, false, 120);
     assert(p1 == 0 && p2 == 1 && p3 == 2);

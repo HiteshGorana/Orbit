@@ -9,7 +9,8 @@ static void beginSession(void) {
 }
 static void finishSession(void) {
     if (history.queue)
-        dispatch_sync(history.queue, ^{});
+        dispatch_sync(history.queue, ^{
+                      });
     CFDictionaryRef data = saveDesktops();
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
     if (data)
@@ -225,8 +226,9 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
                 continue;
             char key[96];
             shortcutName(i, key, sizeof key);
-            snprintf(reason, sizeof reason, "macOS rejected %s (error %d). Check Keyboard Shortcuts in System "
-                                            "Settings or change the binding and reopen Orbit.",
+            snprintf(reason, sizeof reason,
+                     "macOS rejected %s (error %d). Check Keyboard Shortcuts in System "
+                     "Settings or change the binding and reopen Orbit.",
                      key, (int)shortcutFailures[i].error);
             break;
         }
