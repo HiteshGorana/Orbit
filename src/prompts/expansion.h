@@ -309,12 +309,12 @@ static void expansionInsert(ExpansionTarget *target, const char *resolved, size_
     expansionReplace(target, text, pos, false);
 }
 
-static void expansionPostKey(pid_t pid, CGKeyCode code) {
+static void expansionPostKey(pid_t pid, CGKeyCode code, CGEventFlags flags) {
     CGEventRef down = CGEventCreateKeyboardEvent(NULL, code, true);
     CGEventRef up = CGEventCreateKeyboardEvent(NULL, code, false);
     if (down && up) {
-        CGEventSetFlags(down, 0);
-        CGEventSetFlags(up, 0);
+        CGEventSetFlags(down, flags);
+        CGEventSetFlags(up, flags);
         CGEventPostToPid(pid, down);
         CGEventPostToPid(pid, up);
     }
@@ -348,7 +348,7 @@ static void expansionPostFallback(pid_t pid, CFStringRef text, size_t backspaces
     if (!length || length > PromptContentMax)
         return;
     for (size_t i = 0; i < backspaces; i++)
-        expansionPostKey(pid, kVK_Delete);
+        expansionPostKey(pid, kVK_Delete, 0);
     CFRetain(text);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (backspaces ? 14 : 0) * NSEC_PER_MSEC), dispatch_get_main_queue(),
                    ^{
@@ -362,7 +362,7 @@ static void expansionPostFallback(pid_t pid, CFStringRef text, size_t backspaces
                                  if (chars[i] == '\r' || chars[i] == '\n') {
                                      if (chars[i] == '\r' && i + 1 < length && chars[i + 1] == '\n')
                                          i++;
-                                     expansionPostKey(pid, kVK_Return);
+                                     expansionPostKey(pid, kVK_Return, kCGEventFlagMaskShift);
                                      i++;
                                      continue;
                                  }
@@ -384,7 +384,7 @@ static void expansionPostFallback(pid_t pid, CFStringRef text, size_t backspaces
                          }
                          if (cursor >= 0 && cursor < length)
                              for (CFIndex k = 0; k < length - cursor; k++)
-                                 expansionPostKey(pid, kVK_LeftArrow);
+                                 expansionPostKey(pid, kVK_LeftArrow, 0);
                      }
                      CFRelease(text);
                    });
