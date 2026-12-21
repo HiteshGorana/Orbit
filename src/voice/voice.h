@@ -95,6 +95,13 @@ typedef struct {
 } VoiceController;
 
 static VoiceController voice;
+static bool voiceDisabled;
+
+static bool voiceTypingEnabled(void) { return !voiceDisabled; }
+
+static void loadVoicePreference(id defaults) {
+    voiceDisabled = defaults && ONE(BOOL, defaults, "boolForKey:", id, STR("DisableVoiceTyping"));
+}
 
 static double voiceNow(void) { return (double)clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1e9; }
 
@@ -1346,7 +1353,7 @@ static CGEventRef voiceEventCallback(CGEventTapProxy proxy, CGEventType type, CG
 }
 
 static void startVoice(void) {
-    if (voice.tap)
+    if (voiceDisabled || voice.tap)
         return;
     voice.fnIsDown = false;
     voice.consumedFnDown = false;
@@ -1366,7 +1373,7 @@ static void startVoice(void) {
     }
 }
 
-static void stopVoice(void) {
+static void stopVoiceTap(void) {
     if (voice.tapSource) {
         CFRunLoopRemoveSource(CFRunLoopGetMain(), voice.tapSource, kCFRunLoopCommonModes);
         CFRelease(voice.tapSource);
@@ -1377,6 +1384,20 @@ static void stopVoice(void) {
         CFRelease(voice.tap);
         voice.tap = NULL;
     }
+}
+
+static void setVoiceTypingEnabled(bool enabled) {
+    voiceDisabled = !enabled;
+    if (voiceDisabled) {
+        stopVoiceTap();
+        voiceCancelNow();
+    } else if (!quitting) {
+        startVoice();
+    }
+}
+
+static void stopVoice(void) {
+    stopVoiceTap();
     voiceCancelNow();
     voiceStopTimer();
     voiceReleaseColorCache();

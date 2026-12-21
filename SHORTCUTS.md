@@ -15,7 +15,7 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |
-| Voice Typing | Hold `Fn` (double-tap for hands-free, `Esc` to cancel) |
+| Voice Typing | Hold `Fn` (double-tap for hands-free, `Esc` to cancel; toggle in menu bar) |
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
 | Switch to `dev` | `⌥ D` |
 | Switch workspace `1`–`9` | `⌥ 1`–`9` |

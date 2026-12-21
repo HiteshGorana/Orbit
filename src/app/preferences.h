@@ -5,6 +5,7 @@ static void loadPanelPreferences(void) {
     long offset = ONE(long, preferences, "integerForKey:", id, STR("WorkspaceHUDAlignment"));
     hudPosition = offset == -1 ? TopLeft : offset == 1 ? TopRight : TopCenter;
     loadClipboardPreference(preferences);
+    loadVoicePreference(preferences);
 }
 static void toggleTiling(id self, SEL action, id sender) {
     (void)self;
@@ -31,6 +32,15 @@ static void toggleHUD(id self, SEL action, id sender) {
     ONE(void, sender, "setState:", long, !hudDisabled);
     ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), hudDisabled,
                                                 STR("DisableWorkspaceHUD"));
+}
+static void toggleVoiceTyping(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    bool next = !voiceTypingEnabled();
+    setVoiceTypingEnabled(next);
+    ONE(void, sender, "setState:", long, next);
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), !next,
+                                                STR("DisableVoiceTyping"));
 }
 static void selectPosition(id self, SEL action, id sender) {
     (void)self;

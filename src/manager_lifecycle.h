@@ -249,6 +249,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     loadStarterRules(&cfg);
     historyStart();
     startClipboard();
+    loadVoicePreference(preferences);
     startVoice();
     startDesktops();
     startTileMonitor();

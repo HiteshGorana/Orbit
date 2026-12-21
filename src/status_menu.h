@@ -333,6 +333,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
+    class_addMethod(cls, sel_registerName("toggleVoiceTyping:"), (IMP)toggleVoiceTyping, "v@:@");
     class_addMethod(cls, sel_registerName("capture:"), (IMP)captureAction, "v@:@");
     class_addMethod(cls, sel_registerName("quit:"), (IMP)quitAction, "v@:@");
     class_addMethod(cls, sel_registerName("terminating:"), (IMP)quitNotice, "v@:@");
@@ -395,6 +396,8 @@ static void menu(void) {
     menuSymbol(pause, tilingPaused ? "play.fill" : "pause.fill");
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
+    id voiceToggle = menuEntry(menu, target, "Voice Typing (Fn)", "toggleVoiceTyping:");
+    ONE(void, voiceToggle, "setState:", long, voiceTypingEnabled());
     toolEntry(menu,target,"Application Rules…","showRules:","list.bullet.rectangle",NULL,0);
     ruleShortcut=toolEntry(menu,target,"Create Rule for Focused Window…","quickRule:","plus.rectangle.on.rectangle",NULL,0);
     updateRuleShortcut();
