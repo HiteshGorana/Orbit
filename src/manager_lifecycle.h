@@ -28,6 +28,7 @@ static void stop(void) {
     closeRules();
     scratchpadClose();
     stopMenuKeyTap();
+    stopVoice();
     stopCaptureWorker();
     finishSession();
     ONE(void, app, "terminate:", id, NULL);
@@ -49,6 +50,7 @@ static void quitNotice(id self, SEL action, id note) {
     scratchpadClose();
     stopClipboard();
     stopMenuKeyTap();
+    stopVoice();
     dismissHUD();
     if (!quitting) {
         quitting = true;
@@ -247,6 +249,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     loadStarterRules(&cfg);
     historyStart();
     startClipboard();
+    startVoice();
     startDesktops();
     startTileMonitor();
     beginSession();
@@ -269,6 +272,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       closeRules();
       scratchpadClose();
       stopClipboard();
+      voiceCancelNow();
       stopCaptureWorker();
       dismissHUD();
     };

@@ -1,6 +1,6 @@
 CC = xcrun clang
 FLAGS = -std=c17 -D_DARWIN_C_SOURCE -fblocks -Wall -Wextra -Werror -Wno-deprecated-declarations -Isrc -Ivendor -O2
-LIBS = -L$(shell xcrun --show-sdk-path)/usr/lib/swift -lsqlite3 -framework Security -framework CoreMedia -framework CoreVideo -framework CoreText -framework ImageIO -framework Cocoa -framework ServiceManagement -framework Carbon -framework ApplicationServices -lobjc
+LIBS = -L$(shell xcrun --show-sdk-path)/usr/lib/swift -lsqlite3 -framework Security -framework CoreMedia -framework CoreVideo -framework CoreText -framework ImageIO -framework AVFoundation -framework Speech -framework Cocoa -framework ServiceManagement -framework Carbon -framework ApplicationServices -lobjc
 SIGN_IDENTITY ?= Logid-C Dev
 OUT = build
 APP = $(OUT)/Orbit.app
@@ -113,8 +113,13 @@ clipboard-test:
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(LIBS) -o $(OUT)/clipboard-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/clipboard-test
 
-.PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test
-test: scratchpad-test item-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
+.PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test voice-test
+test: scratchpad-test item-test voice-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
+
+voice-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/voice/waveform.c src/voice/waveform.c -lm -o $(OUT)/voice-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/voice-test
 
 screenshot-unit-test: crop-test text-test toolbar-test readout-test export-test drawing-test scroll-test
 

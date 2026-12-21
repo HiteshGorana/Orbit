@@ -28,6 +28,7 @@ BEGIN {
     shared["src/tiling/layout/layout_constraints.h"] = "windows layout_constraints"
     shared["src/config/shortcuts.h"] = "config shortcuts"
     shared["src/clipboard/item.h"] = "main item"
+    shared["src/voice/waveform.h"] = "main waveform"
     shared["src/shared/channel.h"] = "main onboarding scratch_note config_path"
     shared["src/shared/ui.h"] = "main capture onboarding capture_worker scratchpad"
     shared["src/shared/native.h"] = "main capture onboarding capture_worker scratchpad scratch_note item"

@@ -57,6 +57,7 @@ int screens(CGRect *out) {
 
 static void switcherClosePanel(bool restoreApp);
 #include "clipboard.h"
+#include "voice/voice.h"
 #include "app/workspace_transition.h"
 #include "app/workspace_switcher.h"
 static void refreshScratchpadBadge(void) {

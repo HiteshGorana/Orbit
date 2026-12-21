@@ -1,0 +1,234 @@
+#include "voice/waveform.h"
+#include <math.h>
+#include <string.h>
+
+static float clamp01(float v) {
+    if (!(v > 0.0f))
+        return 0.0f;
+    return v > 1.0f ? 1.0f : v;
+}
+
+void voiceWaveformReset(VoiceWaveform *wf) {
+    if (!wf)
+        return;
+    memset(wf, 0, sizeof *wf);
+    wf->noiseFloor = 0.008f;
+    wf->peakRef = 0.08f;
+}
+
+float voiceRms(const float *samples, size_t count) {
+    if (!samples || count == 0)
+        return 0.0f;
+    double sum = 0.0;
+    for (size_t i = 0; i < count; i++) {
+        double s = samples[i];
+        sum += s * s;
+    }
+    return (float)sqrt(sum / (double)count);
+}
+
+void voiceWaveformPushRms(VoiceWaveform *wf, float rms) {
+    if (!wf || !isfinite(rms) || rms < 0.0f)
+        return;
+    if (rms > wf->pendingRms)
+        wf->pendingRms = rms;
+    wf->sampleCount++;
+}
+
+static float normalizeRms(VoiceWaveform *wf, float rms, double dt) {
+    // Track ambient floor slowly upward during steady sound and faster downward in quiet.
+    float floorTarget = rms < wf->noiseFloor ? rms : wf->noiseFloor + 0.002f;
+    if (floorTarget < 0.004f)
+        floorTarget = 0.004f;
+    if (floorTarget > 0.06f)
+        floorTarget = 0.06f;
+    float floorAlpha = (float)(1.0 - exp(-dt / (rms < wf->noiseFloor ? 0.35 : 2.0)));
+    wf->noiseFloor += (floorTarget - wf->noiseFloor) * floorAlpha;
+
+    // Noise gate: suppress low-level room tone completely so silence settles to dots.
+    float gate = wf->noiseFloor * 1.9f;
+    if (gate < 0.012f)
+        gate = 0.012f;
+    float gated = rms > gate ? (rms - gate) : 0.0f;
+
+    // Adaptive RMS peak reference so quiet and loud speakers both span 2-14 pt naturally.
+    if (gated > wf->peakRef) {
+        float upAlpha = (float)(1.0 - exp(-dt / 0.10));
+        wf->peakRef += (gated - wf->peakRef) * upAlpha;
+    } else {
+        float downAlpha = (float)(1.0 - exp(-dt / 1.8));
+        float target = wf->peakRef * 0.995f;
+        if (target < 0.07f)
+            target = 0.07f;
+        wf->peakRef += (target - wf->peakRef) * downAlpha;
+    }
+    if (wf->peakRef < 0.07f)
+        wf->peakRef = 0.07f;
+
+    if (gated <= 0.0f)
+        return 0.0f;
+    // Mild curve keeps quiet syllables visible without clipping loud peaks.
+    float norm = gated / wf->peakRef;
+    if (norm > 1.0f)
+        norm = 1.0f;
+    return clamp01(powf(norm, 0.72f));
+}
+
+void voiceWaveformStep(VoiceWaveform *wf, double dt) {
+    if (!wf || dt <= 0.0)
+        return;
+    if (dt > 0.1)
+        dt = 0.1;
+
+    wf->sampleAccum += dt;
+    if (wf->sampleAccum >= VOICE_SAMPLE_INTERVAL) {
+        int shifts = (int)(wf->sampleAccum / VOICE_SAMPLE_INTERVAL);
+        if (shifts > VoiceBarCount)
+            shifts = VoiceBarCount;
+        wf->sampleAccum -= (double)shifts * VOICE_SAMPLE_INTERVAL;
+        float rms = wf->sampleCount > 0 ? wf->pendingRms : 0.0f;
+        float level = normalizeRms(wf, rms, (double)shifts * VOICE_SAMPLE_INTERVAL);
+        wf->pendingRms = 0.0f;
+        wf->sampleCount = 0;
+
+        for (int s = 0; s < shifts; s++) {
+            memmove(&wf->history[0], &wf->history[1], (VoiceBarCount - 1) * sizeof wf->history[0]);
+            wf->history[VoiceBarCount - 1] = (s == 0) ? level : level * 0.85f;
+        }
+    }
+
+    float attackAlpha = (float)(1.0 - exp(-dt / VOICE_ATTACK_TAU));
+    float decayAlpha = (float)(1.0 - exp(-dt / VOICE_DECAY_TAU));
+    for (int i = 0; i < VoiceBarCount; i++) {
+        float target = wf->history[i];
+        float cur = wf->display[i];
+        float alpha = target > cur ? attackAlpha : decayAlpha;
+        float next = cur + (target - cur) * alpha;
+        if (next < 0.002f && target == 0.0f)
+            next = 0.0f;
+        wf->display[i] = clamp01(next);
+    }
+}
+
+float voiceBarHeight(const VoiceWaveform *wf, int index) {
+    if (!wf || index < 0 || index >= VoiceBarCount)
+        return (float)VOICE_BAR_MIN_H;
+    return (float)(VOICE_BAR_MIN_H + (VOICE_BAR_MAX_H - VOICE_BAR_MIN_H) * clamp01(wf->display[index]));
+}
+
+float voiceWaveformMaxDisplay(const VoiceWaveform *wf) {
+    if (!wf)
+        return 0.0f;
+    float maxv = 0.0f;
+    for (int i = 0; i < VoiceBarCount; i++)
+        if (wf->display[i] > maxv)
+            maxv = wf->display[i];
+    return maxv;
+}
+
+double voiceEaseOutCubic(double t) {
+    if (t <= 0.0)
+        return 0.0;
+    if (t >= 1.0)
+        return 1.0;
+    double inv = 1.0 - t;
+    return 1.0 - inv * inv * inv;
+}
+
+double voiceEaseInCubic(double t) {
+    if (t <= 0.0)
+        return 0.0;
+    if (t >= 1.0)
+        return 1.0;
+    return t * t * t;
+}
+
+void voiceMachineReset(VoiceMachine *m) {
+    if (!m)
+        return;
+    memset(m, 0, sizeof *m);
+}
+
+VoiceAction voiceMachineEvent(VoiceMachine *m, VoiceEvent ev, double now) {
+    if (!m)
+        return VoiceActNone;
+
+    if (ev == VoiceEvCancel) {
+        if (m->state == VoiceIdle)
+            return VoiceActNone;
+        voiceMachineReset(m);
+        return VoiceActCancel;
+    }
+
+    switch (m->state) {
+    case VoiceIdle:
+        if (ev == VoiceEvFnDown) {
+            m->state = VoiceHoldPending;
+            m->fnDownAt = now;
+            m->ignoreNextFnUp = false;
+            return VoiceActStartCompact;
+        }
+        return VoiceActNone;
+
+    case VoiceHoldPending:
+        if (ev == VoiceEvFnUp) {
+            double held = now - m->fnDownAt;
+            if (held >= VOICE_HOLD_THRESHOLD) {
+                m->state = VoiceTranscribing;
+                m->ignoreNextFnUp = false;
+                return VoiceActTranscribe;
+            }
+            m->state = VoiceDoubleTapWait;
+            m->tapUpAt = now;
+            return VoiceActNone;
+        }
+        return VoiceActNone;
+
+    case VoiceDoubleTapWait:
+        if (ev == VoiceEvFnDown) {
+            if (now - m->tapUpAt <= VOICE_DOUBLETAP_WINDOW) {
+                m->state = VoiceHandsFree;
+                m->ignoreNextFnUp = true;
+                return VoiceActExpandHandsFree;
+            }
+            m->state = VoiceHoldPending;
+            m->fnDownAt = now;
+            m->ignoreNextFnUp = false;
+            return VoiceActStartCompact;
+        }
+        // Small grace margin lets a queued second Fn press beat the expiry tick.
+        if (ev == VoiceEvTick && now - m->tapUpAt > VOICE_DOUBLETAP_WINDOW + 0.060) {
+            voiceMachineReset(m);
+            return VoiceActCancel;
+        }
+        return VoiceActNone;
+
+    case VoiceHandsFree:
+        if (ev == VoiceEvFnUp && m->ignoreNextFnUp) {
+            m->ignoreNextFnUp = false;
+            return VoiceActNone;
+        }
+        if (ev == VoiceEvFnDown || ev == VoiceEvConfirm) {
+            m->state = VoiceTranscribing;
+            m->ignoreNextFnUp = false;
+            return VoiceActTranscribe;
+        }
+        return VoiceActNone;
+
+    case VoiceTranscribing:
+        if (ev == VoiceEvTranscribeDone) {
+            voiceMachineReset(m);
+            return VoiceActNone;
+        }
+        return VoiceActNone;
+    }
+    return VoiceActNone;
+}
+
+bool voiceMachineIsExpanded(const VoiceMachine *m) {
+    return m && m->state == VoiceHandsFree;
+}
+
+bool voiceMachineIsActive(const VoiceMachine *m) {
+    return m && m->state != VoiceIdle;
+}

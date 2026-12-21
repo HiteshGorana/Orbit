@@ -1,0 +1,1142 @@
+#pragma once
+#include "voice/waveform.h"
+#include <stdatomic.h>
+
+extern id const AVMediaTypeAudio;
+
+enum {
+    VoiceKeyFn = 63,
+    VoiceKeyEsc = 53,
+};
+
+typedef struct {
+    id panel;
+    id fxView;
+    id waveView;
+    id cancelBtn;
+    id confirmBtn;
+    id audioEngine;
+    id recognizer;
+    id request;
+    id task;
+    id latestText; // retained NSString, updated on main queue
+    CFMachPortRef tap;
+    CFRunLoopSourceRef tapSource;
+    dispatch_queue_t audioQueue;
+    dispatch_source_t timer;
+    dispatch_source_t transcribeTimeout;
+    VoiceMachine machine;
+    VoiceWaveform waveform;
+    _Atomic float sharedRms;
+    _Atomic uint64_t atomicGen;
+    _Atomic int speechAuthorized; // 0 = unknown, 1 = yes, -1 = no
+    _Atomic int micAuthorized;
+    uint64_t sessionGen;
+    double lastTickTime;
+    double currentW;
+    double startW;
+    double targetW;
+    double expandStart;
+    double currentAlpha;
+    double startAlpha;
+    double targetAlpha;
+    double fadeStart;
+    double btnAlpha;
+    double btnStartAlpha;
+    double btnTargetAlpha;
+    double dotsBlend; // 0 = waveform bars, 1 = three transcribing dots
+    double dotsPhase;
+    double screenCenterX;
+    double screenBottomY;
+    bool visible;
+    bool dismissing;
+    bool recording;
+    bool animRunning;
+    bool cancelHover;
+    bool cancelPressed;
+    bool confirmHover;
+    bool confirmPressed;
+    bool fnIsDown;
+    bool consumedFnDown;
+    bool hasColorCache;
+    CGColorRef barColor;
+    CGColorRef borderColor;
+    CGColorRef btnFillRest;
+    CGColorRef btnFillHover;
+    CGColorRef btnFillPress;
+    CGColorRef glyphColor;
+} VoiceController;
+
+static VoiceController voice;
+
+static double voiceNow(void) { return (double)clock_gettime_nsec_np(CLOCK_MONOTONIC) / 1e9; }
+
+static BOOL voicePanelCannotBecomeKey(id self, SEL cmd) {
+    (void)self;
+    (void)cmd;
+    return NO;
+}
+
+static BOOL voiceAcceptsFirstMouse(id self, SEL cmd, id event) {
+    (void)self;
+    (void)cmd;
+    (void)event;
+    return YES;
+}
+
+static void voiceReleaseColorCache(void) {
+    if (voice.barColor)
+        CGColorRelease(voice.barColor);
+    if (voice.borderColor)
+        CGColorRelease(voice.borderColor);
+    if (voice.btnFillRest)
+        CGColorRelease(voice.btnFillRest);
+    if (voice.btnFillHover)
+        CGColorRelease(voice.btnFillHover);
+    if (voice.btnFillPress)
+        CGColorRelease(voice.btnFillPress);
+    if (voice.glyphColor)
+        CGColorRelease(voice.glyphColor);
+    voice.barColor = voice.borderColor = voice.btnFillRest = NULL;
+    voice.btnFillHover = voice.btnFillPress = voice.glyphColor = NULL;
+    voice.hasColorCache = false;
+}
+
+static CGColorRef voiceRetainInk(double alpha) {
+    CGColorRef c = MSG(CGColorRef, uiInkColor(alpha), "CGColor");
+    return c ? CGColorRetain(c) : NULL;
+}
+
+static void voiceRefreshColors(void) {
+    if (!voice.fxView)
+        return;
+    id appearance = GET(voice.panel, "effectiveAppearance");
+    void (^apply)(void) = ^{
+      voiceReleaseColorCache();
+      voice.barColor = voiceRetainInk(0.95);
+      voice.borderColor = voiceRetainInk(0.16);
+      voice.btnFillRest = voiceRetainInk(0.12);
+      voice.btnFillHover = voiceRetainInk(0.20);
+      voice.btnFillPress = voiceRetainInk(0.28);
+      voice.glyphColor = voiceRetainInk(0.90);
+      voice.hasColorCache = true;
+      ONE(void, GET(voice.fxView, "layer"), "setBorderColor:", CGColorRef, voice.borderColor);
+    };
+    if (appearance)
+        ONE(void, appearance, "performAsCurrentDrawingAppearance:", void (^)(void), apply);
+    else
+        apply();
+    if (voice.waveView)
+        ONE(void, voice.waveView, "setNeedsDisplay:", BOOL, YES);
+    if (voice.cancelBtn)
+        ONE(void, voice.cancelBtn, "setNeedsDisplay:", BOOL, YES);
+    if (voice.confirmBtn)
+        ONE(void, voice.confirmBtn, "setNeedsDisplay:", BOOL, YES);
+}
+
+static void voiceAppearanceChanged(id view, SEL cmd) {
+    struct objc_super parent = {view, CLS("NSView")};
+    ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&parent, cmd);
+    voiceRefreshColors();
+}
+
+static void voiceWaveDraw(id view, SEL cmd, CGRect dirty) {
+    (void)cmd;
+    (void)dirty;
+    if (!voice.hasColorCache || !voice.barColor)
+        return;
+    CGContextRef ctx = MSG(CGContextRef, GET(CLS("NSGraphicsContext"), "currentContext"), "CGContext");
+    if (!ctx)
+        return;
+    CGRect bounds = rect(view, "bounds");
+    CGFloat midY = bounds.size.height * 0.5;
+    CGFloat midX = bounds.size.width * 0.5;
+
+    double waveAlpha = 1.0 - voice.dotsBlend;
+    if (waveAlpha > 0.01) {
+        CGContextSaveGState(ctx);
+        CGContextSetAlpha(ctx, waveAlpha);
+        CGContextSetStrokeColorWithColor(ctx, voice.barColor);
+        CGContextSetLineWidth(ctx, VOICE_BAR_W);
+        CGContextSetLineCap(ctx, kCGLineCapRound);
+        CGContextBeginPath(ctx);
+        CGFloat startX = midX - VOICE_WAVEFORM_W * 0.5 + VOICE_BAR_W * 0.5;
+        for (int i = 0; i < VoiceBarCount; i++) {
+            CGFloat h = voiceBarHeight(&voice.waveform, i);
+            CGFloat halfSeg = (h - VOICE_BAR_W) * 0.5;
+            if (halfSeg < 0.0)
+                halfSeg = 0.0;
+            CGFloat x = startX + i * VOICE_BAR_PITCH;
+            CGContextMoveToPoint(ctx, x, midY - halfSeg);
+            CGContextAddLineToPoint(ctx, x, midY + halfSeg);
+        }
+        CGContextStrokePath(ctx);
+        CGContextRestoreGState(ctx);
+    }
+
+    if (voice.dotsBlend > 0.01) {
+        CGContextSaveGState(ctx);
+        CGContextSetFillColorWithColor(ctx, voice.barColor);
+        static const CGFloat spacing = 9.0;
+        for (int i = 0; i < 3; i++) {
+            double phase = voice.dotsPhase - i * 0.7;
+            double wave = 0.5 + 0.5 * sin(phase);
+            double a = voice.dotsBlend * (0.32 + 0.68 * wave);
+            CGFloat d = 3.0 + 1.0 * (CGFloat)wave;
+            CGFloat cx = midX + (i - 1) * spacing;
+            CGFloat cy = midY + (CGFloat)(sin(phase) * 1.1);
+            CGContextSetAlpha(ctx, a);
+            CGContextFillEllipseInRect(ctx, CGRectMake(cx - d * 0.5, cy - d * 0.5, d, d));
+        }
+        CGContextRestoreGState(ctx);
+    }
+}
+
+static void voiceButtonDraw(id view, SEL cmd, CGRect dirty) {
+    (void)cmd;
+    (void)dirty;
+    if (!voice.hasColorCache)
+        return;
+    CGContextRef ctx = MSG(CGContextRef, GET(CLS("NSGraphicsContext"), "currentContext"), "CGContext");
+    if (!ctx)
+        return;
+    bool isCancel = view == voice.cancelBtn;
+    bool hover = isCancel ? voice.cancelHover : voice.confirmHover;
+    bool pressed = isCancel ? voice.cancelPressed : voice.confirmPressed;
+    CGColorRef fill = pressed ? voice.btnFillPress : (hover ? voice.btnFillHover : voice.btnFillRest);
+    CGRect bounds = rect(view, "bounds");
+
+    if (fill) {
+        CGContextSetFillColorWithColor(ctx, fill);
+        CGContextFillEllipseInRect(ctx, bounds);
+    }
+    if (!voice.glyphColor)
+        return;
+    CGFloat cx = CGRectGetMidX(bounds);
+    CGFloat cy = CGRectGetMidY(bounds);
+    CGContextSetStrokeColorWithColor(ctx, voice.glyphColor);
+    CGContextSetLineCap(ctx, kCGLineCapRound);
+    CGContextSetLineJoin(ctx, kCGLineJoinRound);
+    if (isCancel) {
+        CGFloat r = 3.0;
+        CGContextSetLineWidth(ctx, 1.1);
+        CGContextBeginPath(ctx);
+        CGContextMoveToPoint(ctx, cx - r, cy - r);
+        CGContextAddLineToPoint(ctx, cx + r, cy + r);
+        CGContextMoveToPoint(ctx, cx - r, cy + r);
+        CGContextAddLineToPoint(ctx, cx + r, cy - r);
+        CGContextStrokePath(ctx);
+    } else {
+        CGContextSetLineWidth(ctx, 1.15);
+        CGContextBeginPath(ctx);
+        CGContextMoveToPoint(ctx, cx - 3.5, cy - 0.1);
+        CGContextAddLineToPoint(ctx, cx - 1.1, cy - 2.6);
+        CGContextAddLineToPoint(ctx, cx + 3.6, cy + 2.6);
+        CGContextStrokePath(ctx);
+    }
+}
+
+static void voiceDispatchAction(VoiceAction action);
+static void voiceCancelNow(void);
+static void voiceFinishNow(void);
+
+static void voiceButtonMouseEntered(id view, SEL cmd, id ev) {
+    (void)cmd;
+    (void)ev;
+    if (view == voice.cancelBtn)
+        voice.cancelHover = true;
+    else
+        voice.confirmHover = true;
+    ONE(void, view, "setNeedsDisplay:", BOOL, YES);
+}
+
+static void voiceButtonMouseExited(id view, SEL cmd, id ev) {
+    (void)cmd;
+    (void)ev;
+    if (view == voice.cancelBtn) {
+        voice.cancelHover = false;
+        voice.cancelPressed = false;
+    } else {
+        voice.confirmHover = false;
+        voice.confirmPressed = false;
+    }
+    ONE(void, view, "setNeedsDisplay:", BOOL, YES);
+}
+
+static void voiceButtonMouseDown(id view, SEL cmd, id ev) {
+    (void)cmd;
+    (void)ev;
+    if (view == voice.cancelBtn)
+        voice.cancelPressed = true;
+    else
+        voice.confirmPressed = true;
+    ONE(void, view, "setNeedsDisplay:", BOOL, YES);
+}
+
+static void voiceButtonMouseUp(id view, SEL cmd, id ev) {
+    (void)cmd;
+    bool isCancel = view == voice.cancelBtn;
+    bool wasPressed = isCancel ? voice.cancelPressed : voice.confirmPressed;
+    if (isCancel)
+        voice.cancelPressed = false;
+    else
+        voice.confirmPressed = false;
+    ONE(void, view, "setNeedsDisplay:", BOOL, YES);
+    if (!wasPressed)
+        return;
+    CGPoint pt = ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(
+        view, sel_registerName("convertPoint:fromView:"), MSG(CGPoint, ev, "locationInWindow"), (id)NULL);
+    if (!CGRectContainsPoint(rect(view, "bounds"), pt))
+        return;
+    if (isCancel)
+        voiceCancelNow();
+    else
+        voiceFinishNow();
+}
+
+static void voiceButtonUpdateTracking(id view, SEL cmd) {
+    struct objc_super parent = {view, CLS("NSView")};
+    ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&parent, cmd);
+    id areas = GET(view, "trackingAreas");
+    unsigned long n = MSG(unsigned long, areas, "count");
+    for (unsigned long i = 0; i < n; i++)
+        ONE(void, view, "removeTrackingArea:", id, ONE(id, areas, "objectAtIndex:", unsigned long, i));
+    unsigned long opts = 0x01 | 0x80 | 0x200; // mouseEnteredAndExited | activeAlways | inVisibleRect
+    id area = ((id (*)(id, SEL, CGRect, unsigned long, id, id))objc_msgSend)(
+        GET(CLS("NSTrackingArea"), "alloc"), sel_registerName("initWithRect:options:owner:userInfo:"),
+        rect(view, "bounds"), opts, view, (id)NULL);
+    ONE(void, view, "addTrackingArea:", id, area);
+    MSG(void, area, "release");
+}
+
+static BOOL voiceButtonIsAccessibilityElement(id self, SEL cmd) {
+    (void)self;
+    (void)cmd;
+    return YES;
+}
+
+static void voiceApplyGeometry(double width) {
+    voice.currentW = width;
+    double x = floor(voice.screenCenterX - width * 0.5);
+    double y = floor(voice.screenBottomY);
+    CGRect frame = CGRectMake(x, y, width, VOICE_CAPSULE_H);
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(voice.panel, sel_registerName("setFrame:display:"), frame, YES);
+    ONE(void, voice.fxView, "setFrame:", CGRect, CGRectMake(0, 0, width, VOICE_CAPSULE_H));
+    double waveX = (width - VOICE_WAVEFORM_W) * 0.5;
+    ONE(void, voice.waveView, "setFrame:", CGRect, CGRectMake(waveX, 0, VOICE_WAVEFORM_W, VOICE_CAPSULE_H));
+    double btnY = (VOICE_CAPSULE_H - VOICE_BTN_SIZE) * 0.5;
+    ONE(void, voice.cancelBtn, "setFrame:", CGRect, CGRectMake(VOICE_BTN_INSET, btnY, VOICE_BTN_SIZE, VOICE_BTN_SIZE));
+    ONE(void, voice.confirmBtn, "setFrame:", CGRect,
+        CGRectMake(width - VOICE_BTN_INSET - VOICE_BTN_SIZE, btnY, VOICE_BTN_SIZE, VOICE_BTN_SIZE));
+}
+
+static void voiceApplyAlpha(double alpha, double btnAlpha) {
+    voice.currentAlpha = alpha;
+    voice.btnAlpha = btnAlpha;
+    ONE(void, voice.panel, "setAlphaValue:", double, alpha);
+    bool showBtns = btnAlpha > 0.01;
+    ONE(void, voice.cancelBtn, "setHidden:", BOOL, !showBtns);
+    ONE(void, voice.confirmBtn, "setHidden:", BOOL, !showBtns);
+    if (showBtns) {
+        ONE(void, voice.cancelBtn, "setAlphaValue:", double, btnAlpha);
+        ONE(void, voice.confirmBtn, "setAlphaValue:", double, btnAlpha);
+    }
+}
+
+static id voiceActiveScreen(void) {
+    CGPoint mouse = MSG(CGPoint, CLS("NSEvent"), "mouseLocation");
+    id screens = GET(CLS("NSScreen"), "screens");
+    unsigned long n = MSG(unsigned long, screens, "count");
+    for (unsigned long i = 0; i < n; i++) {
+        id s = ONE(id, screens, "objectAtIndex:", unsigned long, i);
+        if (CGRectContainsPoint(rect(s, "frame"), mouse))
+            return s;
+    }
+    id main = GET(CLS("NSScreen"), "mainScreen");
+    return main ? main : (n ? ONE(id, screens, "objectAtIndex:", unsigned long, 0) : NULL);
+}
+
+static void voicePositionOnActiveDisplay(void) {
+    id screen = voiceActiveScreen();
+    if (!screen)
+        return;
+    CGRect vf = rect(screen, "visibleFrame");
+    voice.screenCenterX = CGRectGetMidX(vf);
+    voice.screenBottomY = vf.origin.y + VOICE_BOTTOM_MARGIN;
+}
+
+static void voiceEnsurePanel(void) {
+    if (voice.panel)
+        return;
+    CGRect frame = CGRectMake(0, 0, VOICE_COMPACT_W, VOICE_CAPSULE_H);
+    Class panelCls = CLS("OrbitVoicePanel");
+    if (!panelCls) {
+        panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitVoicePanel", 0);
+        class_addMethod(panelCls, sel_registerName("canBecomeKeyWindow"), (IMP)voicePanelCannotBecomeKey, "c@:");
+        class_addMethod(panelCls, sel_registerName("canBecomeMainWindow"), (IMP)voicePanelCannotBecomeKey, "c@:");
+        objc_registerClassPair(panelCls);
+    }
+    id panel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
+        GET((id)panelCls, "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, 1UL << 7,
+        2, NO);
+    ONE(void, panel, "setAnimationBehavior:", long, 2);
+    ONE(void, panel, "setHidesOnDeactivate:", BOOL, NO);
+    ONE(void, panel, "setHasShadow:", BOOL, YES);
+    ONE(void, panel, "setOpaque:", BOOL, NO);
+    ONE(void, panel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
+    ONE(void, panel, "setLevel:", long, CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey));
+    ONE(void, panel, "setCollectionBehavior:", unsigned long, 1 | (1 << 8));
+    ONE(void, panel, "setAcceptsMouseMovedEvents:", BOOL, YES);
+    ONE(void, panel, "setIgnoresMouseEvents:", BOOL, NO);
+    ONE(void, panel, "setAlphaValue:", double, 0.0);
+
+    id fx = newGlassView(frame, UIPopover, BehindWindow, VOICE_CAPSULE_RADIUS);
+    ONE(void, GET(fx, "layer"), "setBorderWidth:", double, 0.5);
+    ONE(void, panel, "setContentView:", id, fx);
+
+    Class waveCls = CLS("OrbitVoiceWaveView");
+    if (!waveCls) {
+        waveCls = objc_allocateClassPair(CLS("NSView"), "OrbitVoiceWaveView", 0);
+        class_addMethod(waveCls, sel_registerName("drawRect:"), (IMP)voiceWaveDraw, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
+        class_addMethod(waveCls, sel_registerName("viewDidChangeEffectiveAppearance"), (IMP)voiceAppearanceChanged,
+                        "v@:");
+        objc_registerClassPair(waveCls);
+    }
+    id waveView = ONE(id, GET(waveCls, "alloc"), "initWithFrame:", CGRect,
+                      CGRectMake((VOICE_COMPACT_W - VOICE_WAVEFORM_W) * 0.5, 0, VOICE_WAVEFORM_W, VOICE_CAPSULE_H));
+    ONE(void, waveView, "setWantsLayer:", BOOL, YES);
+    ONE(void, fx, "addSubview:", id, waveView);
+
+    Class btnCls = CLS("OrbitVoiceButton");
+    if (!btnCls) {
+        btnCls = objc_allocateClassPair(CLS("NSView"), "OrbitVoiceButton", 0);
+        class_addMethod(btnCls, sel_registerName("drawRect:"), (IMP)voiceButtonDraw,
+                        "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
+        class_addMethod(btnCls, sel_registerName("mouseEntered:"), (IMP)voiceButtonMouseEntered, "v@:@");
+        class_addMethod(btnCls, sel_registerName("mouseExited:"), (IMP)voiceButtonMouseExited, "v@:@");
+        class_addMethod(btnCls, sel_registerName("mouseDown:"), (IMP)voiceButtonMouseDown, "v@:@");
+        class_addMethod(btnCls, sel_registerName("mouseUp:"), (IMP)voiceButtonMouseUp, "v@:@");
+        class_addMethod(btnCls, sel_registerName("updateTrackingAreas"), (IMP)voiceButtonUpdateTracking, "v@:");
+        class_addMethod(btnCls, sel_registerName("acceptsFirstMouse:"), (IMP)voiceAcceptsFirstMouse, "c@:@");
+        class_addMethod(btnCls, sel_registerName("isAccessibilityElement"), (IMP)voiceButtonIsAccessibilityElement,
+                        "c@:");
+        objc_registerClassPair(btnCls);
+    }
+
+    double btnY = (VOICE_CAPSULE_H - VOICE_BTN_SIZE) * 0.5;
+    id cancelBtn = ONE(id, GET(btnCls, "alloc"), "initWithFrame:", CGRect,
+                       CGRectMake(VOICE_BTN_INSET, btnY, VOICE_BTN_SIZE, VOICE_BTN_SIZE));
+    ONE(void, cancelBtn, "setWantsLayer:", BOOL, YES);
+    ONE(void, cancelBtn, "setHidden:", BOOL, YES);
+    ONE(void, cancelBtn, "setAlphaValue:", double, 0.0);
+    ONE(void, cancelBtn, "setToolTip:", id, STR("Cancel (Esc)"));
+    ONE(void, cancelBtn, "setAccessibilityLabel:", id, STR("Cancel recording"));
+    ONE(void, cancelBtn, "setAccessibilityRole:", id, STR("AXButton"));
+    ONE(void, fx, "addSubview:", id, cancelBtn);
+
+    id confirmBtn = ONE(id, GET(btnCls, "alloc"), "initWithFrame:", CGRect,
+                        CGRectMake(VOICE_EXPANDED_W - VOICE_BTN_INSET - VOICE_BTN_SIZE, btnY, VOICE_BTN_SIZE,
+                                   VOICE_BTN_SIZE));
+    ONE(void, confirmBtn, "setWantsLayer:", BOOL, YES);
+    ONE(void, confirmBtn, "setHidden:", BOOL, YES);
+    ONE(void, confirmBtn, "setAlphaValue:", double, 0.0);
+    ONE(void, confirmBtn, "setToolTip:", id, STR("Finish and insert (Fn)"));
+    ONE(void, confirmBtn, "setAccessibilityLabel:", id, STR("Finish and insert text"));
+    ONE(void, confirmBtn, "setAccessibilityRole:", id, STR("AXButton"));
+    ONE(void, fx, "addSubview:", id, confirmBtn);
+
+    MSG(void, cancelBtn, "release");
+    MSG(void, confirmBtn, "release");
+    MSG(void, waveView, "release");
+    MSG(void, fx, "release");
+
+    voice.panel = panel;
+    voice.fxView = fx;
+    voice.waveView = waveView;
+    voice.cancelBtn = cancelBtn;
+    voice.confirmBtn = confirmBtn;
+    voice.currentW = VOICE_COMPACT_W;
+    voiceRefreshColors();
+}
+
+static void voiceStopTimer(void) {
+    if (voice.timer) {
+        dispatch_source_cancel(voice.timer);
+        dispatch_release(voice.timer);
+        voice.timer = NULL;
+    }
+    voice.animRunning = false;
+}
+
+static void voiceStopTranscribeTimeout(void) {
+    if (voice.transcribeTimeout) {
+        dispatch_source_cancel(voice.transcribeTimeout);
+        dispatch_release(voice.transcribeTimeout);
+        voice.transcribeTimeout = NULL;
+    }
+}
+
+static void voiceTimerTick(void) {
+    double now = voiceNow();
+    double dt = voice.lastTickTime > 0.0 ? (now - voice.lastTickTime) : (1.0 / 60.0);
+    voice.lastTickTime = now;
+    if (dt < 0.0)
+        dt = 0.0;
+    if (dt > 0.05)
+        dt = 0.05;
+
+    VoiceAction tickAct = voiceMachineEvent(&voice.machine, VoiceEvTick, now);
+    if (tickAct != VoiceActNone)
+        voiceDispatchAction(tickAct);
+
+    bool motion = uiMotionEnabled();
+
+    // Opacity fade (120 ms)
+    if (voice.currentAlpha != voice.targetAlpha) {
+        if (!motion) {
+            voice.currentAlpha = voice.targetAlpha;
+        } else {
+            double t = (now - voice.fadeStart) / VOICE_FADE_SEC;
+            double e = voice.targetAlpha > voice.startAlpha ? voiceEaseOutCubic(t) : voiceEaseInCubic(t);
+            voice.currentAlpha = voice.startAlpha + (voice.targetAlpha - voice.startAlpha) * e;
+            if (t >= 1.0)
+                voice.currentAlpha = voice.targetAlpha;
+        }
+    }
+
+    // Width expansion from center (180 ms) + natural control fade
+    if (voice.currentW != voice.targetW || voice.btnAlpha != voice.btnTargetAlpha) {
+        if (!motion) {
+            voiceApplyGeometry(voice.targetW);
+            voice.btnAlpha = voice.btnTargetAlpha;
+        } else {
+            double t = (now - voice.expandStart) / VOICE_EXPAND_SEC;
+            double e = voiceEaseOutCubic(t);
+            double w = voice.startW + (voice.targetW - voice.startW) * e;
+            if (t >= 1.0)
+                w = voice.targetW;
+            voiceApplyGeometry(w);
+            double bt = voice.btnTargetAlpha > voice.btnStartAlpha ? fmax(0.0, (t - 0.18) / 0.82) : t * 1.4;
+            if (bt > 1.0)
+                bt = 1.0;
+            double ba = voice.btnStartAlpha + (voice.btnTargetAlpha - voice.btnStartAlpha) * bt;
+            voice.btnAlpha = ba;
+        }
+    }
+    voiceApplyAlpha(voice.currentAlpha, voice.btnAlpha);
+
+    // Waveform / transcribing dots
+    double targetDots = voice.machine.state == VoiceTranscribing ? 1.0 : 0.0;
+    if (voice.dotsBlend != targetDots) {
+        double step = dt / 0.120;
+        if (targetDots > voice.dotsBlend)
+            voice.dotsBlend = fmin(1.0, voice.dotsBlend + step);
+        else
+            voice.dotsBlend = fmax(0.0, voice.dotsBlend - step);
+    }
+
+    if (voice.recording) {
+        float rms = atomic_exchange_explicit(&voice.sharedRms, 0.0f, memory_order_relaxed);
+        voiceWaveformPushRms(&voice.waveform, rms);
+        voiceWaveformStep(&voice.waveform, dt);
+    } else if (voice.dotsBlend > 0.01) {
+        voice.dotsPhase += dt * 5.2;
+    }
+
+    if (voice.waveView)
+        ONE(void, voice.waveView, "setNeedsDisplay:", BOOL, YES);
+
+    if (voice.dismissing && voice.currentAlpha <= 0.001) {
+        voice.dismissing = false;
+        voice.visible = false;
+        if (voice.panel)
+            ONE(void, voice.panel, "orderOut:", id, NULL);
+        voiceWaveformReset(&voice.waveform);
+        voice.dotsBlend = 0.0;
+        voice.dotsPhase = 0.0;
+        voice.cancelHover = voice.cancelPressed = false;
+        voice.confirmHover = voice.confirmPressed = false;
+        voiceStopTimer();
+    }
+}
+
+static void voiceStartTimer(void) {
+    if (voice.timer)
+        return;
+    voice.lastTickTime = voiceNow();
+    voice.timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(voice.timer, dispatch_time(DISPATCH_TIME_NOW, 0), 16ULL * NSEC_PER_MSEC,
+                              2ULL * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(voice.timer, ^{
+      voiceTimerTick();
+    });
+    dispatch_resume(voice.timer);
+    voice.animRunning = true;
+}
+
+static void voiceAnimateFade(double targetAlpha) {
+    double now = voiceNow();
+    voice.startAlpha = voice.currentAlpha;
+    voice.targetAlpha = targetAlpha;
+    voice.fadeStart = now;
+    if (!uiMotionEnabled())
+        voiceApplyAlpha(targetAlpha, voice.btnAlpha);
+}
+
+static void voiceAnimateWidth(double targetW, double targetBtnAlpha) {
+    double now = voiceNow();
+    voice.startW = voice.currentW;
+    voice.targetW = targetW;
+    voice.btnStartAlpha = voice.btnAlpha;
+    voice.btnTargetAlpha = targetBtnAlpha;
+    voice.expandStart = now;
+    if (!uiMotionEnabled()) {
+        voiceApplyGeometry(targetW);
+        voiceApplyAlpha(voice.currentAlpha, targetBtnAlpha);
+    }
+}
+
+static void voiceShowCapsule(bool expanded) {
+    voiceEnsurePanel();
+    voicePositionOnActiveDisplay();
+    voice.dismissing = false;
+    voice.visible = true;
+    voice.dotsBlend = 0.0;
+    voice.dotsPhase = 0.0;
+    voice.cancelHover = voice.cancelPressed = false;
+    voice.confirmHover = voice.confirmPressed = false;
+    voiceWaveformReset(&voice.waveform);
+    atomic_store_explicit(&voice.sharedRms, 0.0f, memory_order_relaxed);
+    double w = expanded ? VOICE_EXPANDED_W : VOICE_COMPACT_W;
+    double ba = expanded ? 1.0 : 0.0;
+    voice.startW = voice.targetW = w;
+    voice.btnStartAlpha = voice.btnTargetAlpha = ba;
+    voiceApplyGeometry(w);
+    voiceApplyAlpha(0.0, ba);
+    voiceRefreshColors();
+    MSG(void, voice.panel, "orderFrontRegardless");
+    voiceAnimateFade(1.0);
+    voiceStartTimer();
+}
+
+static void voiceDismissCapsule(void) {
+    if (!voice.visible || voice.dismissing)
+        return;
+    voice.dismissing = true;
+    voiceAnimateFade(0.0);
+    voiceStartTimer();
+}
+
+// Insert UTF-8 text at the focused app's cursor without touching the clipboard or focus.
+static bool voiceInsertText(id nsString) {
+    if (!nsString)
+        return false;
+    unsigned long len = MSG(unsigned long, nsString, "length");
+    if (len == 0)
+        return false;
+    CGEventSourceRef src = CGEventSourceCreate(kCGEventSourceStatePrivate);
+    if (!src)
+        return false;
+
+    unsigned short chunk[20];
+    unsigned long pos = 0;
+    while (pos < len) {
+        unsigned short ch = ONE(unsigned short, nsString, "characterAtIndex:", unsigned long, pos);
+        if (ch == '\n' || ch == '\r') {
+            CGEventRef down = CGEventCreateKeyboardEvent(src, (CGKeyCode)kVK_Return, true);
+            CGEventRef up = CGEventCreateKeyboardEvent(src, (CGKeyCode)kVK_Return, false);
+            if (down && up) {
+                CGEventSetFlags(down, 0);
+                CGEventSetFlags(up, 0);
+                CGEventPost(kCGHIDEventTap, down);
+                CGEventPost(kCGHIDEventTap, up);
+            }
+            if (down)
+                CFRelease(down);
+            if (up)
+                CFRelease(up);
+            pos++;
+            continue;
+        }
+        unsigned long n = 0;
+        while (pos < len && n < 20) {
+            unsigned short u = ONE(unsigned short, nsString, "characterAtIndex:", unsigned long, pos);
+            if (u == '\n' || u == '\r')
+                break;
+            // Never split a UTF-16 surrogate pair across events.
+            if (u >= 0xD800 && u <= 0xDBFF) {
+                if (n + 2 > 20 || pos + 1 >= len)
+                    break;
+                chunk[n++] = u;
+                chunk[n++] = ONE(unsigned short, nsString, "characterAtIndex:", unsigned long, pos + 1);
+                pos += 2;
+                continue;
+            }
+            chunk[n++] = u;
+            pos++;
+        }
+        if (n == 0) {
+            pos++;
+            continue;
+        }
+        CGEventRef down = CGEventCreateKeyboardEvent(src, 0, true);
+        CGEventRef up = CGEventCreateKeyboardEvent(src, 0, false);
+        if (down && up) {
+            CGEventSetFlags(down, 0);
+            CGEventSetFlags(up, 0);
+            CGEventKeyboardSetUnicodeString(down, (UniCharCount)n, chunk);
+            CGEventKeyboardSetUnicodeString(up, (UniCharCount)n, chunk);
+            CGEventPost(kCGHIDEventTap, down);
+            CGEventPost(kCGHIDEventTap, up);
+        }
+        if (down)
+            CFRelease(down);
+        if (up)
+            CFRelease(up);
+    }
+    CFRelease(src);
+    return true;
+}
+
+static void voiceStopAudioOnly(void) {
+    voice.recording = false;
+    if (voice.audioQueue) {
+        dispatch_async(voice.audioQueue, ^{
+          if (voice.audioEngine) {
+              id input = GET(voice.audioEngine, "inputNode");
+              if (input)
+                  ONE(void, input, "removeTapOnBus:", unsigned long, 0);
+              MSG(void, voice.audioEngine, "stop");
+          }
+        });
+    } else if (voice.audioEngine) {
+        id input = GET(voice.audioEngine, "inputNode");
+        if (input)
+            ONE(void, input, "removeTapOnBus:", unsigned long, 0);
+        MSG(void, voice.audioEngine, "stop");
+    }
+}
+
+static void voiceReleaseRecognition(bool cancelTask) {
+    voiceStopTranscribeTimeout();
+    if (voice.request) {
+        MSG(void, voice.request, "endAudio");
+        MSG(void, voice.request, "release");
+        voice.request = NULL;
+    }
+    if (voice.task) {
+        if (cancelTask)
+            MSG(void, voice.task, "cancel");
+        MSG(void, voice.task, "release");
+        voice.task = NULL;
+    }
+    if (voice.latestText) {
+        MSG(void, voice.latestText, "release");
+        voice.latestText = NULL;
+    }
+}
+
+static void voiceCompleteTranscription(uint64_t gen, id text) {
+    if (gen != voice.sessionGen)
+        return;
+    voiceStopTranscribeTimeout();
+    id trimmed = NULL;
+    if (text) {
+        id ws = GET(CLS("NSCharacterSet"), "whitespaceAndNewlineCharacterSet");
+        trimmed = ONE(id, text, "stringByTrimmingCharactersInSet:", id, ws);
+        if (trimmed)
+            MSG(id, trimmed, "retain");
+    }
+    voiceReleaseRecognition(false);
+    voiceMachineEvent(&voice.machine, VoiceEvTranscribeDone, voiceNow());
+    voiceDismissCapsule();
+    if (trimmed && MSG(unsigned long, trimmed, "length") > 0)
+        voiceInsertText(trimmed);
+    if (trimmed)
+        MSG(void, trimmed, "release");
+}
+
+static void voiceStartCapturePipeline(uint64_t gen) {
+    if (gen != voice.sessionGen || !voiceMachineIsActive(&voice.machine) ||
+        voice.machine.state == VoiceTranscribing || quitting || sessionLocked)
+        return;
+    if (!voice.audioQueue)
+        voice.audioQueue = dispatch_queue_create("local.orbit.voice.audio", DISPATCH_QUEUE_SERIAL);
+    voiceReleaseRecognition(true);
+
+    // Start AVAudioEngine off the main queue so cold-start never stalls double-tap Fn.
+    dispatch_async(voice.audioQueue, ^{
+      if (gen != atomic_load_explicit(&voice.atomicGen, memory_order_relaxed))
+          return;
+      if (!voice.audioEngine)
+          voice.audioEngine = GET(CLS("AVAudioEngine"), "new");
+      if (!voice.recognizer)
+          voice.recognizer = GET(CLS("SFSpeechRecognizer"), "new");
+      if (!voice.audioEngine || !voice.recognizer || !MSG(BOOL, voice.recognizer, "isAvailable")) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            if (gen == voice.sessionGen)
+                voiceCancelNow();
+          });
+          return;
+      }
+
+      id input = GET(voice.audioEngine, "inputNode");
+      id format = input ? ONE(id, input, "outputFormatForBus:", unsigned long, 0) : NULL;
+      if (!input || !format || MSG(double, format, "sampleRate") <= 0.0 ||
+          MSG(unsigned int, format, "channelCount") == 0) {
+          dispatch_async(dispatch_get_main_queue(), ^{
+            if (gen == voice.sessionGen)
+                voiceCancelNow();
+          });
+          return;
+      }
+
+      id req = GET(CLS("SFSpeechAudioBufferRecognitionRequest"), "new");
+      ONE(void, req, "setShouldReportPartialResults:", BOOL, YES);
+      if (MSG(BOOL, voice.recognizer, "supportsOnDeviceRecognition"))
+          ONE(void, req, "setRequiresOnDeviceRecognition:", BOOL, YES);
+
+      id retainedReq = MSG(id, req, "retain");
+      ONE(void, input, "removeTapOnBus:", unsigned long, 0);
+      ((void (*)(id, SEL, unsigned long, unsigned int, id, void (^)(id, id)))objc_msgSend)(
+          input, sel_registerName("installTapOnBus:bufferSize:format:block:"), 0, 1024, format,
+          ^(id buffer, id when) {
+            (void)when;
+            if (!buffer)
+                return;
+            float *const *channels = MSG(float *const *, buffer, "floatChannelData");
+            unsigned int frames = MSG(unsigned int, buffer, "frameLength");
+            if (channels && channels[0] && frames > 0) {
+                float rms = voiceRms(channels[0], frames);
+                float prev = atomic_load_explicit(&voice.sharedRms, memory_order_relaxed);
+                if (rms > prev)
+                    atomic_store_explicit(&voice.sharedRms, rms, memory_order_relaxed);
+            }
+            ONE(void, retainedReq, "appendAudioPCMBuffer:", id, buffer);
+          });
+      MSG(void, retainedReq, "release");
+
+      id task = ((id (*)(id, SEL, id, void (^)(id, id)))objc_msgSend)(
+          voice.recognizer, sel_registerName("recognitionTaskWithRequest:resultHandler:"), req,
+          ^(id result, id error) {
+            id textCopy = NULL;
+            bool isFinal = false;
+            if (result) {
+                id best = GET(result, "bestTranscription");
+                id formatted = best ? GET(best, "formattedString") : NULL;
+                if (formatted)
+                    textCopy = MSG(id, formatted, "copy");
+                isFinal = MSG(BOOL, result, "isFinal");
+            }
+            bool hasErr = error != NULL;
+            dispatch_async(dispatch_get_main_queue(), ^{
+              if (gen != voice.sessionGen) {
+                  if (textCopy)
+                      MSG(void, textCopy, "release");
+                  return;
+              }
+              if (textCopy) {
+                  if (voice.latestText)
+                      MSG(void, voice.latestText, "release");
+                  voice.latestText = textCopy;
+              }
+              if (isFinal) {
+                  voiceCompleteTranscription(gen, voice.latestText);
+              } else if (hasErr && voice.machine.state == VoiceTranscribing) {
+                  voiceCompleteTranscription(gen, voice.latestText);
+              }
+            });
+          });
+      if (task)
+          MSG(id, task, "retain");
+
+      MSG(void, voice.audioEngine, "prepare");
+      id startErr = NULL;
+      BOOL started = ONE(BOOL, voice.audioEngine, "startAndReturnError:", id *, &startErr);
+      if (!started || gen != atomic_load_explicit(&voice.atomicGen, memory_order_relaxed)) {
+          ONE(void, input, "removeTapOnBus:", unsigned long, 0);
+          MSG(void, voice.audioEngine, "stop");
+          MSG(void, req, "endAudio");
+          MSG(void, req, "release");
+          if (task) {
+              MSG(void, task, "cancel");
+              MSG(void, task, "release");
+          }
+          dispatch_async(dispatch_get_main_queue(), ^{
+            if (gen == voice.sessionGen)
+                voiceCancelNow();
+          });
+          return;
+      }
+
+      dispatch_async(dispatch_get_main_queue(), ^{
+        if (gen != voice.sessionGen) {
+            MSG(void, req, "endAudio");
+            MSG(void, req, "release");
+            if (task) {
+                MSG(void, task, "cancel");
+                MSG(void, task, "release");
+            }
+            voiceStopAudioOnly();
+            return;
+        }
+        voice.request = req;
+        voice.task = task;
+        voice.recording = true;
+      });
+    });
+}
+
+static void voiceRequestPermissionsAndStart(uint64_t gen) {
+    int mic = atomic_load_explicit(&voice.micAuthorized, memory_order_relaxed);
+    int speech = atomic_load_explicit(&voice.speechAuthorized, memory_order_relaxed);
+    if (mic == 0) {
+        long status = ONE(long, CLS("AVCaptureDevice"), "authorizationStatusForMediaType:", id, AVMediaTypeAudio);
+        if (status == 3) {
+            mic = 1;
+            atomic_store_explicit(&voice.micAuthorized, 1, memory_order_relaxed);
+        } else if (status == 0) {
+            ((void (*)(id, SEL, id, void (^)(BOOL)))objc_msgSend)(
+                (id)CLS("AVCaptureDevice"), sel_registerName("requestAccessForMediaType:completionHandler:"),
+                AVMediaTypeAudio, ^(BOOL granted) {
+                  atomic_store_explicit(&voice.micAuthorized, granted ? 1 : -1, memory_order_relaxed);
+                  dispatch_async(dispatch_get_main_queue(), ^{
+                    if (gen != voice.sessionGen)
+                        return;
+                    if (granted)
+                        voiceRequestPermissionsAndStart(gen);
+                    else
+                        voiceCancelNow();
+                  });
+                });
+            return;
+        } else {
+            mic = -1;
+            atomic_store_explicit(&voice.micAuthorized, -1, memory_order_relaxed);
+        }
+    }
+    if (mic < 0) {
+        voiceCancelNow();
+        return;
+    }
+
+    if (speech == 0) {
+        long status = MSG(long, CLS("SFSpeechRecognizer"), "authorizationStatus");
+        if (status == 3) {
+            speech = 1;
+            atomic_store_explicit(&voice.speechAuthorized, 1, memory_order_relaxed);
+        } else if (status == 0) {
+            ONE(void, CLS("SFSpeechRecognizer"), "requestAuthorization:", void (^)(long), ^(long s) {
+              bool ok = (s == 3);
+              atomic_store_explicit(&voice.speechAuthorized, ok ? 1 : -1, memory_order_relaxed);
+              dispatch_async(dispatch_get_main_queue(), ^{
+                if (gen != voice.sessionGen)
+                    return;
+                if (ok)
+                    voiceStartCapturePipeline(gen);
+                else
+                    voiceCancelNow();
+              });
+            });
+            return;
+        } else {
+            speech = -1;
+            atomic_store_explicit(&voice.speechAuthorized, -1, memory_order_relaxed);
+        }
+    }
+    if (speech < 0) {
+        voiceCancelNow();
+        return;
+    }
+
+    voiceStartCapturePipeline(gen);
+}
+
+static void voiceCancelNow(void) {
+    uint64_t nextGen = ++voice.sessionGen;
+    atomic_store_explicit(&voice.atomicGen, nextGen, memory_order_relaxed);
+    voiceStopAudioOnly();
+    voiceReleaseRecognition(true);
+    voiceMachineReset(&voice.machine);
+    voiceDismissCapsule();
+}
+
+static void voiceFinishNow(void) {
+    VoiceAction act = voiceMachineEvent(&voice.machine, VoiceEvConfirm, voiceNow());
+    if (act != VoiceActNone)
+        voiceDispatchAction(act);
+}
+
+static void voiceBeginTranscribe(void) {
+    uint64_t gen = voice.sessionGen;
+    voiceStopAudioOnly();
+    if (voice.request)
+        MSG(void, voice.request, "endAudio");
+    voiceAnimateWidth(VOICE_COMPACT_W, 0.0);
+    voiceStartTimer();
+
+    if (!voice.task) {
+        voiceCompleteTranscription(gen, NULL);
+        return;
+    }
+
+    voiceStopTranscribeTimeout();
+    voice.transcribeTimeout = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    dispatch_source_set_timer(voice.transcribeTimeout,
+                              dispatch_time(DISPATCH_TIME_NOW, (int64_t)(2.5 * NSEC_PER_SEC)),
+                              DISPATCH_TIME_FOREVER, 50ULL * NSEC_PER_MSEC);
+    dispatch_source_set_event_handler(voice.transcribeTimeout, ^{
+      voiceCompleteTranscription(gen, voice.latestText);
+    });
+    dispatch_resume(voice.transcribeTimeout);
+}
+
+static void voiceDispatchAction(VoiceAction action) {
+    switch (action) {
+    case VoiceActStartCompact: {
+        uint64_t gen = ++voice.sessionGen;
+        atomic_store_explicit(&voice.atomicGen, gen, memory_order_relaxed);
+        voiceShowCapsule(false);
+        voiceRequestPermissionsAndStart(gen);
+        break;
+    }
+    case VoiceActExpandHandsFree:
+        voiceAnimateWidth(VOICE_EXPANDED_W, 1.0);
+        voiceStartTimer();
+        break;
+    case VoiceActTranscribe:
+        voiceBeginTranscribe();
+        break;
+    case VoiceActCancel: {
+        uint64_t nextGen = ++voice.sessionGen;
+        atomic_store_explicit(&voice.atomicGen, nextGen, memory_order_relaxed);
+        voiceStopAudioOnly();
+        voiceReleaseRecognition(true);
+        voiceDismissCapsule();
+        break;
+    }
+    case VoiceActNone:
+        break;
+    }
+}
+
+static CGEventRef voiceEventCallback(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *refcon) {
+    (void)proxy;
+    (void)refcon;
+    if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
+        if (voice.tap)
+            CGEventTapEnable(voice.tap, true);
+        return event;
+    }
+    if (quitting || sessionLocked || captureRunning())
+        return event;
+
+    int64_t keyCode = CGEventGetIntegerValueField(event, kCGKeyboardEventKeycode);
+    if (type == kCGEventKeyDown && keyCode == VoiceKeyEsc) {
+        if (!voiceMachineIsActive(&voice.machine))
+            return event;
+        dispatch_async(dispatch_get_main_queue(), ^{
+          voiceCancelNow();
+        });
+        return NULL;
+    }
+
+    if (type == kCGEventFlagsChanged && keyCode == VoiceKeyFn) {
+        CGEventFlags flags = CGEventGetFlags(event);
+        bool fnDown = (flags & kCGEventFlagMaskSecondaryFn) != 0;
+        CGEventFlags otherMods =
+            flags & (kCGEventFlagMaskCommand | kCGEventFlagMaskControl | kCGEventFlagMaskAlternate | kCGEventFlagMaskShift);
+        if (fnDown && otherMods && !voiceMachineIsActive(&voice.machine))
+            return event;
+        // Deduplicate repeated hardware flagsChanged events with the same Fn state.
+        if (fnDown == voice.fnIsDown)
+            return voice.consumedFnDown ? NULL : event;
+        voice.fnIsDown = fnDown;
+        bool consume = false;
+        if (fnDown) {
+            voice.consumedFnDown = true;
+            consume = true;
+        } else if (voice.consumedFnDown) {
+            voice.consumedFnDown = false;
+            consume = true;
+        }
+        // Sample monotonic timestamp immediately and advance state before any async UI/audio work.
+        double evTime = voiceNow();
+        VoiceEvent ev = fnDown ? VoiceEvFnDown : VoiceEvFnUp;
+        VoiceAction act = voiceMachineEvent(&voice.machine, ev, evTime);
+        if (act != VoiceActNone) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+              if (!quitting && !sessionLocked && !captureRunning())
+                  voiceDispatchAction(act);
+            });
+        }
+        if (consume)
+            return NULL;
+    }
+    return event;
+}
+
+static void startVoice(void) {
+    if (voice.tap)
+        return;
+    voice.fnIsDown = false;
+    voice.consumedFnDown = false;
+    voiceMachineReset(&voice.machine);
+    voiceWaveformReset(&voice.waveform);
+    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown);
+    // Intercept at the HID tap first so bare Fn presses never trigger the Emoji picker.
+    voice.tap = CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
+                                 voiceEventCallback, NULL);
+    if (!voice.tap)
+        voice.tap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
+                                     voiceEventCallback, NULL);
+    if (voice.tap) {
+        voice.tapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, voice.tap, 0);
+        CFRunLoopAddSource(CFRunLoopGetMain(), voice.tapSource, kCFRunLoopCommonModes);
+        CGEventTapEnable(voice.tap, true);
+    }
+}
+
+static void stopVoice(void) {
+    if (voice.tapSource) {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), voice.tapSource, kCFRunLoopCommonModes);
+        CFRelease(voice.tapSource);
+        voice.tapSource = NULL;
+    }
+    if (voice.tap) {
+        CFMachPortInvalidate(voice.tap);
+        CFRelease(voice.tap);
+        voice.tap = NULL;
+    }
+    voiceCancelNow();
+    voiceStopTimer();
+    voiceReleaseColorCache();
+    if (voice.panel) {
+        ONE(void, voice.panel, "orderOut:", id, NULL);
+        MSG(void, voice.panel, "release");
+        voice.panel = voice.fxView = voice.waveView = voice.cancelBtn = voice.confirmBtn = NULL;
+    }
+    if (voice.audioQueue) {
+        dispatch_sync(voice.audioQueue, ^{
+          if (voice.audioEngine) {
+              MSG(void, voice.audioEngine, "release");
+              voice.audioEngine = NULL;
+          }
+          if (voice.recognizer) {
+              MSG(void, voice.recognizer, "release");
+              voice.recognizer = NULL;
+          }
+        });
+        dispatch_release(voice.audioQueue);
+        voice.audioQueue = NULL;
+    } else {
+        if (voice.audioEngine) {
+            MSG(void, voice.audioEngine, "release");
+            voice.audioEngine = NULL;
+        }
+        if (voice.recognizer) {
+            MSG(void, voice.recognizer, "release");
+            voice.recognizer = NULL;
+        }
+    }
+}
