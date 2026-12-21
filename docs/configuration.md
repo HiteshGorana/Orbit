@@ -9,7 +9,7 @@ Without a file, Orbit uses these defaults. To customize them, create the directo
 ```toml
 enable-normalization-flatten-containers = true
 enable-normalization-opposite-orientation-for-nested-containers = true
-focus-border-width = 2
+focus-border-width = 0
 drag-tiles = true
 accordion-padding = 30
 default-root-container-layout = "tiles"
@@ -129,7 +129,7 @@ Set `enabled = false` inside a rule to disable it. Orbit applies the first enabl
 
 Set `workspace`, `layout` or both. A named destination is created if space is available. If all 32 slots are in use, the window stays on its original workspace. On restart, a restored session takes priority for windows Orbit recognizes.
 
-Set `focus-border-width` and `drag-tiles` at the top of the file, before any table. The border follows the macOS accent color. Use `0` to hide it. Set `drag-tiles = false` to have automatic tiling restore windows after manual drags. See [dragging tiles](window-management.md#drag-tiles).
+Set `focus-border-width` and `drag-tiles` at the top of the file, before any table. The border is off by default (`0`); set a value from `1` to `8` to show a rounded border in the macOS accent color. Set `drag-tiles = false` to have automatic tiling restore windows after manual drags. See [dragging tiles](window-management.md#drag-tiles).
 
 ## Menu bar and login
 

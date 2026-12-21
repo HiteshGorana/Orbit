@@ -102,7 +102,7 @@ static int number(toml_table_t *t, const char *key, int fallback) {
     return d.ok && d.u.i >= 0 && d.u.i < 10000 ? (int)d.u.i : -1;
 }
 static bool windowOptions(toml_table_t *t, Config *c) {
-    c->borderWidth = number(t, "focus-border-width", 2);
+    c->borderWidth = number(t, "focus-border-width", 0);
     if (c->borderWidth < 0 || c->borderWidth > 8) {
         fprintf(stderr, "focus-border-width must be between 0 and 8\n");
         return false;

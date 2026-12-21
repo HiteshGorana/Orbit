@@ -44,7 +44,7 @@ The preview depends on the app reporting movement during the drag. Floating wind
 
 Press **⌥ + backtick** twice to go back and forth between the two most recently focused windows. Orbit skips minimized windows and stays on the current workspace and macOS desktop. This also works while tiling is paused. To remap it, add a binding such as `alt-g = "focus last"` under `[mode.main.binding]`.
 
-The focused managed window has a rounded, click-through accent border. Fullscreen hides it. Set `focus-border-width = 0` at the top of the configuration to hide the border while keeping drag previews.
+The focused-window accent border is off by default (`focus-border-width = 0`). Set `focus-border-width = 2` (1–8) at the top of the configuration to show a rounded, click-through accent border. Fullscreen hides it. Drag previews remain enabled.
 
 ## Manual tiling
 

@@ -3,7 +3,7 @@
 static const char starter[] =
     "enable-normalization-flatten-containers = true\n"
     "enable-normalization-opposite-orientation-for-nested-containers = true\n"
-    "focus-border-width = 2\n"
+    "focus-border-width = 0\n"
     "drag-tiles = true\n"
     "accordion-padding = 30\n"
     "default-root-container-layout = \"tiles\"\n"

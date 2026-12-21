@@ -88,11 +88,11 @@ int main(void) {
     checkLoad(MAIN "[mode.service.binding]\nalt-1='mode main'", true);
     assert(valid(&cfg, "resize width -10000"));
     assert(valid(&cfg, "swap --swap-focus --wrap-around right"));
-    checkLoad("focus-border-width=0\ndrag-tiles=false\n[[window-rule]]\napp='com.test'\ntitle='Doc'\nworkspace='dev'"
+    checkLoad("focus-border-width=2\ndrag-tiles=false\n[[window-rule]]\napp='com.test'\ntitle='Doc'\nworkspace='dev'"
               "\nlayout='floating'" MAIN,
               true);
-    assert(!cfg.borderWidth && !cfg.dragTiles && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].workspace, "dev"));
+    assert(cfg.borderWidth == 2 && !cfg.dragTiles && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].workspace, "dev"));
     assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 50);
-    assert(cfg.borderWidth == 2 && cfg.dragTiles && !cfg.ruleCount && valid(&cfg, "focus last"));
+    assert(!cfg.borderWidth && cfg.dragTiles && !cfg.ruleCount && valid(&cfg, "focus last"));
     return 0;
 }

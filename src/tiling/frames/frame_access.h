@@ -38,15 +38,35 @@ static bool frame(AXUIElementRef e, CGRect *out) {
     *out = candidate;
     return true;
 }
+// Chromium animates AX window moves/resizes while AXEnhancedUserInterface is enabled.
+static bool enhancedUI(Window *w) {
+    if (!w->application)
+        return false;
+    CFTypeRef value = NULL;
+    AXError error = AXUIElementCopyAttributeValue(w->application, CFSTR("AXEnhancedUserInterface"), &value);
+    bool on = !error && value && CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)value);
+    if (value)
+        CFRelease(value);
+    return on;
+}
+static bool setWindowAttr(Window *w, CFStringRef key, CFTypeRef value) {
+    bool restore = enhancedUI(w);
+    if (restore)
+        AXUIElementSetAttributeValue(w->application, CFSTR("AXEnhancedUserInterface"), kCFBooleanFalse);
+    AXError error = AXUIElementSetAttributeValue(w->ax, key, value);
+    if (restore)
+        AXUIElementSetAttributeValue(w->application, CFSTR("AXEnhancedUserInterface"), kCFBooleanTrue);
+    return !error;
+}
 static bool position(Window *w, CGPoint point) {
     AXValueRef p = AXValueCreate(kAXValueCGPointType, &point);
-    AXError error = AXUIElementSetAttributeValue(w->ax, kAXPositionAttribute, p);
+    bool ok = setWindowAttr(w, kAXPositionAttribute, p);
     CFRelease(p);
-    return !error;
+    return ok;
 }
 static bool setSize(Window *w, CGSize target) {
     AXValueRef size = AXValueCreate(kAXValueCGSizeType, &target);
-    AXError error = AXUIElementSetAttributeValue(w->ax, kAXSizeAttribute, size);
+    bool ok = setWindowAttr(w, kAXSizeAttribute, size);
     CFRelease(size);
-    return !error;
+    return ok;
 }
