@@ -15,10 +15,50 @@ static void checkLoad(const char *toml, bool expected) {
     assert(loaded == expected);
 }
 
+static void checkRuleFile(void) {
+    char file[] = "build/rules.XXXXXX";
+    int fd = mkstemp(file);
+    assert(fd >= 0);
+    FILE *out = fdopen(fd, "w");
+    assert(out);
+    fputs("# keep this comment\n[[window-rule]]\napp='com.example' # inline\nlayout='tiling'" MAIN, out);
+    assert(!fclose(out));
+    assert(load(file, &cfg));
+    WindowRule next[] = {
+        {.app = "com.test", .title = "A \"quote\" # and \\ path", .layout = "floating", .disabled = true},
+        cfg.rules[0]};
+    assert(!saveWindowRules(file, &cfg, next, 2));
+    assert(cfg.ruleCount == 2 && cfg.rules[0].disabled && !strcmp(cfg.rules[0].title, next[0].title));
+    FILE *in = fopen(file, "r");
+    assert(in);
+    char buffer[2048] = {0};
+    assert(fread(buffer, 1, sizeof buffer - 1, in) > 0 && !fclose(in));
+    assert(strstr(buffer, "# keep this comment") && strstr(buffer, "# inline") && strstr(buffer, MAIN));
+    next[0].disabled = false;
+    assert(!saveWindowRules(file, &cfg, next, 1));
+    assert(!cfg.rules[0].disabled);
+    strcpy(next[0].workspace, "bad space");
+    assert(saveWindowRules(file, &cfg, next, 1));
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && !*cfg.rules[0].workspace);
+    out = fopen(file, "a");
+    assert(out);
+    fputs("[[window-rule]]\napp='com.external'\nworkspace='dev'\n", out);
+    assert(!fclose(out));
+    assert(saveWindowRules(file, &cfg, NULL, 0));
+    assert(load(file, &cfg) && cfg.ruleCount == 2);
+    assert(!saveWindowRules(file, &cfg, NULL, 0) && !cfg.ruleCount);
+    assert(!unlink(file));
+    assert(!saveWindowRules(file, &cfg, next + 1, 1));
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.count == 50);
+    assert(!unlink(file));
+}
+
 int main(void) {
+    checkRuleFile();
     const char *invalid[] = {"[broken",
                              "focus-border-width=9" MAIN,
                              "drag-tiles=42" MAIN,
+                             "[[window-rule]]\napp='com.example'\nworkspace='dev'\nenabled='no'" MAIN,
                              "[[window-rule]]\napp='com.test'" MAIN,
                              "[[window-rule]]\napp='com.test'\nlayout='bad'" MAIN,
                              "[[window-rule]]\napp='com.test'\nworkspace='-x'" MAIN,

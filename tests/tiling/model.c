@@ -443,6 +443,13 @@ static void gestureTests(void) {
     assert(!wins[0].routed && !wins[0].floating);
     applyWindowRule(&wins[0], "com.test");
     assert(wins[0].floating && wins[0].routed && wins[0].ws == space(&cfg, "dev"));
+    cfg.rules[0].disabled = true;
+    addWindow();
+    sampleWindow = wins[1].ax;
+    applyWindowRule(&wins[1], "com.test");
+    assert(!wins[1].floating && wins[1].ws == 1);
+    drop(1);
+    cfg.rules[0].disabled = false;
     strcpy(cfg.rules[0].title, "missing");
     addWindow();
     sampleWindow = wins[1].ax;

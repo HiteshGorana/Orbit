@@ -2,6 +2,7 @@
 #include "toml.h"
 #include "config/defaults.h"
 #include "config/shortcuts.h"
+#include "config/rule_file.h"
 
 Config cfg;
 int space(const Config *c, const char *name) {
@@ -122,7 +123,12 @@ static bool windowOptions(toml_table_t *t, Config *c) {
                 break;
             if (!strcmp(key, "app"))
                 continue;
-            if (!strcmp(key, "title")) {
+            if (!strcmp(key, "enabled")) {
+                toml_datum_t value = toml_bool_in(table, key);
+                if (!value.ok)
+                    return false;
+                r->disabled = !value.u.b;
+            } else if (!strcmp(key, "title")) {
                 if (!take(toml_string_in(table, key), r->title, sizeof r->title))
                     return false;
             } else if (!strcmp(key, "layout")) {

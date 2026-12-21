@@ -1,17 +1,6 @@
 #pragma once
 
-enum {
-    SwW = 460,
-    SwHeaderH = 42,
-    SwRowH = 40,
-    SwVisibleRows = 10,
-    SwFootH = 28,
-    SwMaxIcons = 6,
-    SwChipH = 24,
-    SwChipGap = 6,
-    SwChipPadY = 7,
-};
-
+#include "app/orbit_panel.h"
 static const char *const swDefaultHint = "Tab / ←→ Browse   ↵ Keep   ⇧↵ Move Window   1–9 Jump   Esc Back";
 
 typedef struct {
@@ -39,7 +28,8 @@ static struct {
     uint64_t openGen;
     double anchorTopY;
     id prevApp;
-    id panel, fxView, searchIcon, headerPipe, searchField, closeBtn, headerSep, listView, footSep, hintLabel, target;
+    OrbitPanel chrome;
+    id target;
     id keyMonitor, outsideMonitor, resignObserver, resignKeyObserver;
     id badgeAttrs, activeBadgeAttrs, emptyBadgeAttrs, appAttrs, emptyAttrs, activeAttrs, countAttrs, moreAttrs;
 } sw;
@@ -83,17 +73,17 @@ static bool swContainsCI(const char *hay, const char *needle) {
 }
 
 static void switcherResetHint(void) {
-    if (!sw.hintLabel)
+    if (!sw.chrome.hintLabel)
         return;
-    ONE(void, sw.hintLabel, "setStringValue:", id, STR(swDefaultHint));
-    ONE(void, sw.hintLabel, "setTextColor:", id, uiInkColor(0.45));
+    ONE(void, sw.chrome.hintLabel, "setStringValue:", id, STR(swDefaultHint));
+    ONE(void, sw.chrome.hintLabel, "setTextColor:", id, uiInkColor(0.45));
 }
 
 static void switcherShowHintError(const char *msg) {
-    if (!sw.hintLabel)
+    if (!sw.chrome.hintLabel)
         return;
-    ONE(void, sw.hintLabel, "setStringValue:", id, STR(msg));
-    ONE(void, sw.hintLabel, "setTextColor:", id, GET(CLS("NSColor"), "systemOrangeColor"));
+    ONE(void, sw.chrome.hintLabel, "setStringValue:", id, STR(msg));
+    ONE(void, sw.chrome.hintLabel, "setTextColor:", id, GET(CLS("NSColor"), "systemOrangeColor"));
 }
 
 static void switcherLoadRows(void) {
@@ -234,31 +224,13 @@ static double switcherContentHeight(void) {
     return rows * SwRowH + 8 + switcherChipLayout(NULL, SwW);
 }
 
-static void switcherRefreshColors(void) {
-    if (!sw.panel || !sw.fxView)
-        return;
-    id appearance = GET(sw.panel, "effectiveAppearance");
-    void (^apply)(void) = ^{
-      ONE(void, GET(sw.fxView, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
-      CGColorRef sepCG = MSG(CGColorRef, uiInkColor(0.07), "CGColor");
-      ONE(void, GET(sw.headerSep, "layer"), "setBackgroundColor:", CGColorRef, sepCG);
-      ONE(void, GET(sw.footSep, "layer"), "setBackgroundColor:", CGColorRef, sepCG);
-      ONE(void, GET(sw.headerPipe, "layer"), "setBackgroundColor:", CGColorRef,
-          MSG(CGColorRef, uiInkColor(0.14), "CGColor"));
-      ONE(void, sw.closeBtn, "setContentTintColor:", id, uiInkColor(0.55));
-    };
-    if (appearance)
-        ONE(void, appearance, "performAsCurrentDrawingAppearance:", void (^)(void), apply);
-    else
-        apply();
-}
-
+static void switcherRefreshColors(void) { refreshOrbitPanel(sw.chrome); }
 static void switcherLayoutPanel(void) {
-    if (!sw.panel || !sw.fxView)
+    if (!sw.chrome.panel || !sw.chrome.fxView)
         return;
     double listH = switcherContentHeight();
     double h = SwHeaderH + listH + SwFootH;
-    CGRect cur = rect(sw.panel, "frame");
+    CGRect cur = rect(sw.chrome.panel, "frame");
     double y = sw.anchorTopY - h;
     CGRect vis = clipVisibleFrameFor(CGPointMake(CGRectGetMidX(cur), sw.anchorTopY));
     if (!CGRectIsEmpty(vis)) {
@@ -268,16 +240,8 @@ static void switcherLayoutPanel(void) {
             y = CGRectGetMaxY(vis) - h - 8;
     }
     CGRect f = CGRectMake(cur.origin.x, round(y), SwW, h);
-    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(sw.panel, sel_registerName("setFrame:display:"), f, YES);
-    ONE(void, sw.fxView, "setFrame:", CGRect, CGRectMake(0, 0, SwW, h));
-    ONE(void, sw.searchIcon, "setFrame:", CGRect, CGRectMake(14, h - SwHeaderH + 12, 18, 18));
-    ONE(void, sw.headerPipe, "setFrame:", CGRect, CGRectMake(40, h - SwHeaderH + 13, 1, 16));
-    ONE(void, sw.searchField, "setFrame:", CGRect, CGRectMake(48, h - SwHeaderH + 10, SwW - 82, 22));
-    ONE(void, sw.closeBtn, "setFrame:", CGRect, CGRectMake(SwW - 32, h - SwHeaderH + 10, 22, 22));
-    ONE(void, sw.headerSep, "setFrame:", CGRect, CGRectMake(0, h - SwHeaderH, SwW, 1));
-    ONE(void, sw.listView, "setFrame:", CGRect, CGRectMake(0, SwFootH, SwW, listH));
-    ONE(void, sw.footSep, "setFrame:", CGRect, CGRectMake(0, SwFootH, SwW, 1));
-    ONE(void, sw.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, SwW - 24, 15));
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(sw.chrome.panel, sel_registerName("setFrame:display:"), f, YES);
+    layoutOrbitPanel(sw.chrome, listH);
 }
 
 static void switcherClosePanel(bool restoreApp) {
@@ -302,8 +266,8 @@ static void switcherClosePanel(bool restoreApp) {
         ONE(void, GET(CLS("NSNotificationCenter"), "defaultCenter"), "removeObserver:", id, sw.resignKeyObserver);
         sw.resignKeyObserver = NULL;
     }
-    if (sw.panel)
-        ONE(void, sw.panel, "orderOut:", id, NULL);
+    if (sw.chrome.panel)
+        ONE(void, sw.chrome.panel, "orderOut:", id, NULL);
     switcherClearRows();
     if (sw.suspendedKeys) {
         sw.suspendedKeys = false;
@@ -371,8 +335,8 @@ static void switcherMoveSelection(int delta) {
     switcherEnsureVisible();
     int ri = switcherRowIndex(sw.selected);
     if (ri >= 0)
-        transitionPreviewTo(sw.rows[ri].ws, delta, sw.panel);
-    ONE(void, sw.listView, "setNeedsDisplay:", BOOL, YES);
+        transitionPreviewTo(sw.rows[ri].ws, delta, sw.chrome.panel);
+    ONE(void, sw.chrome.listView, "setNeedsDisplay:", BOOL, YES);
 }
 
 static int switcherRowForDigit(int digit) {
@@ -403,10 +367,9 @@ static void switcherListDraw(id self, SEL cmd, CGRect dirty) {
         return;
     }
 
-    id accent = GET(CLS("NSColor"), "systemBlueColor");
-    id focusBg = ONE(id, accent, "colorWithAlphaComponent:", double, 0.18);
+    id focusBg = orbitPanelBlue(.18);
     id hoverBg = uiInkColor(0.045);
-    id activePillBg = ONE(id, accent, "colorWithAlphaComponent:", double, 0.22);
+    id activePillBg = orbitPanelBlue(.22);
     id occPillBg = uiInkColor(0.09);
     id emptyPillBg = uiInkColor(0.04);
     id moreBg = uiInkColor(0.10);
@@ -432,30 +395,14 @@ static void switcherListDraw(id self, SEL cmd, CGRect dirty) {
         double y = bounds.size.height - 4 - (row + 1) * SwRowH;
         CGRect rr = CGRectMake(8, y + 2, bounds.size.width - 16, SwRowH - 4);
         id bg = fi == sw.selected ? focusBg : fi == sw.hoverRow ? hoverBg : NULL;
-        if (bg) {
-            MSG(void, bg, "setFill");
-            id path = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
-                (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), rr, 6.5, 6.5);
-            MSG(void, path, "fill");
-        }
-
+        if (bg)
+            orbitPanelFill(rr, bg, 6.5);
         double midY = y + SwRowH * 0.5;
         CGRect pill = CGRectMake(16, midY - 12, badgeW, 24);
         id pillBg = isCurrent ? activePillBg : r->windowCount > 0 ? occPillBg : emptyPillBg;
-        MSG(void, pillBg, "setFill");
-        id pillPath = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
-            (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), pill, 6., 6.);
-        MSG(void, pillPath, "fill");
-
         const char *label = compactTitle(cfg.names[r->ws]);
         id bAttrs = isCurrent ? sw.activeBadgeAttrs : r->windowCount > 0 ? sw.badgeAttrs : sw.emptyBadgeAttrs;
-        CGSize bsz = ONE(CGSize, STR(label), "sizeWithAttributes:", id, bAttrs);
-        double bx = pill.origin.x + fmax(4, (pill.size.width - bsz.width) * 0.5);
-        clipDrawText(label,
-                     CGRectMake(bx, pill.origin.y + (pill.size.height - bsz.height) * 0.5,
-                                pill.size.width - 8 < bsz.width ? pill.size.width - 8 : bsz.width + 2, bsz.height + 1),
-                     bAttrs, false);
-
+        orbitWorkspaceBadge(pill, pillBg, label, bAttrs);
         double rightReserved = 18;
         if (isCurrent) {
             const char *tag = "Current";
@@ -639,7 +586,7 @@ static void switcherSearchChanged(id self, SEL cmd, id note) {
             s = GET(editor, "string");
     }
     if (!s)
-        s = GET(sw.searchField, "stringValue");
+        s = GET(sw.chrome.searchField, "stringValue");
     const char *utf8 = s ? MSG(const char *, s, "UTF8String") : "";
     clipUtf8Copy(utf8 ? utf8 : "", sw.query, sizeof sw.query, false);
     sw.selected = 0;
@@ -648,7 +595,7 @@ static void switcherSearchChanged(id self, SEL cmd, id note) {
     switcherResetHint();
     switcherRebuildFilter(false);
     switcherLayoutPanel();
-    ONE(void, sw.listView, "setNeedsDisplay:", BOOL, YES);
+    ONE(void, sw.chrome.listView, "setNeedsDisplay:", BOOL, YES);
 }
 
 static void switcherCloseClicked(id self, SEL cmd, id sender) {
@@ -666,11 +613,11 @@ static bool switcherHandleKey(unsigned short code, unsigned long mods, bool isRe
     if (code == kVK_Escape) {
         if (!emptyQuery) {
             sw.query[0] = '\0';
-            ONE(void, sw.searchField, "setStringValue:", id, STR(""));
+            ONE(void, sw.chrome.searchField, "setStringValue:", id, STR(""));
             switcherResetHint();
             switcherRebuildFilter(true);
             switcherLayoutPanel();
-            ONE(void, sw.listView, "setNeedsDisplay:", BOOL, YES);
+            ONE(void, sw.chrome.listView, "setNeedsDisplay:", BOOL, YES);
         } else {
             switcherCancel();
         }
@@ -712,76 +659,13 @@ static bool switcherHandleKey(unsigned short code, unsigned long mods, bool isRe
 }
 
 static void switcherEnsurePanel(void) {
-    if (sw.panel)
+    if (sw.chrome.panel)
         return;
-    double initH = SwHeaderH + SwRowH + 8 + SwFootH;
-    CGRect frame = CGRectMake(0, 0, SwW, initH);
-    Class panelCls = CLS("OrbitSwitcherPanel");
-    if (!panelCls) {
-        panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitSwitcherPanel", 0);
-        class_addMethod(panelCls, sel_registerName("canBecomeKeyWindow"), (IMP)clipPanelCanBecomeKey, "c@:");
-        class_addMethod(panelCls, sel_registerName("canBecomeMainWindow"), (IMP)clipPanelCanBecomeMain, "c@:");
-        objc_registerClassPair(panelCls);
-    }
-    id panel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
-        GET((id)panelCls, "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, 1UL << 7,
-        2, NO);
-    ONE(void, panel, "setAnimationBehavior:", long, 2);
-    ONE(void, panel, "setHidesOnDeactivate:", BOOL, NO);
-    ONE(void, panel, "setHasShadow:", BOOL, YES);
-    ONE(void, panel, "setOpaque:", BOOL, NO);
-    ONE(void, panel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
-    ONE(void, panel, "setLevel:", long, CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey));
-    ONE(void, panel, "setCollectionBehavior:", unsigned long, 1 | (1 << 8));
-    ONE(void, panel, "setBecomesKeyOnlyIfNeeded:", BOOL, NO);
-    ONE(void, panel, "setAcceptsMouseMovedEvents:", BOOL, YES);
-
-    id fx = newGlassView(frame, UIPopover, BehindWindow, 14);
-    ONE(void, GET(fx, "layer"), "setBorderWidth:", double, 0.5);
-    ONE(void, panel, "setContentView:", id, fx);
-
-    id iconView = ONE(id, CLS("NSImageView"), "imageViewWithImage:", id, indicatorImage());
-    ONE(void, iconView, "setImageScaling:", long, 3);
-    ONE(void, fx, "addSubview:", id, iconView);
-
-    id pipe = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(40, 13, 1, 16));
-    ONE(void, pipe, "setWantsLayer:", BOOL, YES);
-    ONE(void, fx, "addSubview:", id, pipe);
-
-    id search = ONE(id, GET(CLS("NSTextField"), "alloc"), "initWithFrame:", CGRect, CGRectMake(48, 0, SwW - 82, 22));
-    ONE(void, search, "setPlaceholderString:", id, STR("Switch workspace or app…"));
-    ONE(void, search, "setBordered:", BOOL, NO);
-    ONE(void, search, "setDrawsBackground:", BOOL, NO);
-    ONE(void, search, "setEditable:", BOOL, YES);
-    ONE(void, search, "setSelectable:", BOOL, YES);
-    ONE(void, search, "setEnabled:", BOOL, YES);
-    ONE(void, search, "setUsesSingleLineMode:", BOOL, YES);
-    ONE(void, search, "setTextColor:", id, uiInkColor(0.92));
-    ONE(void, search, "setFont:", id,
-        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
-                                                        13.5, -0.05));
-    ONE(void, search, "setFocusRingType:", long, 1);
-    ONE(void, fx, "addSubview:", id, search);
-
     Class delCls = objc_allocateClassPair(CLS("NSObject"), "OrbitSwitcherDelegate", 0);
     class_addMethod(delCls, sel_registerName("controlTextDidChange:"), (IMP)switcherSearchChanged, "v@:@");
     class_addMethod(delCls, sel_registerName("closePanel:"), (IMP)switcherCloseClicked, "v@:@");
     objc_registerClassPair(delCls);
     sw.target = GET(delCls, "new");
-    ONE(void, search, "setDelegate:", id, sw.target);
-
-    id closeBtn = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
-        (id)CLS("NSButton"), sel_registerName("buttonWithImage:target:action:"),
-        clipSymbol("xmark", "Close", 11., 0.25), sw.target, sel_registerName("closePanel:"));
-    ONE(void, closeBtn, "setBordered:", BOOL, NO);
-    ONE(void, closeBtn, "setBezelStyle:", long, 0);
-    ONE(void, closeBtn, "setToolTip:", id, STR("Close (Esc)"));
-    ONE(void, fx, "addSubview:", id, closeBtn);
-
-    id hSep = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, SwW, 1));
-    ONE(void, hSep, "setWantsLayer:", BOOL, YES);
-    ONE(void, fx, "addSubview:", id, hSep);
-
     Class viewCls = objc_allocateClassPair(CLS("NSView"), "OrbitSwitcherListView", 0);
     class_addMethod(viewCls, sel_registerName("drawRect:"), (IMP)switcherListDraw,
                     "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
@@ -792,37 +676,8 @@ static void switcherEnsurePanel(void) {
     class_addMethod(viewCls, sel_registerName("updateTrackingAreas"), (IMP)clipListUpdateTracking, "v@:");
     class_addMethod(viewCls, sel_registerName("acceptsFirstMouse:"), (IMP)clipAcceptsFirstMouse, "c@:@");
     objc_registerClassPair(viewCls);
-    id listView = ONE(id, GET(viewCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, SwFootH, SwW, SwRowH + 8));
-    ONE(void, fx, "addSubview:", id, listView);
-
-    id fSep = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, SwW, 1));
-    ONE(void, fSep, "setWantsLayer:", BOOL, YES);
-    ONE(void, fx, "addSubview:", id, fSep);
-
-    id hint = ONE(id, CLS("NSTextField"), "labelWithString:", id, STR(swDefaultHint));
-    ONE(void, hint, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 10.));
-    ONE(void, hint, "setTextColor:", id, uiInkColor(0.45));
-    ONE(void, hint, "setAlignment:", long, 1);
-    ONE(void, fx, "addSubview:", id, hint);
-
-    MSG(void, fSep, "release");
-    MSG(void, hSep, "release");
-    MSG(void, pipe, "release");
-    MSG(void, listView, "release");
-    MSG(void, search, "release");
-    MSG(void, fx, "release");
-
-    sw.panel = panel;
-    sw.fxView = fx;
-    sw.searchIcon = iconView;
-    sw.headerPipe = pipe;
-    sw.searchField = search;
-    sw.closeBtn = closeBtn;
-    sw.headerSep = hSep;
-    sw.listView = listView;
-    sw.footSep = fSep;
-    sw.hintLabel = hint;
-    switcherRefreshColors();
+    sw.chrome =
+        makeOrbitPanel(viewCls, sw.target, sel_registerName("closePanel:"), "Switch workspace or app…", swDefaultHint);
 }
 
 static void toggleSwitcher(void) {
@@ -847,7 +702,7 @@ static void toggleSwitcher(void) {
     sw.hoverRow = -1;
     sw.selected = 0;
     sw.scrollOffset = 0;
-    ONE(void, sw.searchField, "setStringValue:", id, STR(""));
+    ONE(void, sw.chrome.searchField, "setStringValue:", id, STR(""));
     switcherResetHint();
     switcherLoadRows();
     switcherRebuildFilter(true);
@@ -862,21 +717,22 @@ static void toggleSwitcher(void) {
         y = CGRectGetMinY(vis) + 8;
     CGRect f = CGRectMake(x, y, SwW, h);
     sw.anchorTopY = CGRectGetMaxY(f);
-    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(sw.panel, sel_registerName("setFrame:display:"), f, YES);
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(sw.chrome.panel, sel_registerName("setFrame:display:"), f, YES);
     switcherLayoutPanel();
     switcherRefreshColors();
-    ONE(void, sw.listView, "setNeedsDisplay:", BOOL, YES);
+    ONE(void, sw.chrome.listView, "setNeedsDisplay:", BOOL, YES);
     sw.visible = true;
     uint64_t gen = ++sw.openGen;
     ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
-    ONE(void, sw.panel, "makeKeyAndOrderFront:", id, NULL);
-    ONE(BOOL, sw.panel, "makeFirstResponder:", id, sw.searchField);
+    ONE(void, sw.chrome.panel, "makeKeyAndOrderFront:", id, NULL);
+    ONE(BOOL, sw.chrome.panel, "makeFirstResponder:", id, sw.chrome.searchField);
 
     sw.keyMonitor = ((id (*)(id, SEL, unsigned long long, id (^)(id)))objc_msgSend)(
         (id)CLS("NSEvent"), sel_registerName("addLocalMonitorForEventsMatchingMask:handler:"), 1ULL << 10, ^id(id ev) {
-          if (!sw.visible || sw.openGen != gen || GET(app, "keyWindow") != sw.panel || GET(ev, "window") != sw.panel)
+          if (!sw.visible || sw.openGen != gen || GET(app, "keyWindow") != sw.chrome.panel ||
+              GET(ev, "window") != sw.chrome.panel)
               return ev;
-          id editor = GET(sw.searchField, "currentEditor");
+          id editor = GET(sw.chrome.searchField, "currentEditor");
           if (editor && MSG(BOOL, editor, "hasMarkedText"))
               return ev;
           return switcherHandleKey(MSG(unsigned short, ev, "keyCode"), MSG(unsigned long, ev, "modifierFlags"),
@@ -904,7 +760,7 @@ static void toggleSwitcher(void) {
     sw.resignObserver = ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
         center, observe, NSApplicationDidResignActiveNotification, app, queue, dismiss);
     sw.resignKeyObserver = ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
-        center, observe, NSWindowDidResignKeyNotification, sw.panel, queue, dismiss);
+        center, observe, NSWindowDidResignKeyNotification, sw.chrome.panel, queue, dismiss);
 }
 
 static void switcherAction(id self, SEL action, id sender) {

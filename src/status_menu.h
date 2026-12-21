@@ -213,13 +213,16 @@ static void updateShortcutWarning(id target) {
     ONE(void, retry, "setEnabled:", BOOL, canRetryShortcuts());
 }
 
+#include "app/rules_window.h"
 static void menuUpdate(id self, SEL action, id menu) {
     (void)action;
 #ifdef ORBIT_LOCAL
     updateDeveloperMenu(menu);
 #endif
-    if (menu == GET(item, "menu"))
+    if (menu == GET(item, "menu")){
         updateShortcutWarning(self);
+        updateRuleShortcut();
+    }
     if (menu == browserMenu) {
         populateBrowserMenu(self);
         return;
@@ -323,6 +326,7 @@ static void menu(void) {
     }
     id menu = GET(CLS("NSMenu"), "new");
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
+    registerRuleActions(cls);
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
@@ -391,6 +395,9 @@ static void menu(void) {
     menuSymbol(pause, tilingPaused ? "play.fill" : "pause.fill");
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
+    toolEntry(menu,target,"Application Rules…","showRules:","list.bullet.rectangle",NULL,0);
+    ruleShortcut=toolEntry(menu,target,"Create Rule for Focused Window…","quickRule:","plus.rectangle.on.rectangle",NULL,0);
+    updateRuleShortcut();
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     shortcutWarning = menuEntry(menu, NULL, "Unavailable Shortcuts", NULL);
     menuSymbol(shortcutWarning, "exclamationmark.triangle");

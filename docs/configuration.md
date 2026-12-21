@@ -88,6 +88,25 @@ build/Orbit.app/Contents/MacOS/Orbit --check-config
 
 ## Window rules
 
+Choose **Application Rules…** from the Orbit menu. To start with the focused window’s app, workspace and layout, press **⌃ ⌥ R** or choose **Create Rule for …**. A custom shortcut takes precedence. Orbit suggests the current title only when you turn on the title filter.
+
+Application Rules opens in one floating panel. If there are no rules, it shows running apps. Otherwise, select **+ Add Rule** to open the app picker.
+
+1. Click an app or use ↑ and ↓ followed by Return. Type to search installed apps or choose **Browse…** below the results to navigate folders. **Rule exists** marks apps with saved rules, including disabled ones. You can still add a rule for a different window title. Click the app name in the editor to change it.
+2. New rules start with the active workspace selected. Select **1–9** for a numbered workspace. Select the same number again to clear it. Use **+** to choose an existing workspace or type a new name. A blank destination keeps the window on the current workspace.
+3. Choose **Tiling** or **Floating**. Use **Default** if you only want to set the workspace.
+4. Expand **Window title** to match text in the initial title. Collapse it to match any title. The footer explains any missing or invalid fields. Once **Save Rule** is enabled, click it or press Return. Look for **Rule saved**, then open a new window to try it.
+
+The first enabled match wins. Put specific title filters above general app rules. Drag rows or use the arrows to change priority. Clear the search if it hides any rows. Double-click to edit, use the switch to pause a rule, or select a row to duplicate or delete it. Confirm deletion in the panel. Changes apply to newly discovered windows.
+
+Use **Esc** to go back. The close button dismisses the panel and discards unsaved edits. See [Application Rules shortcuts](../SHORTCUTS.md#application-rules).
+
+The folder button (**Show in Finder**) reveals the settings file when it exists. Orbit preserves other settings and comment text, writes the rules together at the end of the file and validates the result before replacing it. If the rules changed on disk, reload the configuration and reopen the rule. Linked files and complex TOML rule syntax require a text editor.
+
+If you chose starter settings instead of importing an existing file at setup, Orbit stores rules in **starter-rules.toml** beside that file. This keeps the ignored file intact. Otherwise the editor uses the active channel’s **config.toml**.
+
+### Editing rules in TOML
+
 Append these examples to the end of your configuration. Orbit Local reads `~/.config/orbit/local/config.toml`. Reload with **⌥ ⇧ ;** then **Esc** using the starter shortcuts. Open a new window to try a rule.
 
 ```toml
@@ -106,7 +125,7 @@ workspace = "2"
 layout = "tiling"
 ```
 
-Orbit applies the first matching rule when it discovers an eligible window. Use the exact bundle identifier for `app`. For example, run `osascript -e 'id of app "Safari"'` in Terminal. An optional `title` matches a case-insensitive part of the initial window title. An app may set the title later. Changing tabs or reloading the configuration leaves managed windows alone.
+Set `enabled = false` inside a rule to disable it. Orbit applies the first enabled matching rule when it discovers an eligible window. Use the exact bundle identifier for `app`. For example, run `osascript -e 'id of app "Safari"'` in Terminal. An optional `title` matches a case-insensitive part of the initial window title. An app may set the title later. Changing tabs or reloading the configuration leaves managed windows alone.
 
 Set `workspace`, `layout` or both. A named destination is created if space is available. If all 32 slots are in use, the window stays on its original workspace. On restart, a restored session takes priority for windows Orbit recognizes.
 

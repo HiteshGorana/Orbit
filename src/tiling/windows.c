@@ -338,6 +338,29 @@ int workspaceSnapshot(WorkspaceEntry *out, int capacity) {
     }
     return count;
 }
+bool focusedRule(WindowRule *rule, char *suggestion, size_t size) {
+    int i = selected();
+    if (i < 0 || wins[i].hidden)
+        return false;
+    Window *w = &wins[i];
+    const char *bundle = windowBundle(w->pid);
+    if (!bundle || !*bundle)
+        return false;
+    *rule = (WindowRule){0};
+    if (strlcpy(rule->app, bundle, sizeof rule->app) >= sizeof rule->app)
+        return false;
+    strlcpy(rule->workspace, cfg.names[current], sizeof rule->workspace);
+    strlcpy(rule->layout, w->floating ? "floating" : "tiling", sizeof rule->layout);
+    if (suggestion && size) {
+        CFStringRef title = readAttr(w->ax, kAXTitleAttribute);
+        if (!title || CFGetTypeID(title) != CFStringGetTypeID() ||
+            !CFStringGetCString(title, suggestion, size, kCFStringEncodingUTF8))
+            suggestion[0] = 0;
+        if (title)
+            CFRelease(title);
+    }
+    return true;
+}
 WorkspaceOrigin workspaceCaptureOrigin(void) {
     WorkspaceOrigin o = {.ws = current, .previous = previous};
     int i = selected();

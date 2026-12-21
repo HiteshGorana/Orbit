@@ -30,6 +30,27 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | Move to `dev` | `⌥ ⇧ D` |
 | Move to workspace `1`–`9` | `⌃ ⌥ 1`–`9` |
 
+## Application Rules
+
+| Action | Shortcut |
+| --- | --- |
+| Create a rule for the focused window | `⌃ ⌥ R` |
+| Navigate the list or picker, then open the selection | ↑ / ↓ then Return |
+| Add a rule from the list | `⌘ N` |
+| Move a rule up or down when all rules are visible | `⌘ ↑` / `⌘ ↓` |
+| Enable or disable the selected rule | `⌘ B` |
+| Show the settings file in Finder from the list or picker | `⌘ R` |
+| Edit or duplicate the selected rule | `⌘ E` / `⌘ D` |
+| Request deletion of the selected rule | `⌘ Delete` |
+| Confirm deletion / cancel | Return / Esc |
+| Move between editor controls | Tab / Shift Tab |
+| Select or clear a numbered workspace | `1`–`9` |
+| Cycle through layouts | ← / → |
+| Change app, toggle named workspace entry, or toggle title filter | `A` / `W` / `T` |
+| Save a rule / go back | Return / Esc |
+
+While typing a workspace name or title, letters, numbers and arrow keys edit the text.
+
 ## Direction Keys (`H` Left, `J` Down, `K` Up, `L` Right)
 
 | Action | Shortcut |

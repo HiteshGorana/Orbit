@@ -53,7 +53,7 @@ static void applyWindowRule(Window *w, const char *bundle) {
     CFStringRef title = NULL;
     for (int i = 0; i < cfg.ruleCount; i++) {
         WindowRule *r = &cfg.rules[i];
-        if (strcmp(r->app, bundle))
+        if (r->disabled || strcmp(r->app, bundle))
             continue;
         if (*r->title) {
             if (!title)

@@ -67,6 +67,8 @@ until recovery starts. The manager applies the clipboard choice before building 
 so its checkmark and storage worker agree, then commits the remaining choices in `saveSetup`. This avoids marking setup complete when
 shortcut registration or recovery startup fails.
 
+The manager owns one Application Rules panel in `app/rules_window.h`. Its app picker and inline editor in `app/rule_sheet.h` preserve a draft and a snapshot for conflict detection. Closing the panel removes the keyboard monitor, clears picker results and restores shortcuts. The Workspace Switcher and Application Rules share the panel, header, footer and badge drawing in `app/orbit_panel.h`. The configuration module validates a temporary TOML file in `config/rule_file.h`, publishes it by rename and updates only the active rules. Explicit starter mode keeps its rules in the channel’s **starter-rules.toml** so an ignored import is never overwritten. The manager reads only its rules at startup and reload.
+
 ## Manager lifecycle
 
 1. `runManager` in `manager_lifecycle.h` checks for a known conflicting manager and acquires

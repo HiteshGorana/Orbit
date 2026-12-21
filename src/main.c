@@ -72,6 +72,29 @@ static void scratchpadAction(id self, SEL action, id sender) {
         scratchpadToggle(GET(item, "button"), refreshScratchpadBadge);
 }
 
+static void openRules(bool focused);
+static void refreshRules(int select);
+static const char *rulesPath(void) {
+    if (!useStarter ||
+        !ONE(BOOL, GET(CLS("NSUserDefaults"), "standardUserDefaults"), "boolForKey:", id, STR("PreferStarter")))
+        return path;
+    id dir = GET(STR(path), "stringByDeletingLastPathComponent");
+    return MSG(const char *, ONE(id, dir, "stringByAppendingPathComponent:", id, STR("starter-rules.toml")),
+               "fileSystemRepresentation");
+}
+// Starter mode deliberately ignores the user's imported configuration.
+static void loadStarterRules(Config *config) {
+    if (!useStarter)
+        return;
+    const char *source = rulesPath();
+    if (access(source, F_OK))
+        return;
+    static Config saved;
+    if (load(source, &saved)) {
+        memcpy(config->rules, saved.rules, sizeof saved.rules);
+        config->ruleCount = saved.ruleCount;
+    }
+}
 #include "hotkeys.h"
 
 static void captureFinished(void) {

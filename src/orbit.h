@@ -18,6 +18,7 @@ typedef struct {
 } Binding;
 typedef struct {
     char app[256], title[128], workspace[32], layout[16];
+    bool disabled;
 } WindowRule;
 typedef struct {
     int ruleCount, borderWidth;
@@ -33,6 +34,8 @@ extern Config cfg;
 const char *bindingKeyName(unsigned key);
 const char *starterConfig(void);
 bool load(const char *path, Config *out);
+const char *saveWindowRules(const char *file, Config *active, const WindowRule *rules, int count);
+bool focusedRule(WindowRule *rule, char *suggestion, size_t size);
 int space(const Config *c, const char *name);
 bool valid(const Config *c, const char *cmd);
 void runBinding(const Binding *binding);

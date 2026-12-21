@@ -30,6 +30,9 @@ enum {
     KeySlots = ManualBase + ManualCount + 1
 };
 static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey;
+static EventHotKeyRef createRuleKey;
+static const Binding createRuleBinding = {
+    .key = kVK_ANSI_R, .mods = controlKey | optionKey, .count = 1, .cmd = {"Create Rule for Focused Window"}};
 static const Binding switcherBinding = {.key = kVK_Space, .mods = optionKey, .count = 1, .cmd = {"Workspace Switcher"}};
 static const Binding scratchpadBinding = {
     .key = kVK_ANSI_N, .mods = controlKey | optionKey, .count = 1, .cmd = {"Scratchpad"}};
@@ -46,6 +49,7 @@ static const struct {
     {&clipboardBinding, &clipboardKey, "Clipboard shortcut unavailable. Use the menu bar.\n"},
     {&scratchpadBinding, &scratchpadKey, "Scratchpad shortcut unavailable. Use the menu bar.\n"},
     {&switcherBinding, &switcherKey, "Workspace switcher shortcut unavailable. Use the menu bar.\n"},
+    {&createRuleBinding, &createRuleKey, "Create rule shortcut unavailable. Use the menu bar.\n"},
 };
 
 enum { BuiltinCount = sizeof builtinKeys / sizeof *builtinKeys };
@@ -199,6 +203,7 @@ void reload(void) {
     static Config next;
     if (!load(useStarter ? NULL : path, &next))
         return;
+    loadStarterRules(&next);
     if (cfg.persistent != next.persistent || memcmp(cfg.names, next.names, cfg.persistent * sizeof cfg.names[0])) {
         fprintf(stderr, "Workspace list changed; restart Orbit.\n");
         return;
@@ -211,6 +216,7 @@ void reload(void) {
         memcpy(&cfg, &next, offsetof(Config, binds) + next.count * sizeof next.binds[0]);
     else
         mode("main");
+    refreshRules(-1);
     if (!wasFlatten && cfg.flatten)
         normalizeAll();
     schedule();
@@ -312,6 +318,8 @@ static bool runBuiltin(const Binding *binding) {
         toggleSwitcher();
     else if (binding == &scratchpadBinding)
         scratchpadAction(NULL, NULL, NULL);
+    else if (binding == &createRuleBinding)
+        openRules(true);
     else if (binding == &captureBinding)
         captureAction(NULL, NULL, NULL);
     else
