@@ -363,6 +363,8 @@ static void historyTests(void) {
 }
 static void gestureTests(void) {
     assert(load(NULL, &cfg));
+    assert(!cfg.borderWidth);
+    cfg.borderWidth = 2;
     cfg.x = cfg.y = 0;
     for (int i = 0; i < 3; i++)
         addWindow();
