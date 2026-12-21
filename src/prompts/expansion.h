@@ -120,6 +120,35 @@ static void expansionDetach(void) {
     expansion.pid = 0;
 }
 
+static bool expansionIsChromiumBrowser(id app) {
+    const char *bid = app ? MSG(const char *, GET(app, "bundleIdentifier"), "UTF8String") : NULL;
+    if (!bid)
+        return false;
+    static const char *const prefixes[] = {
+        "com.google.Chrome",          "org.chromium.Chromium",   "com.brave.Browser",
+        "company.thebrowser.Browser", "company.thebrowser.dia",  "com.microsoft.edgemac",
+        "com.vivaldi.Vivaldi",        "com.operasoftware.Opera", "ai.perplexity.comet",
+    };
+    for (size_t i = 0; i < sizeof prefixes / sizeof prefixes[0]; i++)
+        if (strncmp(bid, prefixes[i], strlen(prefixes[i])) == 0)
+            return true;
+    return false;
+}
+
+static void expansionEnableManualAX(pid_t pid, id front) {
+    if (pid <= 0 || pid == getpid())
+        return;
+    AXUIElementRef app = AXUIElementCreateApplication(pid);
+    if (!app)
+        return;
+    AXUIElementSetMessagingTimeout(app, 0.05);
+    // Electron honors AXManualAccessibility; Chromium ignores it (-25205) and uses AXEnhancedUserInterface.
+    AXError err = AXUIElementSetAttributeValue(app, CFSTR("AXManualAccessibility"), kCFBooleanTrue);
+    if (err == kAXErrorAttributeUnsupported && expansionIsChromiumBrowser(front))
+        AXUIElementSetAttributeValue(app, CFSTR("AXEnhancedUserInterface"), kCFBooleanTrue);
+    CFRelease(app);
+}
+
 static void expansionActivate(void) {
     expansionDetach();
     if (!expansion.tap || sessionLocked || quitting)
@@ -129,6 +158,7 @@ static void expansionActivate(void) {
     if (pid <= 0 || pid == getpid())
         return;
     expansion.pid = pid;
+    expansionEnableManualAX(pid, front);
     expansionRefreshFocus();
     if (AXObserverCreate(pid, expansionFocusChanged, &expansion.observer) != kAXErrorSuccess)
         return;
@@ -234,6 +264,8 @@ static bool expansionPost(pid_t pid, CFStringRef text) {
     return ok;
 }
 
+static void expansionExpandGlow(AXUIElementRef field, CFRange range);
+
 static void expansionFinish(const ExpansionTarget *before, CFStringRef text, CFIndex cursor, bool undo) {
     CFIndex length = CFStringGetLength(text);
     ExpansionTarget after = {.field = before->field,
@@ -247,11 +279,334 @@ static void expansionFinish(const ExpansionTarget *before, CFStringRef text, CFI
         after.caret = after.range.location + cursor;
     expansionForget();
     if (!undo) {
+        expansionExpandGlow(after.field, after.range);
         expansion.original = CFRetain(before->expected);
         CFRetain(after.field);
         CFRetain(after.expected);
         expansion.undo = after;
     }
+}
+
+static id expGlowPanel, expGlowContainer, expGlowGrad, expGlowMask, expGlowPillBg, expGlowLabel;
+static uint64_t expGlowGen;
+
+static bool expansionAXRangeRect(AXUIElementRef field, CFRange range, CGRect *out) {
+    AXValueRef value = AXValueCreate(kAXValueCFRangeType, &range);
+    if (!value)
+        return false;
+    CFTypeRef result = NULL;
+    AXError err =
+        AXUIElementCopyParameterizedAttributeValue(field, kAXBoundsForRangeParameterizedAttribute, value, &result);
+    CFRelease(value);
+    CGRect r = CGRectZero;
+    bool ok = err == kAXErrorSuccess && result && CFGetTypeID(result) == AXValueGetTypeID() &&
+              AXValueGetValue((AXValueRef)result, kAXValueCGRectType, &r);
+    if (result)
+        CFRelease(result);
+    if (!ok || CGRectIsEmpty(r) || r.size.width < 1 || r.size.width > 1200 || r.size.height < 6 || r.size.height > 320)
+        return false;
+    *out = r;
+    return true;
+}
+
+static bool expansionAXElementRect(AXUIElementRef el, CGRect *out) {
+    CFTypeRef posVal = expansionAttr(el, kAXPositionAttribute);
+    CFTypeRef sizeVal = expansionAttr(el, kAXSizeAttribute);
+    CGPoint pt = CGPointZero;
+    CGSize sz = CGSizeZero;
+    bool ok = posVal && sizeVal && CFGetTypeID(posVal) == AXValueGetTypeID() &&
+              CFGetTypeID(sizeVal) == AXValueGetTypeID() &&
+              AXValueGetValue((AXValueRef)posVal, kAXValueCGPointType, &pt) &&
+              AXValueGetValue((AXValueRef)sizeVal, kAXValueCGSizeType, &sz) && sz.width >= 8 && sz.height >= 10;
+    if (posVal)
+        CFRelease(posVal);
+    if (sizeVal)
+        CFRelease(sizeVal);
+    if (!ok)
+        return false;
+    *out = CGRectMake(pt.x, pt.y, sz.width, sz.height);
+    return true;
+}
+
+static bool expansionGlowRect(AXUIElementRef field, CFRange range, CGRect *outFrame, CGRect *outPill) {
+    if (!field || !uiMotionEnabled())
+        return false;
+    CGRect axRect = CGRectZero;
+    // Tier 1: exact range bounds. Tier 2 (browsers/Electron): 1-char / caret / focused input box.
+    bool ok = expansionAXRangeRect(field, range, &axRect);
+    if (!ok && range.length > 0)
+        ok = expansionAXRangeRect(field, CFRangeMake(range.location, 1), &axRect);
+    if (!ok)
+        ok = expansionAXRangeRect(field, CFRangeMake(range.location + range.length, 0), &axRect);
+    if (!ok) {
+        CGRect box = CGRectZero;
+        if (expansionAXElementRect(field, &box) && box.size.width <= 1600 && box.size.height <= 320) {
+            axRect = box;
+            ok = true;
+        }
+    }
+    if (!ok)
+        return false;
+    if (axRect.size.width < 12)
+        axRect.size.width = 12;
+    double mainH = CGDisplayBounds(CGMainDisplayID()).size.height;
+    CGRect word = CGRectMake(axRect.origin.x, mainH - axRect.origin.y - axRect.size.height, axRect.size.width,
+                             axRect.size.height);
+    *outFrame = CGRectInset(word, -12.0, -10.0);
+    *outPill = CGRectMake(6.0, 6.0, outFrame->size.width - 12.0, outFrame->size.height - 12.0);
+    return true;
+}
+
+static void expansionEnsureGlowPanel(CGRect frame) {
+    if (expGlowPanel)
+        return;
+    expGlowPanel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
+        GET(CLS("NSPanel"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, 1UL << 7,
+        2, NO);
+    ONE(void, expGlowPanel, "setOpaque:", BOOL, NO);
+    ONE(void, expGlowPanel, "setHasShadow:", BOOL, NO);
+    ONE(void, expGlowPanel, "setIgnoresMouseEvents:", BOOL, YES);
+    ONE(void, expGlowPanel, "setHidesOnDeactivate:", BOOL, NO);
+    ONE(void, expGlowPanel, "setAnimationBehavior:", long, 2);
+    ONE(void, expGlowPanel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
+    ONE(void, expGlowPanel, "setLevel:", long, CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey));
+    ONE(void, expGlowPanel, "setCollectionBehavior:", unsigned long, 1 | (1 << 8));
+    id content = GET(expGlowPanel, "contentView");
+    ONE(void, content, "setWantsLayer:", BOOL, YES);
+
+    expGlowPillBg = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectZero);
+    ONE(void, expGlowPillBg, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(expGlowPillBg, "layer"), "setCornerRadius:", double, 8.0);
+    ONE(void, GET(expGlowPillBg, "layer"), "setBackgroundColor:", CGColorRef,
+        MSG(CGColorRef, clipRgba(0.08, 0.08, 0.11, 0.88), "CGColor"));
+    ONE(void, expGlowPillBg, "setHidden:", BOOL, YES);
+    ONE(void, content, "addSubview:", id, expGlowPillBg);
+
+    expGlowLabel = panelLabel(expGlowPillBg, STR(""), CGRectZero, GET(CLS("NSColor"), "whiteColor"), 12.0);
+    ONE(void, expGlowLabel, "setFont:", id,
+        ((id (*)(id, SEL, double, double))objc_msgSend)(
+            (id)CLS("NSFont"), sel_registerName("monospacedSystemFontOfSize:weight:"), 12.0, 0.25));
+    ONE(void, expGlowLabel, "setAlignment:", long, 1);
+
+    expGlowContainer = GET(CLS("CALayer"), "layer");
+    MSG(id, expGlowContainer, "retain");
+    ONE(void, GET(content, "layer"), "addSublayer:", id, expGlowContainer);
+
+    expGlowGrad = GET(CLS("CAGradientLayer"), "layer");
+    MSG(id, expGlowGrad, "retain");
+    ONE(void, expGlowGrad, "setType:", id, STR("conic"));
+    ONE(void, expGlowGrad, "setStartPoint:", CGPoint, CGPointMake(0.5, 0.5));
+    ONE(void, expGlowGrad, "setEndPoint:", CGPoint, CGPointMake(0.5, 0.0));
+    id c0 = (id)MSG(CGColorRef, clipRgba(0.24, 0.65, 1.00, 1.0), "CGColor");
+    id c1 = (id)MSG(CGColorRef, clipRgba(0.56, 0.36, 1.00, 1.0), "CGColor");
+    id c2 = (id)MSG(CGColorRef, clipRgba(1.00, 0.37, 0.72, 1.0), "CGColor");
+    id c3 = (id)MSG(CGColorRef, clipRgba(0.24, 0.65, 1.00, 1.0), "CGColor");
+    id colors[] = {c0, c1, c2, c3};
+    id arr = ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+        (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), colors, 4);
+    ONE(void, expGlowGrad, "setColors:", id, arr);
+    ONE(void, expGlowContainer, "addSublayer:", id, expGlowGrad);
+
+    expGlowMask = GET(CLS("CAShapeLayer"), "layer");
+    MSG(id, expGlowMask, "retain");
+    ONE(void, expGlowMask, "setFillColor:", CGColorRef, NULL);
+    ONE(void, expGlowMask, "setStrokeColor:", CGColorRef,
+        MSG(CGColorRef, GET(CLS("NSColor"), "whiteColor"), "CGColor"));
+    ONE(void, expGlowMask, "setLineWidth:", double, 2.8);
+    ONE(void, expGlowContainer, "setMask:", id, expGlowMask);
+    ONE(void, expGlowContainer, "setShadowColor:", CGColorRef,
+        MSG(CGColorRef, clipRgba(0.49, 0.42, 1.00, 1.0), "CGColor"));
+    ONE(void, expGlowContainer, "setShadowOpacity:", float, 0.90f);
+    ONE(void, expGlowContainer, "setShadowRadius:", double, 7.0);
+    ONE(void, expGlowContainer, "setShadowOffset:", CGSize, CGSizeZero);
+}
+
+static void expansionScheduleGlowHide(int64_t ms);
+
+static void expansionRunGlowAnim(CGRect frame, CGRect pillRect, double duration, int64_t hideMs) {
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(expGlowPanel, sel_registerName("setFrame:display:"), frame, YES);
+    CGRect bounds = CGRectMake(0, 0, frame.size.width, frame.size.height);
+    ONE(void, expGlowContainer, "setFrame:", CGRect, bounds);
+    double side = hypot(bounds.size.width, bounds.size.height);
+    ONE(void, expGlowGrad, "setBounds:", CGRect, CGRectMake(0, 0, side, side));
+    ONE(void, expGlowGrad, "setPosition:", CGPoint, CGPointMake(bounds.size.width * 0.5, bounds.size.height * 0.5));
+    CGPathRef path = CGPathCreateWithRoundedRect(pillRect, 7.0, 7.0, NULL);
+    ONE(void, expGlowMask, "setPath:", CGPathRef, path);
+    CGPathRelease(path);
+
+    MSG(void, expGlowContainer, "removeAllAnimations");
+    MSG(void, expGlowGrad, "removeAllAnimations");
+
+    id spin = ONE(id, CLS("CABasicAnimation"), "animationWithKeyPath:", id, STR("transform.rotation.z"));
+    ONE(void, spin, "setFromValue:", id, ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.0));
+    ONE(void, spin, "setToValue:", id, ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 3.0 * M_PI));
+    ONE(void, spin, "setDuration:", double, duration);
+    ((void (*)(id, SEL, id, id))objc_msgSend)(expGlowGrad, sel_registerName("addAnimation:forKey:"), spin, STR("spin"));
+
+    id fade = ONE(id, CLS("CAKeyframeAnimation"), "animationWithKeyPath:", id, STR("opacity"));
+    id fvals[] = {ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.0),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.0)};
+    id ftimes[] = {ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.0),
+                   ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.10),
+                   ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.65),
+                   ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0)};
+    ONE(void, fade, "setValues:", id,
+        ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), fvals, 4));
+    ONE(void, fade, "setKeyTimes:", id,
+        ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), ftimes, 4));
+    ONE(void, fade, "setDuration:", double, duration);
+    ONE(void, fade, "setRemovedOnCompletion:", BOOL, NO);
+    ONE(void, fade, "setFillMode:", id, STR("forwards"));
+    ((void (*)(id, SEL, id, id))objc_msgSend)(expGlowContainer, sel_registerName("addAnimation:forKey:"), fade,
+                                              STR("fade"));
+
+    id pop = ONE(id, CLS("CAKeyframeAnimation"), "animationWithKeyPath:", id, STR("transform.scale"));
+    id pvals[] = {ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.92),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.04),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0)};
+    ONE(void, pop, "setValues:", id,
+        ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), pvals, 3));
+    ONE(void, pop, "setDuration:", double, 0.30);
+    ((void (*)(id, SEL, id, id))objc_msgSend)(expGlowContainer, sel_registerName("addAnimation:forKey:"), pop,
+                                              STR("pop"));
+
+    MSG(void, expGlowPanel, "orderFrontRegardless");
+    expansionScheduleGlowHide(hideMs);
+}
+
+static void expansionScheduleGlowHide(int64_t ms) {
+    uint64_t token = ++expGlowGen;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, ms * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (token == expGlowGen && expGlowPanel) {
+          ONE(void, expGlowPanel, "orderOut:", id, NULL);
+          MSG(void, expGlowContainer, "removeAllAnimations");
+          MSG(void, expGlowGrad, "removeAllAnimations");
+          if (expGlowPillBg)
+              ONE(void, expGlowPillBg, "setHidden:", BOOL, YES);
+      }
+    });
+}
+
+static void expansionShowGlow(AXUIElementRef field, CFRange range) {
+    CGRect frame, pillRect;
+    if (!expansionGlowRect(field, range, &frame, &pillRect))
+        return;
+    expansionEnsureGlowPanel(frame);
+    ONE(void, expGlowPillBg, "setHidden:", BOOL, YES);
+    expansionRunGlowAnim(frame, pillRect, 0.85, 900);
+}
+
+// Tier 3 (Herdr / terminals / canvas apps with no AX text bounds): glowing Siri pill badge on focused window.
+static void expansionShowGlowPill(pid_t pid, const char *label) {
+    if (!uiMotionEnabled() || !label || !label[0])
+        return;
+    CGRect anchor = CGRectZero;
+    double mainH = CGDisplayBounds(CGMainDisplayID()).size.height;
+    bool found = false;
+    if (pid > 0) {
+        AXUIElementRef app = AXUIElementCreateApplication(pid);
+        if (app) {
+            AXUIElementSetMessagingTimeout(app, 0.05);
+            AXUIElementRef win = (AXUIElementRef)expansionAttr(app, kAXFocusedWindowAttribute);
+            if (win) {
+                CGRect axWin = CGRectZero;
+                if (expansionAXElementRect(win, &axWin)) {
+                    anchor = CGRectMake(axWin.origin.x, mainH - axWin.origin.y - axWin.size.height, axWin.size.width,
+                                        axWin.size.height);
+                    found = true;
+                }
+                CFRelease(win);
+            }
+            CFRelease(app);
+        }
+    }
+    if (!found) {
+        id screen = GET(CLS("NSScreen"), "mainScreen");
+        anchor = screen ? rect(screen, "visibleFrame") : CGDisplayBounds(CGMainDisplayID());
+    }
+    id text = STR(label);
+    id mono = ((id (*)(id, SEL, double, double))objc_msgSend)(
+        (id)CLS("NSFont"), sel_registerName("monospacedSystemFontOfSize:weight:"), 12.0, 0.25);
+    id keys[] = {NSFontAttributeName};
+    id vals[] = {mono};
+    id attrs = ((id (*)(id, SEL, const id *, const id *, unsigned long))objc_msgSend)(
+        (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"), vals, keys, 1);
+    CGSize tsz = ONE(CGSize, text, "sizeWithAttributes:", id, attrs);
+    double pillW = fmax(56.0, fmin(220.0, ceil(tsz.width) + 26.0));
+    double pillH = 28.0;
+    double w = pillW + 12.0, h = pillH + 12.0;
+    CGRect frame = CGRectMake(round(CGRectGetMidX(anchor) - w * 0.5), round(anchor.origin.y + 26.0), w, h);
+    CGRect pillRect = CGRectMake(6.0, 6.0, pillW, pillH);
+
+    expansionEnsureGlowPanel(frame);
+    ONE(void, expGlowPillBg, "setFrame:", CGRect, pillRect);
+    ONE(void, expGlowPillBg, "setHidden:", BOOL, NO);
+    ONE(void, expGlowLabel, "setStringValue:", id, text);
+    ONE(void, expGlowLabel, "setFrame:", CGRect,
+        CGRectMake(8.0, round((pillH - ceil(tsz.height)) * 0.5), pillW - 16.0, ceil(tsz.height)));
+    expansionRunGlowAnim(frame, pillRect, 0.72, 760);
+}
+
+static void expansionExpandGlow(AXUIElementRef field, CFRange range) {
+    CGRect frame, pillRect;
+    if (!expGlowPanel || !expansionGlowRect(field, range, &frame, &pillRect))
+        return;
+    CGRect bounds = CGRectMake(0, 0, frame.size.width, frame.size.height);
+    double side = hypot(bounds.size.width, bounds.size.height);
+    CGPathRef nextPath = CGPathCreateWithRoundedRect(pillRect, 7.0, 7.0, NULL);
+    id oldPath = GET(expGlowMask, "path");
+
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(expGlowPanel, sel_registerName("setFrame:display:"), frame, YES);
+    ONE(void, expGlowContainer, "setFrame:", CGRect, bounds);
+    ONE(void, expGlowGrad, "setBounds:", CGRect, CGRectMake(0, 0, side, side));
+    ONE(void, expGlowGrad, "setPosition:", CGPoint, CGPointMake(bounds.size.width * 0.5, bounds.size.height * 0.5));
+    if (oldPath) {
+        id morph = ONE(id, CLS("CABasicAnimation"), "animationWithKeyPath:", id, STR("path"));
+        ONE(void, morph, "setFromValue:", id, oldPath);
+        ONE(void, morph, "setToValue:", id, (id)nextPath);
+        ONE(void, morph, "setDuration:", double, 0.24);
+        ((void (*)(id, SEL, id, id))objc_msgSend)(expGlowMask, sel_registerName("addAnimation:forKey:"), morph,
+                                                  STR("morph"));
+    }
+    ONE(void, expGlowMask, "setPath:", CGPathRef, nextPath);
+    CGPathRelease(nextPath);
+
+    id pulse = ONE(id, CLS("CAKeyframeAnimation"), "animationWithKeyPath:", id, STR("transform.scale"));
+    id pvals[] = {ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.96),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.03),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0)};
+    ONE(void, pulse, "setValues:", id,
+        ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), pvals, 3));
+    ONE(void, pulse, "setDuration:", double, 0.28);
+    ((void (*)(id, SEL, id, id))objc_msgSend)(expGlowContainer, sel_registerName("addAnimation:forKey:"), pulse,
+                                              STR("pop"));
+
+    id fade = ONE(id, CLS("CAKeyframeAnimation"), "animationWithKeyPath:", id, STR("opacity"));
+    id fvals[] = {ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0),
+                  ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.0)};
+    id ftimes[] = {ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.0),
+                   ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 0.55),
+                   ONE(id, CLS("NSNumber"), "numberWithDouble:", double, 1.0)};
+    ONE(void, fade, "setValues:", id,
+        ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), fvals, 3));
+    ONE(void, fade, "setKeyTimes:", id,
+        ((id (*)(id, SEL, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSArray"), sel_registerName("arrayWithObjects:count:"), ftimes, 3));
+    ONE(void, fade, "setDuration:", double, 0.62);
+    ONE(void, fade, "setRemovedOnCompletion:", BOOL, NO);
+    ONE(void, fade, "setFillMode:", id, STR("forwards"));
+    ((void (*)(id, SEL, id, id))objc_msgSend)(expGlowContainer, sel_registerName("addAnimation:forKey:"), fade,
+                                              STR("fade"));
+    MSG(void, expGlowPanel, "orderFrontRegardless");
+    expansionScheduleGlowHide(660);
 }
 
 static void expansionReplace(const ExpansionTarget *t, CFStringRef text, CFIndex cursor, bool undo) {
@@ -266,7 +621,11 @@ static void expansionReplace(const ExpansionTarget *t, CFStringRef text, CFIndex
     CFRetain(text);
     uint64_t generation = expansion.generation;
     bool ready = expansionSelected(t);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (ready ? 0 : 14) * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+    bool glow = !undo && uiMotionEnabled();
+    if (glow)
+        expansionShowGlow(target.field, target.range);
+    int64_t waitMs = glow ? 180 : (ready ? 0 : 14);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, waitMs * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
       AXUIElementRef focus = expansionFocus(target.pid);
       bool same = focus && CFEqual(focus, target.field) && expansionSelected(&target);
       if (focus)
@@ -439,9 +798,11 @@ static void expansionSubmit(const char *resolved, size_t cursor) {
           else if (owned.expected && !expansion.secure && owned.pid > 0 &&
                    MSG(pid_t, expansionApp(), "processIdentifier") == owned.pid) {
               char expected[256] = "";
-              if (CFStringGetCString(owned.expected, expected, sizeof expected, kCFStringEncodingUTF8))
+              if (CFStringGetCString(owned.expected, expected, sizeof expected, kCFStringEncodingUTF8)) {
+                  expansionShowGlowPill(owned.pid, expected);
                   expansionPostFallback(owned.pid, (CFStringRef)STR(copy), expansionUtf8Count(expected),
                                         expansionCursor(copy, cursor), expansion.generation);
+              }
           }
       }
       free(copy);
@@ -459,6 +820,76 @@ static bool expansionWordBoundary(AXUIElementRef field, CFIndex pos) {
     CFRelease(left);
     return c != '_' && !CFStringIsSurrogateLowCharacter(c) &&
            !CFCharacterSetIsCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric), c);
+}
+
+static bool expansionTextUnavailable(AXUIElementRef field, CFRange range) {
+    CFStringRef text = expansionRead(field, range);
+    if (!text)
+        return true;
+    CFIndex len = CFStringGetLength(text);
+    bool empty = len == 0 || (len == 1 && CFStringGetCharacterAtIndex(text, 0) == '\n');
+    CFRelease(text);
+    return empty;
+}
+
+static void expansionMatchFallback(int index, pid_t frontPid, AXUIElementRef field, const PromptItem *it,
+                                   TriggerBuffer match, char prevChar, id front, uint64_t generation) {
+    if (it->trigger.flags & TriggerWord) {
+        unsigned char p = (unsigned char)prevChar;
+        if (p && (p == '_' || isalnum(p)))
+            return;
+    }
+    CFStringRef expected = (CFStringRef)STR(match.bytes);
+    if (promptsNeedsInput(it->content)) {
+        expansionClear(&expansion.form);
+        expansion.form = (ExpansionTarget){.pid = frontPid, .expected = CFRetain(expected)};
+        pm.pendingIndex = index;
+        pmOpenInternal(false);
+        pmCommitPrompt(index, false, false);
+        return;
+    }
+    char date[64], tomorrow[64], clock[16];
+    expansionDates(date, tomorrow, clock);
+    size_t cursor = SIZE_MAX;
+    id clipText = strstr(it->content, "{{clipboard}}")
+                      ? ONE(id, pmCurrentPasteboard(), "stringForType:", id, STR("public.utf8-plain-text"))
+                      : NULL;
+    if (MSG(unsigned long, clipText, "length") > PromptContentMax)
+        return;
+    PromptVars vars = {.app = MSG(const char *, GET(front, "localizedName"), "UTF8String"),
+                       .date = date,
+                       .time = clock,
+                       .tomorrow = tomorrow,
+                       .cursor = &cursor,
+                       .clipboard = MSG(const char *, clipText, "UTF8String")};
+    char *text = promptsResolve(it->content, &vars, NULL);
+    if (!text)
+        return;
+    bool glow = false;
+    if (field && uiMotionEnabled()) {
+        CGRect frame, pillRect;
+        if (expansionGlowRect(field, CFRangeMake(0, 0), &frame, &pillRect)) {
+            expansionEnsureGlowPanel(frame);
+            ONE(void, expGlowPillBg, "setHidden:", BOOL, YES);
+            expansionRunGlowAnim(frame, pillRect, 0.85, 900);
+            glow = true;
+        }
+    }
+    if (!glow)
+        expansionShowGlowPill(frontPid, match.bytes);
+    size_t backspaces = expansionUtf8Count(match.bytes);
+    CFIndex pos = expansionCursor(text, cursor);
+    if (glow) {
+        CFStringRef textCopy = CFRetain((CFStringRef)STR(text));
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 180 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+          if (generation == expansion.generation)
+              expansionPostFallback(frontPid, textCopy, backspaces, pos, generation);
+          CFRelease(textCopy);
+        });
+    } else {
+        expansionPostFallback(frontPid, (CFStringRef)STR(text), backspaces, pos, generation);
+    }
+    free(text);
 }
 
 static void expansionMatch(int index, TriggerBuffer match, char prevChar, uint64_t generation) {
@@ -479,57 +910,39 @@ static void expansionMatch(int index, TriggerBuffer match, char prevChar, uint64
             CFRelease(live);
         return;
     }
-    CFStringRef expected = (CFStringRef)STR(match.bytes);
     if (!live) {
-        if (it->trigger.flags & TriggerWord) {
-            unsigned char p = (unsigned char)prevChar;
-            if (p && (p == '_' || isalnum(p)))
-                return;
-        }
-        if (promptsNeedsInput(it->content)) {
-            expansionClear(&expansion.form);
-            expansion.form = (ExpansionTarget){.pid = frontPid, .expected = CFRetain(expected)};
-            pm.pendingIndex = index;
-            pmOpenInternal(false);
-            pmCommitPrompt(index, false, false);
-            return;
-        }
-        char date[64], tomorrow[64], clock[16];
-        expansionDates(date, tomorrow, clock);
-        size_t cursor = SIZE_MAX;
-        id clipText = strstr(it->content, "{{clipboard}}")
-                          ? ONE(id, pmCurrentPasteboard(), "stringForType:", id, STR("public.utf8-plain-text"))
-                          : NULL;
-        if (MSG(unsigned long, clipText, "length") > PromptContentMax)
-            return;
-        PromptVars vars = {.app = MSG(const char *, GET(front, "localizedName"), "UTF8String"),
-                           .date = date,
-                           .time = clock,
-                           .tomorrow = tomorrow,
-                           .cursor = &cursor,
-                           .clipboard = MSG(const char *, clipText, "UTF8String")};
-        char *text = promptsResolve(it->content, &vars, NULL);
-        if (text)
-            expansionPostFallback(frontPid, (CFStringRef)STR(text), expansionUtf8Count(match.bytes),
-                                  expansionCursor(text, cursor), generation);
-        free(text);
+        expansionMatchFallback(index, frontPid, NULL, it, match, prevChar, front, generation);
         return;
     }
     if (expansion.field)
         CFRelease(expansion.field);
     expansion.field = live;
     CFRange caret;
-    if (!expansionRange(expansion.field, &caret) || caret.length)
+    if (!expansionRange(expansion.field, &caret)) {
+        expansionMatchFallback(index, frontPid, expansion.field, it, match, prevChar, front, generation);
         return;
+    }
+    if (caret.length)
+        return;
+    CFStringRef expected = (CFStringRef)STR(match.bytes);
     CFIndex n = CFStringGetLength(expected);
-    if (caret.location < n ||
-        ((it->trigger.flags & TriggerWord) && !expansionWordBoundary(expansion.field, caret.location - n)))
+    if (caret.location < n) {
+        // Contenteditable editors (e.g. ProseMirror/ChatGPT) report (0,0) and empty/"\n" text even after typing.
+        if (expansionTextUnavailable(expansion.field, CFRangeMake(0, 1)))
+            expansionMatchFallback(index, frontPid, expansion.field, it, match, prevChar, front, generation);
+        return;
+    }
+    if ((it->trigger.flags & TriggerWord) && !expansionWordBoundary(expansion.field, caret.location - n))
         return;
     ExpansionTarget target = {.field = expansion.field,
                               .pid = expansion.pid,
                               .expected = expected,
                               .range = CFRangeMake(caret.location - n, n),
                               .caret = caret.location};
+    if (expansionTextUnavailable(expansion.field, target.range)) {
+        expansionMatchFallback(index, frontPid, expansion.field, it, match, prevChar, front, generation);
+        return;
+    }
     if (promptsNeedsInput(it->content)) {
         if (!expansionVerify(&target))
             return;
