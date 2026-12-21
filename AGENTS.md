@@ -10,8 +10,8 @@ Default to [Orbit Local](docs/development.md#development-channel) for developmen
 - For a launch request use `make dev`. For continuous rebuilding use `make watch` and reuse any active watcher.
   Use `make onboarding` for a setup preview. A build request alone should leave the desktop unchanged.
 - Only stop, reset or switch a running app when requested. Keep local changes out of installed apps.
-- Use `make all` for Stable and `make dev-build` for Dev when the task needs those identities.
-  A push to main publishes Dev after CI passes. Push or publish a Stable release only when requested.
+- Use `make all` for Stable when the task needs that identity.
+  A push to main runs CI. Push or publish a Stable release only when requested.
 
 ## Before editing
 
@@ -57,7 +57,7 @@ from live desktop and physical input checks.
 - Start production include paths at `src/`. Keep C basenames unique and private headers with their owner.
 - Follow `.clang-format`. Limit `make format` to touched files with `FORMAT_FILES` unless asked for a full pass. See [lint and formatting](docs/development.md#lint-and-formatting).
 - Prefer event callbacks and stop timers when idle to preserve low idle CPU usage.
-- Preserve configuration syntax and migration. Keep Local isolated from Stable and Dev settings and update feeds.
+- Preserve configuration syntax and migration. Keep Local isolated from Stable settings and its update feed.
   See [Development channel](docs/development.md#development-channel).
 - Keep global shortcut registration and dispatch in `src/hotkeys.h`.
 - Keep the shared `local.orbit.lock` and legacy lock in `src/manager_lifecycle.h` to exclude competing managers.

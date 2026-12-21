@@ -274,7 +274,7 @@ static BOOL reopenOrbit(id self, SEL action, id sender, BOOL visible) {
 }
 
 #include "app/welcome_hint.h"
-#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
+#ifdef ORBIT_LOCAL
 #include <spawn.h>
 extern char **environ;
 
@@ -346,7 +346,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("popoverDidClose:"), (IMP)timerClosed, "v@:@");
     class_addMethod(cls, sel_registerName("applicationShouldHandleReopen:hasVisibleWindows:"), (IMP)reopenOrbit,
                     __OBJC_BOOL_IS_BOOL ? "B@:@B" : "c@:@c");
-#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
+#ifdef ORBIT_LOCAL
     class_addMethod(cls, sel_registerName("switchToStable:"), (IMP)switchToStable, "v@:@");
 #endif
 #ifdef ORBIT_LOCAL
@@ -363,9 +363,9 @@ static void menu(void) {
     loadPanelPreferences();
     ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, menu, "setDelegate:", id, target);
-#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL) || defined(ORBIT_RELEASE)
+#if defined(ORBIT_LOCAL) || defined(ORBIT_RELEASE)
     id info = GET(GET(CLS("NSBundle"), "mainBundle"), "infoDictionary");
-#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
+#ifdef ORBIT_LOCAL
     id revision = ONE(id, info, "objectForKey:", id, STR("OrbitRevision"));
 #else
     id revision = ONE(id, info, "objectForKey:", id, STR("CFBundleShortVersionString"));
@@ -454,7 +454,7 @@ static void menu(void) {
     addUpdates(menu);
 #endif
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-#if defined(ORBIT_DEV) || defined(ORBIT_LOCAL)
+#ifdef ORBIT_LOCAL
     if (stableInstalled())
         menuEntry(menu, target, "Switch to Stable", "switchToStable:");
 #endif

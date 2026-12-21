@@ -20,11 +20,7 @@ bool resolveConfigPath(char destination[PATH_MAX], const char *home, bool migrat
         return true;
     if (errno != ENOENT)
         return false;
-#ifdef ORBIT_DEV
-    const char *legacy[] = {"/.orbit-dev.toml"};
-#else
     const char *legacy[] = {"/.aerospace.toml", "/.config/aerospace/aerospace.toml"};
-#endif
     for (size_t i = 0; i < sizeof legacy / sizeof *legacy; i++) {
         char source[PATH_MAX], temp[PATH_MAX];
         if (snprintf(source, sizeof source, "%s%s", home, legacy[i]) >= PATH_MAX)

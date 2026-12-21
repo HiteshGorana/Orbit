@@ -215,10 +215,10 @@ recorded in the bundle. A menu watcher follows the replacement manager across re
 and exits after five seconds without a manager.
 Opening the other channel when the lock is busy offers a normal termination request,
 then retries the same exclusive lock. Cancellation leaves the manager alone.
-Dev and Local can reopen an installed Stable copy after exiting.
+Local can reopen an installed Stable copy after exiting.
 
-Only distributed builds link the bundled Sparkle framework. The manager owns one updater controller
-in `status_menu.h`. Workers and onboarding never start it. Sparkle checks the stable feed daily or the Dev prerelease feed hourly, validates the signed feed and archive and requests user approval to install.
+Only Stable releases link the bundled Sparkle framework. The manager owns one updater controller
+in `status_menu.h`. Workers and onboarding never start it. Sparkle checks the stable feed daily, validates the signed feed and archive and requests user approval to install.
 Normal AppKit termination triggers Orbit's existing session and worker cleanup.
-The signing Mac holds the stable key. The main workflow uses a separate Dev key. See the
+The signing Mac holds the stable key. See the
 [release guide](docs/development.md#publishing-a-release).

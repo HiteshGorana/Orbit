@@ -22,8 +22,6 @@ int main(void) {
     expect(scratchNoteLoad(home), "");
 #ifdef ORBIT_LOCAL
     const char *folder = "Library/Application Support/Orbit Local";
-#elif defined(ORBIT_DEV)
-    const char *folder = "Library/Application Support/Orbit Dev";
 #else
     const char *folder = "Library/Application Support/Orbit";
 #endif

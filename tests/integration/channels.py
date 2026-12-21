@@ -31,8 +31,7 @@ def check(name, identifier, config, other):
 
 
 root = ".config/orbit/"
-stable = check("Orbit", "local.orbit.manager", root + "config.toml", root + "dev/config.toml")
-dev = check("Orbit Dev", "local.orbit.dev", root + "dev/config.toml", root + "config.toml")
+stable = check("Orbit", "local.orbit.manager", root + "config.toml", root + "local/config.toml")
 local = check("Orbit Local", "local.orbit.local", root + "local/config.toml", root + "config.toml")
-assert len({stable, dev, local}) == 3
-print("Stable, Dev and Local identity, icons and configuration isolation passed")
+assert stable != local
+print("Stable and Local identity, icons and configuration isolation passed")

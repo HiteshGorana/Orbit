@@ -2,7 +2,7 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
-Orbit reads `~/.config/orbit/config.toml`. On the first regular launch after upgrading, Orbit copies your previous configuration if the destination is missing. The original stays untouched. Edit the Orbit copy going forward. [Dev and Local](development.md#development-channel) use separate files.
+Orbit reads `~/.config/orbit/config.toml`. On the first regular launch after upgrading, Orbit copies your previous configuration if the destination is missing. The original stays untouched. Edit the Orbit copy going forward. [Orbit Local](development.md#development-channel) uses a separate file.
 
 Without a file, Orbit uses these defaults. To customize them, create the directory, save this example as `~/.config/orbit/config.toml` and restart.
 

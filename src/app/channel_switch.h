@@ -6,18 +6,6 @@ static enum Handoff confirmHandoff(void) {
     id apps = ONE(id, CLS("NSRunningApplication"), "runningApplicationsWithBundleIdentifier:", id, STR(OTHER_ID));
     id other = GET(apps, "firstObject");
     const char *name = OTHER_NAME;
-    if (!other) {
-#ifdef ORBIT_LOCAL
-        name = "Orbit Dev";
-        apps = ONE(id, CLS("NSRunningApplication"), "runningApplicationsWithBundleIdentifier:", id,
-                   STR("local.orbit.dev"));
-#else
-        name = "Orbit Local";
-        apps = ONE(id, CLS("NSRunningApplication"), "runningApplicationsWithBundleIdentifier:", id,
-                   STR("local.orbit.local"));
-#endif
-        other = GET(apps, "firstObject");
-    }
     if (!other)
         return HandoffFailed;
     char detail[192];

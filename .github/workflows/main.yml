@@ -1,0 +1,21 @@
+name: Orbit checks
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      SIGN_IDENTITY: "-"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: make -s docs-check test local-build
+      - run: python3 tests/integration/channels.py
+      - run: python3 tests/integration/local_watch.py

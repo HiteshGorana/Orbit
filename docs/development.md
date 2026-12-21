@@ -10,17 +10,17 @@ See [Architecture](../ARCHITECTURE.md) for process lifetimes, state ownership an
 
 Use **Orbit Local** for work in your checkout. Set `export SIGN_IDENTITY=-` if you do not have a signing certificate. A persistent identity helps keep Accessibility permission across rebuilds.
 
-| | Stable · blue | Dev · orange | Local · purple |
-| --- | --- | --- | --- |
-| Bundle ID | `local.orbit.manager` | `local.orbit.dev` | `local.orbit.local` |
-| Configuration | `~/.config/orbit/config.toml` | `~/.config/orbit/dev/config.toml` | `~/.config/orbit/local/config.toml` |
-| Scratchpad under Application Support | `Orbit/scratchpad.txt` | `Orbit Dev/scratchpad.txt` | `Orbit Local/scratchpad.txt` |
-| Updates | Daily release checks | Hourly main prerelease checks | Rebuild from source |
+| | Stable · blue | Local · purple |
+| --- | --- | --- |
+| Bundle ID | `local.orbit.manager` | `local.orbit.local` |
+| Configuration | `~/.config/orbit/config.toml` | `~/.config/orbit/local/config.toml` |
+| Scratchpad under Application Support | `Orbit/scratchpad.txt` | `Orbit Local/scratchpad.txt` |
+| Updates | Daily release checks | Rebuild from source |
 
 - `make dev` or `make restart` builds and opens `build/Orbit Local.app`. Local stays in the checkout and skips Start at Login.
 - `make watch` starts Local and rebuilds on source, resource and build file edits. Compilation or signing failure leaves the previous process running. Ctrl+C ends the watcher. Use `make stop` to quit Local.
 - `make reset-local` stops Local and clears its preferences, including setup and workspace session. It keeps notes, configuration and macOS permissions.
-- `make local-build` builds Local without launching. `make dev-build` builds the orange Dev identity for channel checks. `make all` uses the Stable identity.
+- `make local-build` builds Local without launching. `make all` uses the Stable identity.
 
 Open **Developer** in Orbit Local to see the branch and commit and control this checkout. Build status appears while a build runs or after a failure.
 
@@ -31,14 +31,8 @@ Open **Developer** in Orbit Local to see the branch and commit and control this 
 You can also replay onboarding, reset preferences or open the configuration. Opening a missing config creates a starter file. Restart after editing it.
 
 The system pasteboard remains shared. Each channel has separate [clipboard history](clipboard.md), optional encrypted storage, Keychain key and temporary image mappings.
-Enable Start at Login for only your preferred channel. To switch, open the other app and confirm
-after setup. Older stable versions require **Switch to Stable** in Dev or quitting Dev first.
-
-The [Dev workflow](../.github/workflows/dev.yml) checks main pushes, builds a universal ad hoc
-app and signs the feed and archive with the dedicated `ORBIT_DEV_SPARKLE_KEY` Actions secret.
-Only the current main revision publishes. The numbered ZIP goes up before the feed switches to it.
-The dev tag anchors the download URL. Use the menu revision or prerelease notes to identify the code.
-The stable signing identity and Sparkle key stay on the signing Mac. Keep both channels’ keys distinct.
+Only Stable supports Start at Login. To switch, open the other app and confirm after setup.
+Choose **Switch to Stable** in Local to reopen an installed copy of Orbit.
 
 ## Build and test
 

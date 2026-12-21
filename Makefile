@@ -137,7 +137,7 @@ recovery-test:
 	ORBIT_WORKER_EXIT=1 $(OUT)/ipc-test
 
 config-test: all
-	@set -e; for channel in STABLE DEV LOCAL; do \
+	@set -e; for channel in STABLE LOCAL; do \
 		$(CC) $(FLAGS) -DORBIT_$$channel tests/config/migration.c src/app/config_path.c -o $(OUT)/migration-test; \
 		$(OUT)/migration-test; \
 	done
@@ -248,8 +248,6 @@ scratchpad-test:
 	mkdir -p $(OUT)
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-test
-	$(CC) $(FLAGS) -DORBIT_DEV -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-dev-test
-	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-dev-test
 	$(CC) $(FLAGS) -DORBIT_LOCAL -fsanitize=address,undefined tests/scratchpad/note.c src/scratchpad/scratch_note.c $(LIBS) -o $(OUT)/scratchpad-local-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/scratchpad-local-test
 
@@ -295,22 +293,19 @@ release package:
 	python3 scripts/release.py $@
 
 release-executable:
-	$(CC) $(FLAGS) -DORBIT_RELEASE $(CHANNEL_FLAGS) -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
+	$(CC) $(FLAGS) -DORBIT_RELEASE -arch arm64 -arch x86_64 -mmacosx-version-min=14.0 \
 		$(SOURCES) $(HISTORY) vendor/toml.c $(LIBS) -F"$(SPARKLE)" -framework Sparkle \
 		-Wl,-rpath,@executable_path/../Frameworks -o "$(APP_BINARY)"
 
-.PHONY: dev dev-build dev-executable local-build watch stop restart reset-local
+.PHONY: dev dev-executable local-build watch stop restart reset-local
 dev restart watch stop reset-local:
 	python3 scripts/local.py $@
 
 local-build:
 	python3 scripts/release.py local
 
-dev-build:
-	python3 scripts/release.py dev-build
-
 dev-executable:
-	$(CC) $(FLAGS) $(CHANNEL_FLAGS) $(SOURCES) $(HISTORY) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"
+	$(CC) $(FLAGS) -DORBIT_LOCAL $(SOURCES) $(HISTORY) vendor/toml.c $(LIBS) -o "$(APP_BINARY)"
 
 .PHONY: history-test history-bench
 $(OUT)/history-tests: src/clipboard/History.swift tests/clipboard/HistoryTests.swift Makefile

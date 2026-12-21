@@ -52,8 +52,6 @@ static inline id indicatorImage(void) {
           const CGFloat fills[][8] = {
 #ifdef ORBIT_LOCAL
               {.48, .18, .98, 1, .85, .64, 1, 1},
-#elif defined(ORBIT_DEV)
-              {1, .32, .03, 1, 1, .77, .25, 1},
 #else
               {.28, .70, 1, 1, .65, .89, 1, 1},
 #endif
