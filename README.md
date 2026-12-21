@@ -7,16 +7,14 @@
   <a href="https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip"><strong>Download Orbit</strong></a>
 </p>
 <p align="center">
-  <a href="docs/assets/orbit-demo.mp4">48-second demo</a> ·
-  <a href="#1-window-management">Window management video</a> ·
-  <a href="#2-workspace-management-and-workspace-switcher">Workspaces video</a> ·
-  <a href="#screenshots">Screenshots</a> ·
+  <a href="docs/assets/orbit-demo.mp4">Demo (0:48)</a> ·
+  <a href="#walkthroughs">Walkthroughs</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="SHORTCUTS.md">Shortcuts</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
   <a href="CONTRIBUTING.md">Contribute</a> ·
   <a href="SECURITY.md">Security</a> ·
-  <a href="LICENSE">MIT license</a>
+  <a href="LICENSE">MIT</a>
 </p>
 
 Orbit lives in the menu bar. It tiles windows as you open them, keeps the active workspace in view and lets you move between layouts without reaching for the mouse. It’s an experimental native Mac app written in C17.
@@ -27,13 +25,14 @@ Orbit lives in the menu bar. It tiles windows as you open them, keeps the active
 
 ## Features
 
-- [Drag tiles](docs/window-management.md#drag-tiles) to resize, swap or split them. Use **⌥ + backtick** to return to the last focused window.
-- Open [Application Rules](docs/configuration.md#window-rules) from the menu bar or press **⌃ ⌥ R** to create a rule for the focused window.
-- Switch workspaces and move windows with keyboard shortcuts.
-- Search clipboard history and paste multiple items in the order you choose.
-- Capture scrolling pages, annotate images and redact sensitive details on macOS 14+.
-- Jot down a note in the floating [Scratchpad](docs/configuration.md#scratchpad).
-- Run a Pomodoro timer from the menu bar.
+- **Automatic tiling & focus border** — Tile windows as they open, [drag tiles](docs/window-management.md#drag-tiles) to resize, swap or split, and use **⌥ + backtick** for the last focused window.
+- **Workspaces** — Switch workspaces, move windows and filter apps in the Workspace Switcher (**⌥ Space**).
+- **Application Rules** — Press **⌃ ⌥ R** or open [Application Rules](docs/configuration.md#window-rules) to pin apps to a workspace and layout.
+- **Clipboard History** — Search saved history and paste multiple items in order (**⌃ ⌥ V**).
+- **Screenshots** — Capture scrolling pages, annotate and redact sensitive details (**⇧ ⌘ X**).
+- **Scratchpad & Pomodoro** — Floating [Scratchpad](docs/configuration.md#scratchpad) (**⌃ ⌥ N**) and menu bar timer.
+
+## Walkthroughs
 
 ### 1. Window management
 
@@ -134,16 +133,6 @@ These examples use the starter settings. **⌥** is Option, **⌃** is Control, 
 
 </details>
 
-## Screenshots
-
-The interactive tutorial lets you practice switching workspaces and moving windows before Orbit arranges your desktop.
-
-| Switch workspaces | Move a window |
-| :---: | :---: |
-| ![Option 2 selects workspace 2](docs/assets/switch-workspace.png) | ![Control Option 1 moves Terminal to workspace 1](docs/assets/move-window.png) |
-| **[Clipboard History](docs/clipboard.md)** | **[Screenshot editor](docs/screenshots.md)** |
-| ![Clipboard search with five sample entries](docs/assets/clipboard.png) | ![Crop selection and annotation toolbar over the welcome screen](docs/assets/screenshot-editor.png) |
-
 ## Quick start
 
 ### Download for macOS 14 or later
@@ -187,6 +176,8 @@ With the recommended settings, try these shortcuts. See the [shortcut guide](SHO
 | --- | --- |
 | ⌥ 1–9 | Switch workspaces |
 | ⌃ ⌥ 1–9 | Send the focused window to that workspace |
+| ⌥ Space | Open Workspace Switcher |
+| ⌃ ⌥ R | Create a rule for the focused window |
 | ⌥ Z / ⌥ ⇧ Z | Undo or redo a layout change |
 | ⌃ ⌥ V | Open Clipboard History |
 | ⌃ ⌥ N | Show or hide Scratchpad |
