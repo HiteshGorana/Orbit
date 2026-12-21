@@ -633,7 +633,7 @@ int main(void) {
     id entries = GET(item, "menu");
     id settings = ONE(id, entries, "itemWithTitle:", id, STR("Preferences"));
     id options = GET(settings, "submenu");
-    assert(options && GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
+    assert(options && !GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
     long first = menuActionIndex(options, "toggleHUD:");
     assert(first == 1 && ONE(id, options, "itemAtIndex:", long, first + 1) == positionItem);
     assert(ONE(id, options, "itemAtIndex:", long, 0) == history.menuItem);
@@ -665,11 +665,11 @@ int main(void) {
     assert(submenuX(parent, right, menuScreen, rootRight) == -717);
     assert(submenuX(parent, left, menuScreen, rootLeft) == -343);
     assert(submenuX(parent, right, CGRectMake(-710, 0, 710, 800), rootRight) == -343);
-    assert(GET(positions, "delegate"));
+    assert(GET(positions, "delegate") && GET(GET(history.menuItem, "submenu"), "delegate"));
     MSG(void, positions, "update");
     assert(
         ONE(BOOL, GET(ONE(id, positions, "itemAtIndex:", long, 0), "title"), "isEqualToString:", id, STR("Top Left")));
-    assert(menuActionIndex(entries, "toggleTiling:") == 6);
+    assert(menuActionIndex(entries, "toggleTiling:") == 1);
     assert(ONE(BOOL, GET(entries, "font"), "isEqual:", id, GET(positions, "font")));
     assert(MSG(double, entries, "minimumWidth") == 0 && MSG(double, positions, "minimumWidth") == 0);
     assert(MSG(BOOL, entries, "showsStateColumn") && MSG(BOOL, positions, "showsStateColumn"));
@@ -681,19 +681,30 @@ int main(void) {
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 1), "isSeparatorItem"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last - 2), "action") == sel_registerName("welcome:"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
-    const char *tools[] = {"switcher:", "capture:", "clipboard:", "scratchpad:", "pomodoro:"};
-    const char *keys[] = {" ", "x", "v", "n", ""};
-    const unsigned long masks[] = {1UL << 19, (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18};
-    for (long i = 0; i < 5; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, i);
+    const char *group1[] = {"switcher:", "toggleTiling:", "showRules:", "quickRule:"};
+    for (long i = 0; i < 4; ++i)
+        assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, i), "action") == sel_registerName(group1[i]));
+    assert(ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
+    assert(MSG(unsigned long, ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalentModifierMask") == (1UL << 19));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 4), "isSeparatorItem"));
+    const char *tools[] = {"capture:", "clipboard:", "prompts:", "saveSelectionPrompt:", "scratchpad:", "pomodoro:"};
+    const char *keys[] = {"x", "v", "p", "", "n", ""};
+    const unsigned long masks[] = {(1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0};
+    for (long i = 0; i < 6; ++i) {
+        id tool = ONE(id, entries, "itemAtIndex:", long, 5 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
-        assert(GET(tool, "offStateImage"));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
-        if (i < 4)
+        if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 5), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 7);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 11), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 12);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 13);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 14), "isSeparatorItem"));
+    for (long i = 0; i <= last; ++i) {
+        id entry = ONE(id, entries, "itemAtIndex:", long, i);
+        assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
+    }
     {
         int savedN = cfg.n, savedPersistent = cfg.persistent, savedCurrent = current, savedPrevious = previous,
             savedDesktop = activeDesktop;

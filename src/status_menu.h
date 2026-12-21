@@ -239,7 +239,6 @@ static void menuUpdate(id self, SEL action, id menu) {
     updateLoginItem(loginItem, MSG(long, service, "status"));
 }
 
-static void menuSymbol(id entry, const char *symbol);
 #include "app/preferences.h"
 static id menuEntry(id menu, id target, const char *title, const char *action) {
     id entry =
@@ -249,17 +248,9 @@ static id menuEntry(id menu, id target, const char *title, const char *action) {
     return entry;
 }
 
-static void menuSymbol(id entry, const char *symbol) {
-    id image = ((id (*)(id, SEL, id, id))objc_msgSend)(
-        (id)CLS("NSImage"), sel_registerName("imageWithSystemSymbolName:accessibilityDescription:"), STR(symbol), NULL);
-    // Share the checkmark column so labels align and active toggles keep their checkmark.
-    ONE(void, entry, "setOffStateImage:", id, image);
-}
-
-static id toolEntry(id menu, id target, const char *title, const char *action, const char *symbol, const char *key,
+static id toolEntry(id menu, id target, const char *title, const char *action, const char *key,
                     unsigned long modifiers) {
     id entry = menuEntry(menu, target, title, action);
-    menuSymbol(entry, symbol);
     if (key) {
         ONE(void, entry, "setKeyEquivalent:", id, STR(key));
         ONE(void, entry, "setKeyEquivalentModifierMask:", unsigned long, modifiers);
@@ -387,40 +378,39 @@ static void menu(void) {
 #endif
     // AppKit menu equivalents are local to this menu. Carbon owns the global shortcuts.
     const unsigned long shift = 1UL << 17, control = 1UL << 18, option = 1UL << 19, command = 1UL << 20;
-    toolEntry(menu, target, "Workspace Switcher", "switcher:", "square.grid.2x2", " ", option);
-    toolEntry(menu, target, "Capture Screenshot", "capture:", "camera.viewfinder", "x", shift | command);
-    toolEntry(menu, target, "Clipboard History", "clipboard:", "clipboard", "v", control | option);
-    toolEntry(menu, target, "Prompt Manager", "prompts:", "text.bubble", "p", control | option);
-    toolEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:", "plus.bubble", NULL, 0);
-    toolEntry(menu, target, "Scratchpad", "scratchpad:", "note.text", "n", control | option);
-    id timerEntry = toolEntry(menu, target, "Pomodoro", "pomodoro:", "timer", NULL, 0);
+    toolEntry(menu, target, "Workspace Switcher", "switcher:", " ", option);
+    menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
+    menuEntry(menu, target, "Application Rules…", "showRules:");
+    ruleShortcut = menuEntry(menu, target, "Create Rule for Focused Window…", "quickRule:");
+    updateRuleShortcut();
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    toolEntry(menu, target, "Capture Screenshot", "capture:", "x", shift | command);
+    toolEntry(menu, target, "Clipboard History", "clipboard:", "v", control | option);
+    toolEntry(menu, target, "Prompt Manager", "prompts:", "p", control | option);
+    menuEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:");
+    toolEntry(menu, target, "Scratchpad", "scratchpad:", "n", control | option);
+    id timerEntry = menuEntry(menu, target, "Pomodoro", "pomodoro:");
     ONE(void, timerEntry, "setTag:", long, TimerVisible);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    id pause = menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
-    menuSymbol(pause, tilingPaused ? "play.fill" : "pause.fill");
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
     id voiceToggle = menuEntry(menu, target, "Voice Typing (Fn)", "toggleVoiceTyping:");
     ONE(void, voiceToggle, "setState:", long, voiceTypingEnabled());
-    toolEntry(menu,target,"Application Rules…","showRules:","list.bullet.rectangle",NULL,0);
-    ruleShortcut=toolEntry(menu,target,"Create Rule for Focused Window…","quickRule:","plus.rectangle.on.rectangle",NULL,0);
-    updateRuleShortcut();
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     shortcutWarning = menuEntry(menu, NULL, "Unavailable Shortcuts", NULL);
-    menuSymbol(shortcutWarning, "exclamationmark.triangle");
     id conflicts = GET(CLS("NSMenu"), "new");
     ONE(void, conflicts, "setAutoenablesItems:", BOOL, NO);
     ONE(void, shortcutWarning, "setSubmenu:", id, conflicts);
     MSG(void, conflicts, "release");
     updateShortcutWarning(target);
     id settings = menuEntry(menu, NULL, "Preferences", NULL);
-    menuSymbol(settings, "gearshape");
     id options = GET(CLS("NSMenu"), "new");
     ONE(void, options, "setDelegate:", id, target);
     ONE(void, options, "setAutoenablesItems:", BOOL, NO);
     id storage = menuEntry(options, NULL, "Clipboard Storage", NULL);
     history.menuItem = storage;
     id choices = GET(CLS("NSMenu"), "new");
+    ONE(void, choices, "setDelegate:", id, target);
     ONE(void, storage, "setSubmenu:", id, choices);
     id persist = menuEntry(choices, target, "Save Future Copies", "historyControl:");
     ONE(void, persist, "setState:", long, history.enabled);
@@ -467,11 +457,11 @@ static void menu(void) {
 #ifdef ORBIT_RELEASE
     addUpdates(menu);
 #endif
-    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
 #ifdef ORBIT_LOCAL
     if (stableInstalled())
         menuEntry(menu, target, "Switch to Stable", "switchToStable:");
 #endif
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     menuEntry(menu, target, "Quit " ORBIT_NAME, "quit:");
     ONE(void, item, "setMenu:", id, menu);
     MSG(void, menu, "release");
