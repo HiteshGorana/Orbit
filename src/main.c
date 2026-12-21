@@ -210,6 +210,7 @@ int main(int argc, char **argv) {
     }
     app = GET(CLS("NSApplication"), "sharedApplication");
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
+    uiInstallEditMenu();
     loadClipboardPreference(preferences);
     SetupRequest request = {.mode = resumeSetup ? SetupAfterInstall : SetupFirstLaunch,
                             .sessionOnly = !history.enabled,

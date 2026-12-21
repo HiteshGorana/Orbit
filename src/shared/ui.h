@@ -81,6 +81,43 @@ static inline id indicatorImage(void) {
         });
 }
 
+static inline void uiInstallEditMenu(void) {
+    id app = GET(CLS("NSApplication"), "sharedApplication");
+    if (!app || GET(app, "mainMenu"))
+        return;
+    id mainMenu = GET(CLS("NSMenu"), "new");
+    id editItem = GET(CLS("NSMenuItem"), "new");
+    id editMenu = ONE(id, GET(CLS("NSMenu"), "alloc"), "initWithTitle:", id, STR("Edit"));
+    const struct {
+        const char *title, *action, *key;
+        unsigned long mask;
+    } items[] = {
+        {"Undo", "undo:", "z", 1UL << 20},
+        {"Redo", "redo:", "z", (1UL << 20) | (1UL << 17)},
+        {NULL, NULL, NULL, 0},
+        {"Cut", "cut:", "x", 1UL << 20},
+        {"Copy", "copy:", "c", 1UL << 20},
+        {"Paste", "paste:", "v", 1UL << 20},
+        {"Select All", "selectAll:", "a", 1UL << 20},
+    };
+    for (size_t i = 0; i < sizeof items / sizeof *items; i++) {
+        if (!items[i].title) {
+            ONE(void, editMenu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+            continue;
+        }
+        id mi = ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(
+            editMenu, sel_registerName("addItemWithTitle:action:keyEquivalent:"), STR(items[i].title),
+            sel_registerName(items[i].action), STR(items[i].key));
+        ONE(void, mi, "setKeyEquivalentModifierMask:", unsigned long, items[i].mask);
+    }
+    ONE(void, editItem, "setSubmenu:", id, editMenu);
+    ONE(void, mainMenu, "addItem:", id, editItem);
+    ONE(void, app, "setMainMenu:", id, mainMenu);
+    MSG(void, editMenu, "release");
+    MSG(void, editItem, "release");
+    MSG(void, mainMenu, "release");
+}
+
 static inline id panelLabel(id view, id text, CGRect frame, id color, double size) {
     id label = ONE(id, CLS("NSTextField"), "labelWithString:", id, text);
     ONE(void, label, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, size));

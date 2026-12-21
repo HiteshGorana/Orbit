@@ -108,19 +108,37 @@ static void pmStyleChipButton(id btn, bool conflict, bool focused) {
     ONE(void, btn, "setContentTintColor:", id, fg);
 }
 
+static void pmRefreshChipPlaceholder(void) {
+    if (!pm.chipEditField)
+        return;
+    id mono = ((id (*)(id, SEL, double, double))objc_msgSend)(
+        (id)CLS("NSFont"), sel_registerName("monospacedSystemFontOfSize:weight:"), 11.5, 0.0);
+    id keys[] = {NSFontAttributeName, NSForegroundColorAttributeName};
+    id vals[] = {mono, uiInkColor(0.45)};
+    id attrs = ((id (*)(id, SEL, const id *, const id *, unsigned long))objc_msgSend)(
+        (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"), vals, keys, 2);
+    id ph = ((id (*)(id, SEL, id, id))objc_msgSend)(GET(CLS("NSAttributedString"), "alloc"),
+                                                    sel_registerName("initWithString:attributes:"), STR(":sig"), attrs);
+    ONE(void, pm.chipEditField, "setPlaceholderAttributedString:", id, ph);
+    MSG(void, ph, "release");
+}
+
 static void pmRefreshRuleFields(void) {
     for (int i = 0; i < pm.chipCount; i++)
         if (pm.chipBtns[i])
             pmStyleChipButton(pm.chipBtns[i], pmChipConflicts(i), i == pm.chipFocusIndex);
     if (pm.chipAddBtn)
         ONE(void, pm.chipAddBtn, "setContentTintColor:", id, uiInkColor(0.68));
-    if (pm.chipEditField) {
-        ONE(void, pm.chipEditField, "setTextColor:", id, uiInkColor(0.92));
-        id fl = GET(pm.chipEditField, "layer");
+    if (pm.chipEditBox) {
+        id fl = GET(pm.chipEditBox, "layer");
         if (fl) {
             ONE(void, fl, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.08), "CGColor"));
             ONE(void, fl, "setBorderColor:", CGColorRef, MSG(CGColorRef, orbitPanelBlue(0.55), "CGColor"));
         }
+    }
+    if (pm.chipEditField) {
+        ONE(void, pm.chipEditField, "setTextColor:", id, uiInkColor(0.92));
+        pmRefreshChipPlaceholder();
     }
     if (pm.ruleLabels[0])
         ONE(void, pm.ruleLabels[0], "setTextColor:", id, uiInkColor(0.62));
@@ -152,23 +170,25 @@ static void pmLayoutChipStrip(void) {
                 w = fmax(34, 344 - x);
             if (visible)
                 ONE(void, b, "setFrame:", CGRect, CGRectMake(x, 1, w, 22));
-            else if (i == pm.chipEditIndex && pm.chipEditField) {
-                double ew = fmax(64, fmin(140, w + 18));
-                ONE(void, pm.chipEditField, "setFrame:", CGRect, CGRectMake(x, 1, ew, 22));
+            else if (i == pm.chipEditIndex && pm.chipEditBox) {
+                double ew = fmax(76, fmin(148, w + 24));
+                ONE(void, pm.chipEditBox, "setFrame:", CGRect, CGRectMake(x, 1, ew, 22));
+                ONE(void, pm.chipEditField, "setFrame:", CGRect, CGRectMake(7, 3, ew - 14, 16));
                 w = ew;
             }
             pmStyleChipButton(b, pmChipConflicts(i), i == pm.chipFocusIndex);
             x += w + gap;
         }
     }
-    if (pm.chipEditIndex == pm.chipCount && pm.chipEditField) {
-        double ew = fmax(68, fmin(132, 360 - x));
-        ONE(void, pm.chipEditField, "setFrame:", CGRect, CGRectMake(x, 1, ew, 22));
-        ONE(void, pm.chipEditField, "setHidden:", BOOL, NO);
+    if (pm.chipEditIndex == pm.chipCount && pm.chipEditBox) {
+        double ew = fmax(76, fmin(138, 360 - x));
+        ONE(void, pm.chipEditBox, "setFrame:", CGRect, CGRectMake(x, 1, ew, 22));
+        ONE(void, pm.chipEditField, "setFrame:", CGRect, CGRectMake(7, 3, ew - 14, 16));
+        ONE(void, pm.chipEditBox, "setHidden:", BOOL, NO);
         ONE(void, pm.chipAddBtn, "setHidden:", BOOL, YES);
     } else {
-        if (pm.chipEditField)
-            ONE(void, pm.chipEditField, "setHidden:", BOOL, pm.chipEditIndex < 0);
+        if (pm.chipEditBox)
+            ONE(void, pm.chipEditBox, "setHidden:", BOOL, pm.chipEditIndex < 0);
         if (pm.chipAddBtn) {
             ONE(void, pm.chipAddBtn, "setHidden:", BOOL, pm.chipCount >= 16);
             ONE(void, pm.chipAddBtn, "setAlignment:", long, pm.chipCount ? 1 : 0);
@@ -190,8 +210,9 @@ static void pmBeginChipEdit(int idx) {
     pm.chipEditIndex = idx;
     pm.chipFocusIndex = idx < pm.chipCount ? idx : -1;
     ONE(void, pm.chipEditField, "setStringValue:", id, STR(idx < pm.chipCount ? pm.chips[idx] : ""));
+    pmRefreshChipPlaceholder();
     pmLayoutChipStrip();
-    ONE(void, pm.chipEditField, "setHidden:", BOOL, NO);
+    ONE(void, pm.chipEditBox, "setHidden:", BOOL, NO);
     ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.chipEditField);
 }
 
@@ -221,7 +242,7 @@ static void pmCommitChipEdit(bool cancel) {
         pmWriteChipsToField();
         pmSetEditorDraftState();
     }
-    ONE(void, pm.chipEditField, "setHidden:", BOOL, YES);
+    ONE(void, pm.chipEditBox, "setHidden:", BOOL, YES);
     pmLayoutChipStrip();
     pmRefreshEditorSaveBtn();
 }
@@ -609,20 +630,24 @@ static void pmMakeTriggerEditor(id parent) {
     ONE(void, chipWrap, "addSubview:", id, addBtn);
     pm.chipAddBtn = addBtn;
 
+    id editBox = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectZero);
+    ONE(void, editBox, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(editBox, "layer"), "setCornerRadius:", double, 5.);
+    ONE(void, GET(editBox, "layer"), "setBorderWidth:", double, 1.);
+    ONE(void, editBox, "setHidden:", BOOL, YES);
+    ONE(void, chipWrap, "addSubview:", id, editBox);
+    pm.chipEditBox = editBox;
+    MSG(void, editBox, "release");
+
     id editField = ONE(id, GET(CLS("NSTextField"), "alloc"), "initWithFrame:", CGRect, CGRectZero);
-    ONE(void, editField, "setPlaceholderString:", id, STR(":sig"));
     ONE(void, editField, "setBezeled:", BOOL, NO);
     ONE(void, editField, "setBordered:", BOOL, NO);
     ONE(void, editField, "setDrawsBackground:", BOOL, NO);
-    ONE(void, editField, "setWantsLayer:", BOOL, YES);
-    ONE(void, GET(editField, "layer"), "setCornerRadius:", double, 5.);
-    ONE(void, GET(editField, "layer"), "setBorderWidth:", double, 1.);
     ONE(void, editField, "setFocusRingType:", long, 1);
     ONE(void, editField, "setFont:", id, mono);
     ONE(void, editField, "setDelegate:", id, pm.target);
-    ONE(void, editField, "setHidden:", BOOL, YES);
     pmSingleLine(editField);
-    ONE(void, chipWrap, "addSubview:", id, editField);
+    ONE(void, editBox, "addSubview:", id, editField);
     pm.chipEditField = editField;
     MSG(void, editField, "release");
 
@@ -701,8 +726,12 @@ static void pmRuleLayout(double height) {
 
     if (pm.editorSep)
         ONE(void, pm.editorSep, "setFrame:", CGRect, CGRectMake(16, round(sepY), PmW - 32, 1));
-    if (pm.editorScroll)
-        ONE(void, pm.editorScroll, "setFrame:", CGRect, CGRectMake(12, 36, PmW - 24, fmax(60, round(sepY) - 46)));
+    if (pm.editorScroll) {
+        double scrollH = fmax(60, round(sepY) - 46);
+        ONE(void, pm.editorScroll, "setFrame:", CGRect, CGRectMake(12, 36, PmW - 24, scrollH));
+        if (pm.editorPlaceholder)
+            ONE(void, pm.editorPlaceholder, "setFrame:", CGRect, CGRectMake(8, scrollH - 22, PmW - 44, 18));
+    }
 }
 
 static void pmLoadRule(TriggerRule rule) {

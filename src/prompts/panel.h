@@ -50,7 +50,7 @@ typedef struct {
     bool confirmingLeave;    // true when leaving editor with unsaved changes
     bool snippets, advanced;
     id ruleFields[3], ruleLabels[3], options[4], advancedBtn;
-    id chipWrap, chipBtns[16], chipAddBtn, chipEditField;
+    id chipWrap, chipBtns[16], chipAddBtn, chipEditBox, chipEditField;
     int chipCount, chipEditIndex, chipFocusIndex;
     char chips[16][64];
     id appsBtn, excludeBtn, appPopover, appSearchField, appTable, appDoneBtn, appClearBtn;
@@ -99,7 +99,8 @@ typedef struct {
     id panel, fxView, searchIcon, headerPipe, searchField, headerTitle, plusBtn, closeBtn, headerSep;
     id listWrap, listView, scroller, previewStrip, footSep, hintLabel;
     id fullPreviewWrap, fullPreviewScroll, fullPreviewText, fullPreviewMeta;
-    id editorWrap, editorTitle, editorFolderBtn, editorSep, editorScroll, editorText, editorVarBtn, editorStatus;
+    id editorWrap, editorTitle, editorFolderBtn, editorSep, editorScroll, editorText, editorPlaceholder, editorVarBtn,
+        editorStatus;
     id editorCancelBtn, editorSaveBtn, editorDiscardBtn, editorKeepDraftBtn;
     id foldersWrap, foldersField, foldersAddBtn, foldersScroll, foldersList, foldersBackBtn;
     id inputWrap, inputLabel, inputScroll, inputText, inputCancelBtn, inputConfirmBtn;
@@ -123,7 +124,7 @@ static char kPmVarAssocKey;
 static char kPmVarAttrName[] = "OrbitPromptVar";
 static void pmUpdateAdaptiveEditorHeight(void);
 
-static const char *const pmLibraryHint = "↵ Insert  ⌘C Copy  ⌘E Edit  ⌘N New  Tab Preview  Esc";
+static const char *const pmLibraryHint = "↵ Insert  ⌘C Copy  ⌘E Edit  ⌘N New  ⌘⇧N Folders";
 static const char *const pmEmptyHint = "↵ New   ⌘⇧N Folders   Esc Close";
 static const char *const pmNoMatchHint = "↵ Create from Search   Esc Clear";
 static const char *const pmPreviewHint = "↵ Insert   ⌘C Copy   ⌘E Edit   Tab / Esc Back";
@@ -149,6 +150,7 @@ static void pmShowContextMenu(int storeIndex, CGPoint viewPt);
 static void pmShowPlusMenu(id sender);
 static void pmImportDialog(void);
 static void pmExportDialog(int singleIndex);
+static id pmActionBtnBg(bool hover, bool pressed, bool enabled);
 static void pmStyleActionBtn(id btn, bool hover, bool pressed);
 static void pmRefreshEditorSaveBtn(void);
 static void pmSetHint(const char *text, bool isError);
@@ -373,10 +375,15 @@ static void pmRefreshLayerColors(void) {
       if (pm.foldersAddBtn) {
           id al = GET(pm.foldersAddBtn, "layer");
           if (al) {
-              ONE(void, al, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, orbitPanelBlue(0.18), "CGColor"));
-              ONE(void, al, "setBorderColor:", CGColorRef, MSG(CGColorRef, orbitPanelBlue(0.35), "CGColor"));
+              ONE(void, al, "setBackgroundColor:", CGColorRef,
+                  MSG(CGColorRef, pmActionBtnBg(false, false, true), "CGColor"));
+              ONE(void, al, "setBorderColor:", CGColorRef,
+                  MSG(CGColorRef, clipRgba(0.45, 0.65, 0.95, 0.30), "CGColor"));
           }
+          ONE(void, pm.foldersAddBtn, "setContentTintColor:", id, GET(CLS("NSColor"), "whiteColor"));
       }
+      if (pm.editorPlaceholder)
+          ONE(void, pm.editorPlaceholder, "setTextColor:", id, uiInkColor(0.36));
       if (pm.foldersBackBtn)
           ONE(void, pm.foldersBackBtn, "setContentTintColor:", id, uiInkColor(0.62));
       if (pm.fullPreviewMeta)
@@ -1157,7 +1164,7 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
             msg = nomatchMsg;
         } else {
             msg = pm.snippets ? "No snippets yet" : "No prompts yet";
-            strlcpy(cta, pm.snippets ? "+ New Snippet  ⌘N" : "+ New Prompt  ⌘N", sizeof cta);
+            strlcpy(cta, pm.snippets ? "+ New Snippet ⌘N" : "+ New Prompt ⌘N", sizeof cta);
         }
         CGSize sz = ONE(CGSize, STR(msg), "sizeWithAttributes:", id, pm.emptyAttrs);
         sz.width = fmin(sz.width, bounds.size.width - 32);
@@ -1234,9 +1241,22 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
         const char *fname = promptsFolderName(&pm.store, it->folderId);
         if (it->trigger.keys[0]) {
             char badge[144];
-            snprintf(badge, sizeof badge, "%s%s", (it->trigger.flags & TriggerOff) ? "Off · " : "", it->trigger.keys);
-            double w = fmin(128, ceil(ONE(CGSize, STR(badge), "sizeWithAttributes:", id, pm.folderAttrs).width) + 12);
-            orbitWorkspaceBadge(CGRectMake(rightEdge - w, midY - 10, w, 20), uiInkColor(.10), badge, pm.folderAttrs);
+            bool off = (it->trigger.flags & TriggerOff) != 0;
+            snprintf(badge, sizeof badge, "%s%s", off ? "Off · " : "", it->trigger.keys);
+            id bAttrs = pm.folderAttrs;
+            if (off) {
+                id keys[] = {NSFontAttributeName, NSForegroundColorAttributeName};
+                id font = ONE(id, pm.folderAttrs, "objectForKey:", id, NSFontAttributeName);
+                id vals[] = {font ? font : ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 10.5), uiInkColor(0.72)};
+                bAttrs = MSG(id,
+                             ((id (*)(id, SEL, const id *, const id *, unsigned long))objc_msgSend)(
+                                 (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"),
+                                 vals, keys, 2),
+                             "self");
+            }
+            double w = fmin(128, ceil(ONE(CGSize, STR(badge), "sizeWithAttributes:", id, bAttrs).width) + 12);
+            orbitWorkspaceBadge(CGRectMake(rightEdge - w, midY - 10, w, 20), uiInkColor(off ? 0.08 : 0.10), badge,
+                                bAttrs);
             rightEdge -= w + 8;
         } else if (fname[0]) {
             CGSize fsz = ONE(CGSize, STR(fname), "sizeWithAttributes:", id, pm.folderAttrs);
@@ -1366,6 +1386,24 @@ static void pmListMouseExited(id self, SEL cmd, id event) {
         pm.hoverDots = false;
         ONE(void, self, "setNeedsDisplay:", BOOL, YES);
     }
+}
+
+static void pmListRightMouseDown(id self, SEL cmd, id event) {
+    (void)cmd;
+    if (pm.matchCount <= 0)
+        return;
+    CGPoint loc = MSG(CGPoint, event, "locationInWindow");
+    CGPoint pt =
+        ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(self, sel_registerName("convertPoint:fromView:"), loc, NULL);
+    bool onDots = false;
+    int fi = pmHitRow(self, pt, &onDots);
+    if (fi < 0)
+        return;
+    pm.selected = fi;
+    pm.deletingIndex = -1;
+    pmUpdatePreviewStrip();
+    ONE(void, self, "setNeedsDisplay:", BOOL, YES);
+    pmShowContextMenu(pm.matches[fi].index, pt);
 }
 
 static void pmListMouseDown(id self, SEL cmd, id event) {
@@ -1702,7 +1740,12 @@ static void pmCommitPrompt(int storeIndex, bool copyOnly, bool continuingInput) 
         pmClearAnswers();
     pm.inputName = promptsNextInput(it->content, pm.answers);
     if (pm.inputName) {
-        ONE(void, pm.inputLabel, "setStringValue:", id, STR(pm.inputName[0] ? pm.inputName : "Enter text"));
+        char ilabel[128];
+        if (pm.inputName[0])
+            snprintf(ilabel, sizeof ilabel, "Type value for %s (↵ insert, ⇧↵ newline):", pm.inputName);
+        else
+            strlcpy(ilabel, "Type value for {{input}} (↵ insert, ⇧↵ newline):", sizeof ilabel);
+        ONE(void, pm.inputLabel, "setStringValue:", id, STR(ilabel));
         pm.pendingIndex = storeIndex;
         pm.pendingCopyOnly = copyOnly;
         strlcpy(pm.pendingTitle, it->title, sizeof pm.pendingTitle);
@@ -1832,6 +1875,11 @@ static void pmLoadEditorFields(const char *title, const char *folderId, const ch
     ((void (*)(id, SEL, id))objc_msgSend)(storage, sel_registerName("setAttributedString:"), astr);
     pm.dirtyApplyingTokens = false;
     ONE(void, pm.editorText, "setSelectedRange:", PmRange, ((PmRange){MSG(unsigned long, storage, "length"), 0}));
+    if (pm.editorPlaceholder) {
+        ONE(void, pm.editorPlaceholder, "setStringValue:", id,
+            STR(pm.snippets ? "Write your snippet…" : "Write your prompt…"));
+        ONE(void, pm.editorPlaceholder, "setHidden:", BOOL, MSG(unsigned long, storage, "length") > 0);
+    }
     pm.editorContentH = 0;
     pmUpdateAdaptiveEditorHeight();
 }
@@ -2141,7 +2189,7 @@ static void pmShowContextMenu(int storeIndex, CGPoint viewPt) {
     MSG(void, moveMenu, "release");
 
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    pmAddMenuItem(menu, "Export Prompt…", "pmCtxExport:", storeIndex, NULL);
+    pmAddMenuItem(menu, pm.snippets ? "Export Snippet…" : "Export Prompt…", "pmCtxExport:", storeIndex, NULL);
     pmAddMenuItem(menu, "Delete  ⌘⌫", "pmCtxDelete:", storeIndex, NULL);
     ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(
         menu, sel_registerName("popUpMenuPositioningItem:atLocation:inView:"), NULL, viewPt, pm.listView);
@@ -2153,8 +2201,8 @@ static void pmShowPlusMenu(id sender) {
     pmAddMenuItem(menu, pm.snippets ? "New Snippet  ⌘N" : "New Prompt  ⌘N", "pmMenuNewPrompt:", 0, NULL);
     pmAddMenuItem(menu, "New Folder  ⌘⇧N", "pmOpenFolders:", 0, NULL);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    pmAddMenuItem(menu, "Import Prompts…", "pmMenuImport:", 0, NULL);
-    pmAddMenuItem(menu, "Export All Prompts…", "pmMenuExportAll:", 0, NULL);
+    pmAddMenuItem(menu, pm.snippets ? "Import Snippets…" : "Import Prompts…", "pmMenuImport:", 0, NULL);
+    pmAddMenuItem(menu, pm.snippets ? "Export All Snippets…" : "Export All Prompts…", "pmMenuExportAll:", 0, NULL);
     CGRect f = rect(sender, "bounds");
     ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(menu,
                                                        sel_registerName("popUpMenuPositioningItem:atLocation:inView:"),
@@ -2222,8 +2270,11 @@ static void pmExportDialog(int singleIndex) {
 // --- Folder creation / management ---
 static void pmSubmitFolderField(void) {
     char *raw = pmCopyNSString(GET(pm.foldersField, "stringValue"));
-    if (!raw)
+    if (!raw || !raw[0]) {
+        free(raw);
+        pmSetHint("Enter a folder name.", true);
         return;
+    }
     if (pm.renamingFolderIndex >= 0) {
         if (promptsRenameFolder(&pm.store, pm.renamingFolderIndex, raw)) {
             pmSaveStore();
@@ -2371,7 +2422,7 @@ static void pmAction(id self, SEL cmd, id sender) {
         }
     } else if (cmd == sel_registerName("pmInputCancel:")) {
         pmClearAnswers();
-        if (expansion.form.field)
+        if (expansion.form.field || expansion.form.expected)
             pmClosePanel(true);
         else
             pmShowPage(PmPageLibrary);
@@ -2571,11 +2622,23 @@ static void pmTextViewClickedCell(id self, SEL cmd, id view, id cell, CGRect rec
     MSG(void, menu, "release");
 }
 
+static void pmControlTextDidEndEditing(id self, SEL cmd, id note) {
+    (void)self;
+    (void)cmd;
+    id obj = note ? GET(note, "object") : NULL;
+    if (obj == pm.chipEditField && pm.chipEditIndex >= 0)
+        pmCommitChipEdit(false);
+}
+
 static void pmTextDidChange(id self, SEL cmd, id note) {
     (void)self;
     (void)cmd;
     id obj = note ? GET(note, "object") : NULL;
     if (obj == pm.editorText && !pm.dirtyApplyingTokens) {
+        if (pm.editorPlaceholder) {
+            id st = GET(pm.editorText, "textStorage");
+            ONE(void, pm.editorPlaceholder, "setHidden:", BOOL, st &&MSG(unsigned long, st, "length") > 0);
+        }
         pmApplyTokensToEditorIfNeeded();
         pmCheckBraceAutocomplete();
         pmUpdateAdaptiveEditorHeight();
@@ -2682,7 +2745,7 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
         if (code == kVK_Escape) {
             if (!isRepeat) {
                 pmClearAnswers();
-                if (expansion.form.field)
+                if (expansion.form.field || expansion.form.expected)
                     pmClosePanel(true);
                 else
                     pmShowPage(PmPageLibrary);
@@ -2892,7 +2955,7 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
             pmRebuildFilter(pm.store.items[dup].id);
             pmLayoutPanel();
             ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
-            pmSetHint("Duplicated prompt.", false);
+            pmSetHint(pm.snippets ? "Duplicated snippet." : "Duplicated prompt.", false);
         }
         return true;
     }
@@ -2911,6 +2974,7 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
             pmSetHint(msg, true);
         } else {
             promptsDeleteItem(&pm.store, idx);
+            expansionRebuild();
             pmSaveStore();
             pm.deletingIndex = -1;
             pmSetHint(pmLibraryHint, false);
@@ -2972,6 +3036,7 @@ static id pmMakeTextViewInScroll(id parent, CGRect frame, bool editable, double 
 static void pmEnsurePanel(void) {
     if (pm.panel)
         return;
+    uiInstallEditMenu();
     pmEnsureAttrs();
     double initH = PmHeaderH + 76 + PmFootH;
     CGRect frame = CGRectMake(0, 0, PmW, initH);
@@ -3023,6 +3088,7 @@ static void pmEnsurePanel(void) {
         for (size_t i = 0; i < sizeof acts / sizeof *acts; i++)
             class_addMethod(delCls, sel_registerName(acts[i]), (IMP)pmAction, "v@:@");
         class_addMethod(delCls, sel_registerName("controlTextDidChange:"), (IMP)pmControlTextDidChange, "v@:@");
+        class_addMethod(delCls, sel_registerName("controlTextDidEndEditing:"), (IMP)pmControlTextDidEndEditing, "v@:@");
         class_addMethod(delCls, sel_registerName("textDidChange:"), (IMP)pmTextDidChange, "v@:@");
         class_addMethod(delCls, sel_registerName("numberOfRowsInTableView:"), (IMP)pmAppTableRows, "q@:@");
         class_addMethod(delCls, sel_registerName("tableView:viewForTableColumn:row:"), (IMP)pmAppTableViewForCol,
@@ -3113,6 +3179,7 @@ static void pmEnsurePanel(void) {
         listCls = objc_allocateClassPair(CLS("NSView"), "OrbitPromptListView", 0);
         class_addMethod(listCls, sel_registerName("drawRect:"), (IMP)pmListDraw, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
         class_addMethod(listCls, sel_registerName("mouseDown:"), (IMP)pmListMouseDown, "v@:@");
+        class_addMethod(listCls, sel_registerName("rightMouseDown:"), (IMP)pmListRightMouseDown, "v@:@");
         class_addMethod(listCls, sel_registerName("mouseMoved:"), (IMP)pmListMouseMoved, "v@:@");
         class_addMethod(listCls, sel_registerName("mouseExited:"), (IMP)pmListMouseExited, "v@:@");
         class_addMethod(listCls, sel_registerName("scrollWheel:"), (IMP)pmListScroll, "v@:@");
@@ -3208,6 +3275,9 @@ static void pmEnsurePanel(void) {
     id edScroll = NULL;
     id edText = pmMakeTextViewInScroll(edWrap, CGRectMake(10, 38, PmW - 20, PmEditorBodyH - 94), true, 13.0, &edScroll);
     ONE(void, edText, "setDelegate:", id, pm.target);
+    id edPlaceholder =
+        panelLabel(edScroll, STR("Write your prompt…"), CGRectMake(8, 0, PmW - 44, 18), uiInkColor(0.36), 13.0);
+    pm.editorPlaceholder = edPlaceholder;
 
     id edVarBtn =
         pmMakeFlatButton(CGRectMake(14, 8, 132, 24), "+ Insert variable", "pmEditorVarBtn:", 12.0, uiInkColor(0.68));
