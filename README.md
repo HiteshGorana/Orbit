@@ -19,10 +19,6 @@
 
 Orbit lives in the menu bar. It tiles windows as you open them, keeps the active workspace in view and lets you move between layouts without reaching for the mouse. It’s an experimental native Mac app written in C17.
 
-<p align="center">
-  <img src="docs/assets/welcome.png" width="584" alt="Orbit welcome screen with a sample tiled layout of Safari, Notes and Terminal">
-</p>
-
 ## Features
 
 - **Automatic tiling & focus border** — Tile windows as they open, [drag tiles](docs/window-management.md#drag-tiles) to resize, swap or split, and use **⌥ + backtick** for the last focused window.
