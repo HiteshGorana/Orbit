@@ -59,6 +59,14 @@ int screens(CGRect *out) {
         out[2] = CGRectMake(-1280, 0, 1280, 800);
     return soakScreens;
 }
+const char *windowBundle(pid_t pid) {
+    (void)pid;
+    return NULL;
+}
+void updateTileOverlay(CGRect bounds, bool preview) {
+    (void)bounds;
+    (void)preview;
+}
 void indicator(const char *s) { (void)s; }
 void schedule(void) {}
 void reload(void) {}

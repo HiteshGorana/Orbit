@@ -11,7 +11,8 @@ int space(const Config *c, const char *name) {
     return -1;
 }
 bool valid(const Config *c, const char *cmd) {
-    const char *fixed[] = {"fullscreen",
+    const char *fixed[] = {"focus last",
+                           "fullscreen",
                            "undo",
                            "redo",
                            "fullscreen on",
@@ -98,7 +99,51 @@ static int number(toml_table_t *t, const char *key, int fallback) {
     toml_datum_t d = toml_int_in(t, key);
     return d.ok && d.u.i >= 0 && d.u.i < 10000 ? (int)d.u.i : -1;
 }
+static bool windowOptions(toml_table_t *t, Config *c) {
+    c->borderWidth = number(t, "focus-border-width", 2);
+    toml_datum_t drag = toml_bool_in(t, "drag-tiles");
+    if (c->borderWidth < 0 || c->borderWidth > 8 || (!drag.ok && toml_key_exists(t, "drag-tiles")))
+        return false;
+    c->dragTiles = !drag.ok || drag.u.b;
+    toml_array_t *rules = toml_array_in(t, "window-rule");
+    if (!rules)
+        return !toml_key_exists(t, "window-rule");
+    c->ruleCount = toml_array_nelem(rules);
+    if (c->ruleCount > 64)
+        return false;
+    for (int i = 0; i < c->ruleCount; i++) {
+        toml_table_t *table = toml_table_at(rules, i);
+        WindowRule *r = &c->rules[i];
+        if (!table || !take(toml_string_in(table, "app"), r->app, sizeof r->app))
+            return false;
+        for (int j = 0;; j++) {
+            const char *key = toml_key_in(table, j);
+            if (!key)
+                break;
+            if (!strcmp(key, "app"))
+                continue;
+            if (!strcmp(key, "title")) {
+                if (!take(toml_string_in(table, key), r->title, sizeof r->title))
+                    return false;
+            } else if (!strcmp(key, "layout")) {
+                if (!take(toml_string_in(table, key), r->layout, sizeof r->layout) ||
+                    (strcmp(r->layout, "floating") && strcmp(r->layout, "tiling")))
+                    return false;
+            } else if (!strcmp(key, "workspace")) {
+                if (!take(toml_string_in(table, key), r->workspace, sizeof r->workspace) || r->workspace[0] == '-' ||
+                    strpbrk(r->workspace, " \t\r\n"))
+                    return false;
+            } else
+                return false;
+        }
+        if (!*r->workspace && !*r->layout)
+            return false;
+    }
+    return true;
+}
 static bool parse(toml_table_t *t, Config *c) {
+    if (!windowOptions(t, c))
+        return false;
     toml_array_t *ws = toml_array_in(t, "persistent-workspaces");
     c->n = ws ? toml_array_nelem(ws) : 9;
     if (ws && c->n == 0) {

@@ -9,6 +9,8 @@ Without a file, Orbit uses these defaults. To customize them, create the directo
 ```toml
 enable-normalization-flatten-containers = true
 enable-normalization-opposite-orientation-for-nested-containers = true
+focus-border-width = 2
+drag-tiles = true
 accordion-padding = 30
 default-root-container-layout = "tiles"
 default-root-container-orientation = "auto"
@@ -83,6 +85,32 @@ If you import a configuration, include at least one shortcut in `[mode.main.bind
 ```sh
 build/Orbit.app/Contents/MacOS/Orbit --check-config
 ```
+
+## Window rules
+
+Append these examples to the end of your configuration. Orbit Local reads `~/.config/orbit/local/config.toml`. Reload with **⌥ ⇧ ;** then **Esc** using the starter shortcuts. Open a new window to try a rule.
+
+```toml
+[[window-rule]]
+app = "com.apple.Terminal"
+workspace = "dev"
+
+[[window-rule]]
+app = "com.apple.Safari"
+title = "Meeting"
+layout = "floating"
+
+[[window-rule]]
+app = "com.apple.Safari"
+workspace = "2"
+layout = "tiling"
+```
+
+Orbit applies the first matching rule when it discovers an eligible window. Use the exact bundle identifier for `app`. For example, run `osascript -e 'id of app "Safari"'` in Terminal. An optional `title` matches a case-insensitive part of the initial window title. An app may set the title later. Changing tabs or reloading the configuration leaves managed windows alone.
+
+Set `workspace`, `layout` or both. A named destination is created if space is available. If all 32 slots are in use, the window stays on its original workspace. On restart, a restored session takes priority for windows Orbit recognizes.
+
+Set `focus-border-width` and `drag-tiles` at the top of the file, before any table. The border follows the macOS accent color. Use `0` to hide it. Set `drag-tiles = false` to have automatic tiling restore windows after manual drags. See [dragging tiles](window-management.md#drag-tiles).
 
 ## Menu bar and login
 

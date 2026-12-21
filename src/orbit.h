@@ -17,6 +17,12 @@ typedef struct {
     int count;
 } Binding;
 typedef struct {
+    char app[256], title[128], workspace[32], layout[16];
+} WindowRule;
+typedef struct {
+    int ruleCount, borderWidth;
+    bool dragTiles;
+    WindowRule rules[64];
     int persistent, count, n, left, right, top, bottom, x, y, pad;
     char names[SPACES][32];
     bool vertical, accordion, automatic, flatten, opposite;
@@ -59,6 +65,9 @@ void setTilingPaused(bool paused);
 void suspendWindowChecks(bool suspended);
 void environmentChanged(void);
 void startDesktops(void);
+const char *windowBundle(pid_t pid);
+void updateTileOverlay(CGRect frame, bool preview);
+void tilePointer(CGEventType type, CGPoint point);
 void desktopChanged(void);
 void restore(void);
 void indicator(const char *s);

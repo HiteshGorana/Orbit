@@ -14,7 +14,9 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
         mainRegistrations++;
     if ((int)key.id == rejectedSlot)
         return rejection;
-    if (key.id >= KEYS + 2) {
+    if (key.id == KEYS + 2)
+        assert(code == kVK_ANSI_Grave && mods == optionKey);
+    if (key.id >= KEYS + 3) {
         if (code == kVK_ANSI_X)
             assert(mods == (cmdKey | shiftKey));
         else if (code == kVK_ANSI_V || code == kVK_ANSI_N)
@@ -171,7 +173,7 @@ static void testServiceModeHotkeys(void) {
     pending = false;
     assert(!strcmp(cfg.binds[0].cmd[0], "workspace 1"));
     clearKeysFrom(0);
-    defaultAvailable[0] = defaultAvailable[1] = false;
+    memset(defaultAvailable, 0, sizeof defaultAvailable);
     boundMode[0] = path[0] = 0;
 }
 static void checkTimerColor(id expected) {
@@ -702,6 +704,13 @@ int main(void) {
     rejectedSlot = -1;
     rejection = eventHotKeyExistsErr;
     assert(bindMode(&cfg, "main"));
+    assert(defaultAvailable[2] && refs[KEYS + 2]);
+    assert(!strcmp(defaults[2].cmd[0], "focus last"));
+    cfg.binds[cfg.count++] = (Binding){.mode = "main", .key = kVK_ANSI_G, .mods = optionKey,
+                                      .count = 1, .cmd = {"focus last"}};
+    assert(bindMode(&cfg, "main") && !defaultAvailable[2] && !refs[KEYS + 2]);
+    cfg.count--;
+    assert(bindMode(&cfg, "main") && defaultAvailable[2]);
     checkScratchpad(entries);
     checkPomodoro(entries, menuActionIndex(entries, "pomodoro:"));
     testServiceModeHotkeys();
@@ -889,6 +898,17 @@ int main(void) {
         free(leaves[i]);
     }
     unlink(tmp);
+    cfg.borderWidth = 2;
+    updateTileOverlay(CGRectMake(40, 70, 260, 160), false);
+    assert(borderPanel && MSG(BOOL, borderPanel, "ignoresMouseEvents") && !MSG(BOOL, borderPanel, "isKeyWindow"));
+    assert(MSG(double, GET(GET(borderPanel, "contentView"), "layer"), "borderWidth") == 2);
+    cfg.borderWidth = 0;
+    updateTileOverlay(CGRectMake(40, 70, 260, 160), false);
+    assert(!MSG(BOOL, borderPanel, "isVisible"));
+    updateTileOverlay(CGRectMake(40, 70, 260, 80), true);
+    assert(MSG(BOOL, borderPanel, "isVisible"));
+    stopTileMonitor();
+    assert(!borderPanel);
     cfg = savedCfg;
     strlcpy(path, savedPath, sizeof path);
     MSG(void, pool, "drain");

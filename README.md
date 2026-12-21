@@ -27,7 +27,8 @@ Orbit lives in the menu bar. It tiles windows as you open them, keeps the active
 
 ## Features
 
-- Tile windows automatically, arrange them manually or restore a saved layout.
+- [Drag tiles](docs/window-management.md#drag-tiles) to resize, swap or split them. Use **⌥ + backtick** to return to the last focused window.
+- [Set app rules](docs/configuration.md#window-rules) to float new windows or send them to a workspace.
 - Switch workspaces and move windows with keyboard shortcuts.
 - Search clipboard history and paste multiple items in the order you choose.
 - Capture scrolling pages, annotate images and redact sensitive details on macOS 14+.

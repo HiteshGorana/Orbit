@@ -3,6 +3,7 @@
 static void switchTo(int ws) {
     if (ws < 0 || ws >= cfg.n || ws == current)
         return;
+    cancelTileDrag();
     previous = current;
     current = ws;
     layout();

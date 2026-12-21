@@ -1,0 +1,53 @@
+#pragma once
+static id borderPanel, tileMonitor;
+const char *windowBundle(pid_t pid) {
+    id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t, pid);
+    return MSG(const char *, GET(running, "bundleIdentifier"), "UTF8String");
+}
+void updateTileOverlay(CGRect frame, bool preview) {
+    if ((!preview && !cfg.borderWidth) || sessionLocked || quitting || CGRectIsEmpty(frame)) {
+        if (borderPanel)
+            ONE(void, borderPanel, "orderOut:", id, NULL);
+        return;
+    }
+    frame.origin.y = CGDisplayBounds(CGMainDisplayID()).size.height - CGRectGetMaxY(frame);
+    if (!borderPanel) {
+        borderPanel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
+            GET(CLS("NSPanel"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame,
+            1UL << 7, 2, NO);
+        ONE(void, borderPanel, "setAnimationBehavior:", long, 2);
+        ONE(void, borderPanel, "setHidesOnDeactivate:", BOOL, NO);
+        ONE(void, borderPanel, "setIgnoresMouseEvents:", BOOL, YES);
+        ONE(void, borderPanel, "setHasShadow:", BOOL, NO);
+        ONE(void, borderPanel, "setOpaque:", BOOL, NO);
+        ONE(void, borderPanel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
+        ONE(void, borderPanel, "setCollectionBehavior:", unsigned long, (1 << 1) | (1 << 4) | (1 << 6));
+        ONE(void, GET(borderPanel, "contentView"), "setWantsLayer:", BOOL, YES);
+    }
+    id layer = GET(GET(borderPanel, "contentView"), "layer");
+    ONE(void, layer, "setCornerRadius:", double, 11);
+    id accent = GET(CLS("NSColor"), "controlAccentColor");
+    id fill = ONE(id, accent, "colorWithAlphaComponent:", double, preview ? .18 : 0);
+    ONE(void, layer, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, fill, "CGColor"));
+    ONE(void, layer, "setBorderWidth:", double, preview ? 2 : cfg.borderWidth);
+    ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, accent, "CGColor"));
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"), frame, YES);
+    MSG(void, borderPanel, "orderFrontRegardless");
+}
+static void startTileMonitor(void) {
+    tileMonitor = ((id (*)(id, SEL, unsigned long, void (^)(id)))objc_msgSend)(
+        (id)CLS("NSEvent"), sel_registerName("addGlobalMonitorForEventsMatchingMask:handler:"),
+        (1UL << kCGEventLeftMouseDown) | (1UL << kCGEventLeftMouseUp) | (1UL << kCGEventLeftMouseDragged), ^(id event) {
+          CGEventRef cg = MSG(CGEventRef, event, "CGEvent");
+          if (cg && !sessionLocked && !quitting)
+              tilePointer(CGEventGetType(cg), CGEventGetLocation(cg));
+        });
+}
+static void stopTileMonitor(void) {
+    if (tileMonitor)
+        ONE(void, CLS("NSEvent"), "removeMonitor:", id, tileMonitor);
+    tileMonitor = NULL;
+    updateTileOverlay(CGRectZero, false);
+    MSG(void, borderPanel, "release");
+    borderPanel = NULL;
+}

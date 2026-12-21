@@ -97,6 +97,7 @@ static int ownerDesktop(CGWindowID id, int fallback) {
 static void selectDesktop(int slot) {
     if (slot == activeDesktop)
         return;
+    cancelTileDrag();
     desktops[activeDesktop].active = current;
     desktops[activeDesktop].back = previous;
     activeDesktop = slot;

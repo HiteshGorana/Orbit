@@ -21,6 +21,19 @@ int main(void) {
     });
     assert(visits == 2);
 
+    // A shared edge can hit a minimum, skip a hidden sibling or have no neighbour.
+    assert(!resizeDivider(&left, false, false, 10));
+    assert(!resizeDivider(&left, false, true, -10));
+    Node hidden = {.index = 2, .weight = 1};
+    insertNode(&root, &right, &hidden);
+    assert(resizeDivider(&left, false, true, 60));
+    assert(left.weight == 90 && right.weight == 10 && hidden.weight == 50);
+    assert(!resizeDivider(&left, true, true, 10));
+    root.accordion = true;
+    assert(!resizeDivider(&right, false, false, -10));
+    root.accordion = false;
+    detach(&hidden);
+
     Node *group = wrap(&left, true);
     assert(group);
     group->pending = false;

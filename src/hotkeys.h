@@ -3,6 +3,7 @@
 static const Binding defaults[] = {
     {.key = kVK_ANSI_Z, .mods = optionKey, .count = 1, .cmd = {"undo"}},
     {.key = kVK_ANSI_Z, .mods = optionKey | shiftKey, .count = 1, .cmd = {"redo"}},
+    {.key = kVK_ANSI_Grave, .mods = optionKey, .count = 1, .cmd = {"focus last"}},
 };
 static const struct {
     unsigned key;
@@ -22,7 +23,12 @@ static const struct {
     [ManualGrow] = {kVK_ANSI_Equal, "Make larger"},
     [ManualShrink] = {kVK_ANSI_Minus, "Make smaller"},
 };
-enum { ManualBase = KEYS + 2, ShiftPlus = ManualCount, KeySlots = ManualBase + ManualCount + 1 };
+enum {
+    DefaultCount = sizeof defaults / sizeof *defaults,
+    ManualBase = KEYS + DefaultCount,
+    ShiftPlus = ManualCount,
+    KeySlots = ManualBase + ManualCount + 1
+};
 static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey;
 static const Binding switcherBinding = {.key = kVK_Space, .mods = optionKey, .count = 1, .cmd = {"Workspace Switcher"}};
 static const Binding scratchpadBinding = {
@@ -43,7 +49,7 @@ static const struct {
 };
 
 enum { BuiltinCount = sizeof builtinKeys / sizeof *builtinKeys };
-static bool defaultAvailable[2];
+static bool defaultAvailable[DefaultCount];
 static struct {
     unsigned code, mods;
     OSStatus error;
@@ -138,7 +144,7 @@ static bool bindMode(const Config *config, const char *name) {
         any = true;
     }
     if (any && !strcmp(name, "main"))
-        for (int k = 0; k < 2; k++) {
+        for (int k = 0; k < DefaultCount; k++) {
             const Binding *d = &defaults[k];
             bool used = false;
             for (int i = 0; i < config->count; i++) {
@@ -224,7 +230,7 @@ static const Binding *bindingFor(EventRef event, ManualAction *manual) {
             *manual = action;
         return NULL;
     }
-    if (key.id == KEYS || key.id == KEYS + 1)
+    if (key.id >= KEYS && key.id < ManualBase)
         return &defaults[key.id - KEYS];
     return key.id < (unsigned)cfg.count ? &cfg.binds[key.id] : NULL;
 }
@@ -241,6 +247,7 @@ static id actionTitle(const char *cmd) {
                  {"workspace --wrap-around prev", "Previous workspace"},
                  {"workspace --wrap-around next", "Next workspace"},
                  {"move-workspace-to-monitor --wrap-around next", "Move to next display"},
+                 {"focus last", "Focus last window"},
                  {"layout floating tiling", "Float or tile"},
                  {"layout tiles horizontal vertical", "Cycle tiles"},
                  {"layout accordion horizontal vertical", "Cycle accordion"},
@@ -283,7 +290,8 @@ static id serviceExitTitle(const Binding *binding) {
         const char *cmd = binding->cmd[i];
         if (!strncmp(cmd, "mode ", 5) || !strcmp(cmd, "reload-config"))
             continue;
-        if (tilingPaused && strncmp(cmd, "workspace", 9) && strncmp(cmd, "move-node-to-workspace ", 23))
+        if (tilingPaused && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
+            strncmp(cmd, "move-node-to-workspace ", 23))
             continue;
         if (!strcmp(cmd, "flatten-workspace-tree"))
             return STR("Layout Flattened");

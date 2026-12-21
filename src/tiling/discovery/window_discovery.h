@@ -47,6 +47,40 @@ static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) {
 typedef struct {
     bool retryDesktop, rescan;
 } ScanResult;
+static void applyWindowRule(Window *w, const char *bundle) {
+    if (!bundle)
+        return;
+    CFStringRef title = NULL;
+    for (int i = 0; i < cfg.ruleCount; i++) {
+        WindowRule *r = &cfg.rules[i];
+        if (strcmp(r->app, bundle))
+            continue;
+        if (*r->title) {
+            if (!title)
+                title = readAttr(w->ax, kAXTitleAttribute);
+            if (!title || CFGetTypeID(title) != CFStringGetTypeID())
+                continue;
+            CFStringRef part = CFStringCreateWithCString(NULL, r->title, kCFStringEncodingUTF8);
+            if (!part)
+                continue;
+            bool matches = CFStringFind(title, part, kCFCompareCaseInsensitive).location != kCFNotFound;
+            CFRelease(part);
+            if (!matches)
+                continue;
+        }
+        if (*r->workspace) {
+            int target = resolveSpace(r->workspace);
+            if (target >= 0) {
+                w->ws = target;
+                w->routed = true;
+            }
+        }
+        w->floating = !strcmp(r->layout, "floating");
+        break;
+    }
+    if (title)
+        CFRelease(title);
+}
 static ScanResult scan(pid_t pid, AXObserverRef observer) {
     ScanResult result = {0};
     // Reconcile before resolving the insertion anchor. A transfer detaches
@@ -95,8 +129,11 @@ static ScanResult scan(pid_t pid, AXObserverRef observer) {
                                  .ws = slot == activeDesktop ? current : desktops[slot].active,
                                  .original = r,
                                  .minimized = minimized};
+            if (cfg.ruleCount)
+                applyWindowRule(&wins[n - 1], windowBundle(pid));
             // Insert beside the previous focus before AX reports the new key window.
-            if (slot == activeDesktop && !wins[n - 1].minimized && spaces[current].initialized)
+            if (slot == activeDesktop && wins[n - 1].ws == current && !wins[n - 1].floating && !wins[n - 1].minimized &&
+                spaces[current].initialized)
                 attach(n - 1, &batch);
             CFStringRef events[] = {kAXUIElementDestroyedNotification,   kAXWindowMiniaturizedNotification,
                                     kAXWindowDeminiaturizedNotification, kAXResizedNotification,

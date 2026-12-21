@@ -22,6 +22,7 @@ static void raiseWindow(int i) {
         return;
     Window *w = &wins[i];
     recordFocus(i);
+    managedFocus = true;
     AXUIElementSetAttributeValue(w->application, kAXFrontmostAttribute, kCFBooleanTrue);
     AXUIElementPerformAction(w->ax, kAXRaiseAction);
     AXUIElementSetAttributeValue(w->ax, kAXMainAttribute, kCFBooleanTrue);

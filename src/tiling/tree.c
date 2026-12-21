@@ -228,3 +228,33 @@ void resizeNode(Node *x, const char *dim, int delta) {
         return;
     }
 }
+
+bool resizeDivider(Node *leaf, bool vertical, bool trailing, double delta) {
+    for (Node *a = leaf; a && a->parent; a = a->parent) {
+        Node *p = a->parent;
+        if (p->vertical != vertical || p->accordion)
+            continue;
+        Node *b = trailing ? a->next : a->prev;
+        while (b && !b->visible)
+            b = trailing ? b->next : b->prev;
+        if (!b)
+            continue;
+        double total = 0, extent = 0;
+        for (Node *c = p->first; c; c = c->next)
+            if (c->visible) {
+                if (c->span < 1 || c->span < c->limit)
+                    return false;
+                total += c->weight;
+                extent += c->span;
+            }
+        double change = fmax(a->limit - a->span, fmin(trailing ? delta : -delta, b->span - b->limit));
+        if (!change || total <= 0)
+            return false;
+        for (Node *c = p->first; c; c = c->next)
+            c->weight = c->visible ? c->span : c->weight * extent / total;
+        a->weight += change;
+        b->weight -= change;
+        return true;
+    }
+    return false;
+}

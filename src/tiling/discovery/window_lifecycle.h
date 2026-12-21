@@ -19,8 +19,12 @@ static void event(AXObserverRef obs, AXUIElementRef ax, CFStringRef name, void *
     int i = find(ax, watches[j].pid);
     if (CFEqual(name, kAXResizedNotification) || CFEqual(name, kAXWindowResizedNotification) ||
         CFEqual(name, kAXMovedNotification) || CFEqual(name, kAXWindowMovedNotification)) {
-        if (i >= 0)
+        if (i >= 0) {
+            noteTileMotion(&wins[i]);
             checkLater(&wins[i]);
+            if (cfg.borderWidth && (tilingPaused || wins[i].floating) && i == selected())
+                refreshFocusBorder();
+        }
         return;
     }
     if (CFEqual(name, kAXUIElementDestroyedNotification)) {

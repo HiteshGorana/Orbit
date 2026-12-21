@@ -167,7 +167,7 @@ static bool applySession(CFDataRef data) {
     }
     free(entries);
     for (int i = 0; i < n; i++)
-        if (!matched[i] && wins[i].desktop == activeDesktop)
+        if (!matched[i] && !wins[i].routed && wins[i].desktop == activeDesktop)
             wins[i].ws = current;
     for (int i = 0; i < cfg.n; i++)
         if (spaces[i].initialized) {

@@ -34,6 +34,7 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 
 | Action | Shortcut |
 | --- | --- |
+| Return to the last focused window on this workspace (built in) | ⌥ + backtick |
 | Focus window | `⌥ + H / J / K / L` |
 | Move window | `⌥ ⇧ + H / J / K / L` |
 

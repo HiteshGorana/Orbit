@@ -1,4 +1,5 @@
 #pragma once
+#include "app/window_controls.h"
 
 static void beginSession(void) {
     CFPropertyListRef data = CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV2"), kCFPreferencesCurrentApplication);
@@ -13,6 +14,7 @@ static void finishSession(void) {
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
     if (data)
         CFRelease(data);
+    stopTileMonitor();
     restore();
     CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
 }
@@ -100,6 +102,8 @@ static bool updateSessionHold(unsigned reason, bool held) {
     if (wasLocked == sessionLocked)
         return false;
     suspendWindowChecks(sessionLocked);
+    if (sessionLocked)
+        updateTileOverlay(CGRectZero, false);
     return true;
 }
 
@@ -241,6 +245,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     historyStart();
     startClipboard();
     startDesktops();
+    startTileMonitor();
     beginSession();
     trapSignal(SIGTERM);
     trapSignal(SIGINT);
@@ -282,6 +287,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
                   onUnlock);
     void (^activate)(id) = ^(id note) {
       id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
+      schedule();
       clipAppActivated(MSG(pid_t, running, "processIdentifier"));
       track(running);
       if (!sessionLocked && !quitting && running && MSG(long, running, "activationPolicy") == 0)

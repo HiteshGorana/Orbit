@@ -8,7 +8,7 @@ typedef struct {
     AXUIElementRef ax, application;
     pid_t pid;
     int ws, desktop;
-    bool hidden, floating, full, minimized;
+    bool hidden, floating, full, minimized, routed;
     // Exactly one of these can own a node. Keep detached storage stable
     // across workspace moves, floating transitions and wins[] compaction.
     Node *leaf, *spare;
@@ -60,6 +60,7 @@ static bool unavailable(AXError error) {
     return error == kAXErrorCannotComplete || error == kAXErrorInvalidUIElement || error == kAXErrorAPIDisabled;
 }
 
+static void cancelTileDrag(void);
 #include "tiling/frames/frame_access.h"
 #include "tiling/frames/frame_correction.h"
 #include "tiling/frames/frame_placement.h"
@@ -95,6 +96,7 @@ static int find(AXUIElementRef ax, pid_t pid) {
     return -1;
 }
 
+static bool managedFocus;
 #include "tiling/discovery/window_focus.h"
 
 #include "tiling/layout/layout_constraints.h"
@@ -125,11 +127,25 @@ static void rememberFloating(Window *w);
 
 #include "tiling/layout/layout_history.h"
 
+static void refreshFocusBorder(void) {
+    CGRect bounds = CGRectZero;
+    int i = selected();
+    if (cfg.borderWidth && managedFocus && !checksSuspended && i >= 0 && !wins[i].hidden && !wins[i].full) {
+        Window *w = &wins[i];
+        if (tilingPaused || w->floating)
+            frame(w->ax, &bounds);
+        else
+            bounds = w->last;
+    }
+    updateTileOverlay(bounds, false);
+}
 #include "tiling/layout/layout_execution.h"
 
 #include "tiling/workspaces/native_desktops.h"
+static int resolveSpace(const char *name);
 #include "tiling/discovery/window_discovery.h"
 
+static void noteTileMotion(Window *w);
 #include "tiling/discovery/window_lifecycle.h"
 
 static void refreshDesktop(void) {
@@ -173,9 +189,10 @@ void refresh(void) {
     bool resumed = consumeStartupSession();
     bool parkedFocus = false;
     int i = focusedIndex();
-    if (i >= 0 && wins[i].desktop == activeDesktop && wins[i].ws == current && !wins[i].minimized)
+    managedFocus = i >= 0 && wins[i].desktop == activeDesktop && wins[i].ws == current && !wins[i].minimized;
+    if (managedFocus)
         recordFocus(i);
-    else if (resumed && i >= 0)
+    else if (i >= 0 && (resumed || (wins[i].routed && wins[i].desktop == activeDesktop && !wins[i].hidden)))
         parkedFocus = true;
     layout();
     if (parkedFocus)
@@ -244,6 +261,7 @@ static void rememberFloating(Window *w) {
     }
 }
 #include "tiling/layout/layout_commands.h"
+#include "tiling/layout/tile_drag.h"
 
 // Bindings were validated at load time. Only combine the exact move/follow
 // pair. A floating window still needs its manual geometry captured by park.
@@ -403,6 +421,20 @@ static void executeCommand(const char *cmd) {
         reload();
         return;
     }
+    if (!strcmp(cmd, "focus last")) {
+        int from = selected(), last = -1;
+        for (int j = 0; j < n; j++) {
+            Window *w = &wins[j];
+            if (j != from && w->desktop == activeDesktop && w->ws == current && !w->minimized && !w->hidden &&
+                w->recent && (last < 0 || w->recent > wins[last].recent))
+                last = j;
+        }
+        if (last >= 0) {
+            raiseWindow(last);
+            layout();
+        }
+        return;
+    }
     if (!strcmp(cmd, "workspace-back-and-forth")) {
         switchTo(previous);
         return;
@@ -473,8 +505,8 @@ static void executeCommand(const char *cmd) {
 }
 
 void command(const char *cmd) {
-    if (tilingPaused && strncmp(cmd, "workspace", 9) && strncmp(cmd, "move-node-to-workspace ", 23) &&
-        strncmp(cmd, "mode ", 5) && strcmp(cmd, "reload-config"))
+    if (tilingPaused && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
+        strncmp(cmd, "move-node-to-workspace ", 23) && strncmp(cmd, "mode ", 5) && strcmp(cmd, "reload-config"))
         return;
     if (!valid(&cfg, cmd))
         return;

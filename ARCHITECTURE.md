@@ -117,6 +117,10 @@ copies leaf visibility, recency and minimum sizes into the tree. The layout modu
 takes a read-only configuration and computes spans without AX calls. Only the final
 pass receives a visitor that applies the resulting frames to managed windows.
 
+Window discovery applies ordered rules before attaching new leaves. Restored session entries override discovery for matching windows. Focus history uses each window's existing recency counter, scoped to the active desktop and workspace.
+
+`app/window_controls.h` owns a global left-mouse monitor and one nonactivating, click-through panel shared by the focus border and drop preview. The manager removes both at session teardown. `tiling/layout/tile_drag.h` pairs AX movement notifications with pointer events, checks registration tokens after compaction and commits a drop as one history edit. Divider resizing in `tiling/tree.c` adjusts only the adjacent visible siblings.
+
 Two forms of state serve different purposes.
 
 - A normal exit saves the logical layout under `WorkspaceSessionV2`.

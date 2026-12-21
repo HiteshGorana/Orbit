@@ -107,11 +107,13 @@ static void layoutWithResizes(const char **remaining, int count) {
         if (w->desktop == activeDesktop && !w->minimized && w->ws != current)
             park(w, corner);
     }
+    refreshFocusBorder();
 }
 static void layout(void) { layoutWithResizes(NULL, 0); }
 void setTilingPaused(bool paused) {
     if (tilingPaused == paused)
         return;
+    cancelTileDrag();
     tilingPaused = paused;
     endResize();
     for (int i = 0; i < n; i++) {

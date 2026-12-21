@@ -8,6 +8,7 @@ In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the 
 
 | Shortcut | Action |
 | --- | --- |
+| ⌥ + backtick | Return to the last focused window on this workspace |
 | ⌥ Z | Undo the last layout change |
 | ⌥ ⇧ Z | Redo the last undone change |
 | ⇧ ⌘ X | Capture and annotate a screenshot |
@@ -28,9 +29,24 @@ When a resize binding exits service mode, the HUD shows the direction and amount
 3. Press **⌥ ⇧ S** to swap windows. Press **⌥ ⇧ D** to send the focused window to `dev`.
 4. Press **⌥ D** to follow it. The menu bar should show `D`. Press **⌥ 1** to return.
 
-## Manual tiling
+## Drag tiles
 
-With automatic tiling enabled, drag a tiled window edge for a second, pause while holding the mouse button, then release. The window should return to its tile shortly after release. Also drag the title bar without resizing and release to check that the window returns to its tile. Repeat with tiling paused to confirm the manual size and position stay in place.
+With automatic tiling active, open three windows and try these gestures. Orbit applies the layout when you release the mouse. **⌥ Z** undoes a drag and **⌥ ⇧ Z** redoes it.
+
+- Drag a shared edge to resize the tiles on either side. Orbit respects known minimum sizes.
+- Drag a window by its title bar over the middle of another tile. A full-tile highlight means the windows will swap.
+- Drag near the top, bottom, left or right edge of another tile. A half-tile highlight shows which side will receive the window.
+- Release away from another tile to cancel a move. The window returns to its place.
+
+The preview depends on the app reporting movement during the drag. Floating windows, fullscreen windows and accordion groups are excluded. [Window rules](configuration.md#window-rules) can make an app float automatically.
+
+## Focus and border
+
+Press **⌥ + backtick** twice to go back and forth between the two most recently focused windows. Orbit skips minimized windows and stays on the current workspace and macOS desktop. This also works while tiling is paused. To remap it, add a binding such as `alt-g = "focus last"` under `[mode.main.binding]`.
+
+The focused managed window has a rounded, click-through accent border. Fullscreen hides it. Set `focus-border-width = 0` at the top of the configuration to hide the border while keeping drag previews.
+
+## Manual tiling
 
 Click the workspace label in the menu bar and choose **Pause Tiling**. The icon dims. Automatic tiling pauses across all workspaces and native desktops. New windows open without rearranging their neighbours. Drag windows normally or hold **Control + Option (⌃⌥)** and press a key below. Only the focused managed window moves. Windows can overlap.
 

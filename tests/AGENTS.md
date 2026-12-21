@@ -18,13 +18,13 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `history-test` | Disposable SQLite database and key, crash recovery, authenticated reads, lazy image restore and expiry |
 | `item-test` | Clipboard UTF-8, equality and partial snapshot cleanup without a panel |
 | `onboarding-test` | Starter and imported practice bindings without opening setup |
-| `tiling-test` | Isolated tree and geometry checks, then simulated windows, shortcuts and session restore |
+| `tiling-test` | Isolated tree and geometry checks, then simulated windows, application rules, drag gestures, shortcuts and session restore |
 | `recovery-test` | Disposable recovery IPC and failure delivery |
 | `screenshot-unit-test` | All seven focused screenshot checks in the next two rows |
 | `crop-test`, `text-test`, `toolbar-test`, `readout-test` | Focused editor geometry, text, controls and readout |
 | `export-test`, `drawing-test`, `scroll-test` | Image encoding, drawing and synthetic stitching |
 | `capture-test` | Graphical session, synthetic images and capture worker lifecycle |
-| `overview-test` | Foreground workspace UI and Scratchpad autosave with a temporary home and substituted shortcut registration |
+| `overview-test` | Foreground workspace UI, focus border, drop preview and Scratchpad autosave with a temporary home and substituted shortcut registration |
 | `clipboard-test` | Foreground clipboard panel and private pasteboard |
 | `verify` | Runs `test`, Python report checks, then capture, overview, clipboard and onboarding suites serially |
 | `check` | Non-graphical lint, style, docs, guards, coverage and resource budgets |

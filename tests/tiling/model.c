@@ -49,7 +49,9 @@ static AXError readMock(AXUIElementRef ax, CFStringRef key, CFTypeRef *value) {
         return kAXErrorSuccess;
     }
     if (sampleWindow && ax == sampleWindow) {
-        if (CFEqual(key, CFSTR("AXFrame")))
+        if (CFEqual(key, kAXTitleAttribute))
+            *value = CFRetain(CFSTR("Trip Notes"));
+        else if (CFEqual(key, CFSTR("AXFrame")))
             *value = AXValueCreate(kAXValueCGRectType, &sampleFrame);
         else
             *value = CFRetain(kCFBooleanFalse);
@@ -94,6 +96,16 @@ int screens(CGRect *out) {
     if (screenCount >= 3)
         out[2] = CGRectMake(1000, 50, 1440, 900);
     return screenCount;
+}
+const char *windowBundle(pid_t pid) {
+    (void)pid;
+    return NULL;
+}
+static CGRect overlay;
+static bool isPreview;
+void updateTileOverlay(CGRect bounds, bool preview) {
+    overlay = bounds;
+    isPreview = preview;
 }
 void indicator(const char *s) { strlcpy(shown, s, sizeof shown); }
 void schedule(void) {
@@ -214,10 +226,13 @@ static void sessionTests(void) {
         assert(!consumeStartupSession() && !startupSession);
         assert(current == 0 && !spaces[0].initialized && !spaces[1].initialized);
     }
+    addWindow();
+    wins[5].routed = true;
+    wins[5].ws = 0;
     loadSession(data);
     assert(consumeStartupSession() && !startupSession);
     assert(!consumeStartupSession());
-    assert(current == 1 && selected() == 3);
+    assert(current == 1 && selected() == 3 && wins[5].ws == 0);
     assert(wins[0].ws == 1 && !wins[0].leaf && wins[1].ws == 0 && wins[1].floating);
     Node *root = &spaces[1].root;
     assert(checkTree(root, 1) == 3 && root->last == wins[2].leaf);
@@ -345,6 +360,102 @@ static void historyTests(void) {
     memset(spaces, 0, sizeof spaces);
     memset(&cfg, 0, sizeof cfg);
     puts("Ten-step undo/redo, repeats, branching, nested moves and window replacement passed");
+}
+static void gestureTests(void) {
+    assert(load(NULL, &cfg));
+    cfg.x = cfg.y = 0;
+    for (int i = 0; i < 3; i++)
+        addWindow();
+    layout();
+    recordFocus(0);
+    recordFocus(1);
+    recordFocus(2);
+    command("focus last");
+    assert(selected() == 1 && !editCount && CGRectEqualToRect(overlay, wins[1].last));
+    command("focus last");
+    assert(selected() == 2);
+    wins[1].minimized = true;
+    command("focus last");
+    assert(selected() == 0);
+    wins[1].minimized = false;
+    layout();
+    CGRect a = wins[0].last, b = wins[1].last, c = wins[2].last;
+    sampleWindow = wins[0].ax;
+    sampleFrame = a;
+    sampleFrame.size.width += 50;
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(CGRectGetMaxX(a), 150));
+    noteTileMotion(&wins[0]);
+    tilePointer(kCGEventLeftMouseUp, CGPointMake(CGRectGetMaxX(sampleFrame), 150));
+    assert(wins[0].last.size.width == a.size.width + 50 && wins[1].last.size.width == b.size.width - 50);
+    assert(CGRectEqualToRect(c, wins[2].last) && cursor == 1);
+    command("undo");
+    assert(CGRectEqualToRect(wins[0].last, a));
+    sampleFrame = CGRectOffset(a, 340, 200);
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(60, 20));
+    noteTileMotion(&wins[0]);
+    tilePointer(kCGEventLeftMouseDragged, CGPointMake(500, 300));
+    assert(isPreview && CGRectEqualToRect(overlay, b));
+    tilePointer(kCGEventLeftMouseUp, CGPointMake(500, 300));
+    assert(CGRectEqualToRect(wins[0].last, b) && CGRectEqualToRect(wins[1].last, a));
+    command("undo");
+    assert(CGRectEqualToRect(wins[0].last, a));
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(60, 20));
+    noteTileMotion(&wins[0]);
+    tilePointer(kCGEventLeftMouseDragged, CGPointMake(500, 790));
+    assert(isPreview && overlay.size.height == 400 && overlay.origin.y == 400);
+    tilePointer(kCGEventLeftMouseUp, CGPointMake(500, 790));
+    assert(wins[0].last.origin.y == 400 && wins[1].last.size.height == 400 && checkTree(&spaces[0].root, 0) == 3);
+    command("undo");
+    command("redo");
+    assert(wins[0].last.origin.y == 400);
+    wins[1].minimum.height = 370;
+    layout();
+    CGRect resized = wins[0].last;
+    resized.origin.y -= 100;
+    resized.size.height += 100;
+    commitTileDrag(&wins[0], resized, CGPointMake(180, 300));
+    assert(wins[1].last.size.height == 370 && wins[0].last.size.height == 430);
+    command("undo");
+    assert(wins[1].last.size.height == 400);
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(60, 420));
+    noteTileMotion(&wins[0]);
+    suspendWindowChecks(true);
+    assert(!drag.active && CGRectIsEmpty(overlay));
+    suspendWindowChecks(false);
+    cfg.dragTiles = false;
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(60, 420));
+    assert(!drag.active);
+    cfg.dragTiles = true;
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(60, 420));
+    noteTileMotion(&wins[0]);
+    sampleWindow = NULL;
+    drop(0);
+    tilePointer(kCGEventLeftMouseUp, CGPointMake(850, 300));
+    assert(n == 2 && checkTree(&spaces[0].root, 0) == 2);
+    while (n)
+        drop(n - 1);
+    cfg.ruleCount = 2;
+    cfg.rules[0] = (WindowRule){.app = "com.test", .title = "notes", .workspace = "dev", .layout = "floating"};
+    cfg.rules[1] = (WindowRule){.app = "com.test", .workspace = "2", .layout = "tiling"};
+    addWindow();
+    sampleWindow = wins[0].ax;
+    applyWindowRule(&wins[0], "com.other");
+    assert(!wins[0].routed && !wins[0].floating);
+    applyWindowRule(&wins[0], "com.test");
+    assert(wins[0].floating && wins[0].routed && wins[0].ws == space(&cfg, "dev"));
+    strcpy(cfg.rules[0].title, "missing");
+    addWindow();
+    sampleWindow = wins[1].ax;
+    applyWindowRule(&wins[1], "com.test");
+    assert(!wins[1].floating && wins[1].ws == 1);
+    sampleWindow = NULL;
+    while (n)
+        drop(n - 1);
+    managedFocus = false;
+    cursor = editCount = 0;
+    memset(spaces, 0, sizeof spaces);
+    memset(&cfg, 0, sizeof cfg);
+    puts("Window rules, last focus, border, drop previews, adjacent resize, swap, split and undo passed");
 }
 static void treeTests(void) {
     memset(spaces, 0, sizeof spaces);
@@ -1402,6 +1513,7 @@ int main(int argc, char **argv) {
     checkFullDiscovery();
     sessionTests();
     historyTests();
+    gestureTests();
     checkDiscovery();
     CGRect fallback;
     assert(frame(NULL, &fallback) && CGRectEqualToRect(fallback, CGRectMake(-300, 80, 200, 400)));

@@ -4,7 +4,11 @@
 // Reconcile only dirty windows, using the latest target even after a switch
 // or a close. A constrained app gets one correction until it matches again.
 static bool checkPending, redistributing, checksSuspended;
-void suspendWindowChecks(bool suspended) { checksSuspended = suspended; }
+void suspendWindowChecks(bool suspended) {
+    checksSuspended = suspended;
+    if (suspended)
+        cancelTileDrag();
+}
 
 static void checkLater(Window *w);
 static void layout(void);

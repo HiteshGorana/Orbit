@@ -17,6 +17,12 @@ static void checkLoad(const char *toml, bool expected) {
 
 int main(void) {
     const char *invalid[] = {"[broken",
+                             "focus-border-width=9" MAIN,
+                             "drag-tiles=42" MAIN,
+                             "[[window-rule]]\napp='com.test'" MAIN,
+                             "[[window-rule]]\napp='com.test'\nlayout='bad'" MAIN,
+                             "[[window-rule]]\napp='com.test'\nworkspace='-x'" MAIN,
+                             "[[window-rule]]\napp='com.test'\nlayout='tiling'\nunknown=true" MAIN,
                              "persistent-workspaces=['a','a']" MAIN,
                              "persistent-workspaces=['']" MAIN,
                              "accordion-padding=10000" MAIN,
@@ -42,6 +48,11 @@ int main(void) {
     checkLoad(MAIN "[mode.service.binding]\nalt-1='mode main'", true);
     assert(valid(&cfg, "resize width -10000"));
     assert(valid(&cfg, "swap --swap-focus --wrap-around right"));
+    checkLoad("focus-border-width=0\ndrag-tiles=false\n[[window-rule]]\napp='com.test'\ntitle='Doc'\nworkspace='dev'"
+              "\nlayout='floating'" MAIN,
+              true);
+    assert(!cfg.borderWidth && !cfg.dragTiles && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].workspace, "dev"));
     assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 50);
+    assert(cfg.borderWidth == 2 && cfg.dragTiles && !cfg.ruleCount && valid(&cfg, "focus last"));
     return 0;
 }

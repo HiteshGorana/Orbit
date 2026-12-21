@@ -21,3 +21,5 @@ void balance(Node *root);
 Node *adjacent(Node *leaf, bool vertical, bool positive);
 Node *edgeLeaf(Node *node, bool vertical, bool positive);
 void resizeNode(Node *leaf, const char *dimension, int delta);
+// Move a shared divider, respecting the two visible neighbours' minimum spans.
+bool resizeDivider(Node *leaf, bool vertical, bool trailing, double delta);
