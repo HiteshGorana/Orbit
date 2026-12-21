@@ -35,7 +35,11 @@ typedef struct {
     float peakRef;
     float pendingRms;
     double sampleAccum;
+    double lastDt;
+    float lastAttackAlpha;
+    float lastDecayAlpha;
     unsigned sampleCount;
+    bool active;
 } VoiceWaveform;
 
 void voiceWaveformReset(VoiceWaveform *wf);

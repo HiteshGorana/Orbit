@@ -18,6 +18,7 @@ Read the owner's include order before moving a function or adding a forward decl
 | `config/shortcuts.c` | Shortcut parsing and key names |
 | `clipboard/item.c` | Clipboard item lifetime, equality and search matching |
 | `voice/waveform.c` | Voice typing waveform DSP, history and Fn state machine |
+| `voice/Transcriber.swift` | macOS 26+ `SpeechAnalyzer`/`SpeechTranscriber` bridge (fallback `SFSpeechRecognizer`) |
 | `scratchpad/scratchpad.c` | Floating editor, menu bar icon and delayed saves |
 | `scratchpad/scratch_note.c` | Plain-text note storage and counts |
 | `onboarding/onboarding.c` | Setup UI, installation, permissions and practice |

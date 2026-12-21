@@ -14,17 +14,31 @@ void voiceWaveformReset(VoiceWaveform *wf) {
     memset(wf, 0, sizeof *wf);
     wf->noiseFloor = 0.008f;
     wf->peakRef = 0.08f;
+    wf->lastDt = -1.0;
 }
 
 float voiceRms(const float *samples, size_t count) {
     if (!samples || count == 0)
         return 0.0f;
-    double sum = 0.0;
-    for (size_t i = 0; i < count; i++) {
-        double s = samples[i];
-        sum += s * s;
+    // 4-lane float accumulation lets Clang vectorize cleanly on Apple Silicon NEON.
+    float s0 = 0.0f, s1 = 0.0f, s2 = 0.0f, s3 = 0.0f;
+    size_t i = 0;
+    for (; i + 4 <= count; i += 4) {
+        float a = samples[i];
+        float b = samples[i + 1];
+        float c = samples[i + 2];
+        float d = samples[i + 3];
+        s0 += a * a;
+        s1 += b * b;
+        s2 += c * c;
+        s3 += d * d;
     }
-    return (float)sqrt(sum / (double)count);
+    float sum = (s0 + s1) + (s2 + s3);
+    for (; i < count; i++) {
+        float v = samples[i];
+        sum += v * v;
+    }
+    return sqrtf(sum / (float)count);
 }
 
 void voiceWaveformPushRms(VoiceWaveform *wf, float rms) {
@@ -80,6 +94,17 @@ void voiceWaveformStep(VoiceWaveform *wf, double dt) {
     if (dt > 0.1)
         dt = 0.1;
 
+    // Fast path: stay flat at 0.0 without calling exp() when silent and already settled.
+    if (!wf->active && wf->pendingRms <= 0.0f) {
+        wf->sampleAccum += dt;
+        if (wf->sampleAccum >= VOICE_SAMPLE_INTERVAL) {
+            wf->sampleAccum -= floor(wf->sampleAccum / VOICE_SAMPLE_INTERVAL) * VOICE_SAMPLE_INTERVAL;
+            wf->sampleCount = 0;
+        }
+        return;
+    }
+
+    bool anyNonZero = false;
     wf->sampleAccum += dt;
     if (wf->sampleAccum >= VOICE_SAMPLE_INTERVAL) {
         int shifts = (int)(wf->sampleAccum / VOICE_SAMPLE_INTERVAL);
@@ -95,10 +120,24 @@ void voiceWaveformStep(VoiceWaveform *wf, double dt) {
             memmove(&wf->history[0], &wf->history[1], (VoiceBarCount - 1) * sizeof wf->history[0]);
             wf->history[VoiceBarCount - 1] = (s == 0) ? level : level * 0.85f;
         }
+        if (level > 0.0f)
+            anyNonZero = true;
+    } else if (wf->pendingRms > 0.0f) {
+        anyNonZero = true;
     }
 
-    float attackAlpha = (float)(1.0 - exp(-dt / VOICE_ATTACK_TAU));
-    float decayAlpha = (float)(1.0 - exp(-dt / VOICE_DECAY_TAU));
+    float attackAlpha, decayAlpha;
+    if (dt == wf->lastDt) {
+        attackAlpha = wf->lastAttackAlpha;
+        decayAlpha = wf->lastDecayAlpha;
+    } else {
+        attackAlpha = (float)(1.0 - exp(-dt / VOICE_ATTACK_TAU));
+        decayAlpha = (float)(1.0 - exp(-dt / VOICE_DECAY_TAU));
+        wf->lastDt = dt;
+        wf->lastAttackAlpha = attackAlpha;
+        wf->lastDecayAlpha = decayAlpha;
+    }
+
     for (int i = 0; i < VoiceBarCount; i++) {
         float target = wf->history[i];
         float cur = wf->display[i];
@@ -107,7 +146,10 @@ void voiceWaveformStep(VoiceWaveform *wf, double dt) {
         if (next < 0.002f && target == 0.0f)
             next = 0.0f;
         wf->display[i] = clamp01(next);
+        if (wf->display[i] > 0.0f || target > 0.0f)
+            anyNonZero = true;
     }
+    wf->active = anyNonZero;
 }
 
 float voiceBarHeight(const VoiceWaveform *wf, int index) {
