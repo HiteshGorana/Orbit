@@ -14,6 +14,8 @@ BEGIN {
         source[name] = files[i]
     }
     module["app"] = module["clipboard"] = module["pomodoro"] = "main"
+    shared["src/prompts/store.h"] = "main store"
+    module["prompts"] = "main"
     shared["src/scratchpad/scratch_note.h"] = "scratchpad scratch_note"
     module["scratchpad"] = "scratchpad"
     shared["src/scratchpad/scratchpad.h"] = "main scratchpad"
@@ -29,7 +31,7 @@ BEGIN {
     shared["src/config/shortcuts.h"] = "config shortcuts"
     shared["src/clipboard/item.h"] = "main item"
     shared["src/voice/waveform.h"] = "main waveform"
-    shared["src/shared/channel.h"] = "main onboarding scratch_note config_path"
+    shared["src/shared/channel.h"] = "main onboarding scratch_note config_path store"
     shared["src/shared/ui.h"] = "main capture onboarding capture_worker scratchpad"
     shared["src/shared/native.h"] = "main capture onboarding capture_worker scratchpad scratch_note item"
     shared["src/onboarding/onboarding.h"] = "main onboarding"

@@ -698,6 +698,7 @@ static void openRules(bool focused) {
     }
     switcherClosePanel(false);
     clipClosePanel(false);
+    pmClosePanel(false);
     clearKeysFrom(0);
     rulesUI.visible = true;
     rulesUI.replacing = false;

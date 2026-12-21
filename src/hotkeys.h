@@ -29,7 +29,7 @@ enum {
     ShiftPlus = ManualCount,
     KeySlots = ManualBase + ManualCount + 1
 };
-static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey;
+static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey, promptsKey;
 static EventHotKeyRef createRuleKey;
 static const Binding createRuleBinding = {
     .key = kVK_ANSI_R, .mods = controlKey | optionKey, .count = 1, .cmd = {"Create Rule for Focused Window"}};
@@ -40,6 +40,8 @@ static const Binding captureBinding = {
     .key = kVK_ANSI_X, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Capture Screenshot"}};
 static const Binding clipboardBinding = {
     .key = kVK_ANSI_V, .mods = controlKey | optionKey, .count = 1, .cmd = {"Clipboard History"}};
+static const Binding promptsBinding = {
+    .key = kVK_ANSI_P, .mods = controlKey | optionKey, .count = 1, .cmd = {"prompt-manager"}};
 static const struct {
     const Binding *binding;
     EventHotKeyRef *ref;
@@ -50,6 +52,7 @@ static const struct {
     {&scratchpadBinding, &scratchpadKey, "Scratchpad shortcut unavailable. Use the menu bar.\n"},
     {&switcherBinding, &switcherKey, "Workspace switcher shortcut unavailable. Use the menu bar.\n"},
     {&createRuleBinding, &createRuleKey, "Create rule shortcut unavailable. Use the menu bar.\n"},
+    {&promptsBinding, &promptsKey, "Prompt Manager shortcut unavailable. Use the menu bar.\n"},
 };
 
 enum { BuiltinCount = sizeof builtinKeys / sizeof *builtinKeys };
@@ -134,8 +137,12 @@ static bool bindMode(const Config *config, const char *name) {
         const Binding *b = &config->binds[i];
         if (strcmp(b->mode, name))
             continue;
-        for (int k = 0; k < BuiltinCount; k++)
+        for (int k = 0; k < BuiltinCount; k++) {
             usedBuiltin[k] |= b->key == builtinKeys[k].binding->key && b->mods == builtinKeys[k].binding->mods;
+            if (builtinKeys[k].binding == &promptsBinding)
+                for (int j = 0; j < b->count; j++)
+                    usedBuiltin[k] |= !strcmp(b->cmd[j], "prompt-manager");
+        }
         OSStatus err = registerShortcut(i, b->key, b->mods);
         if (err) {
             fprintf(stderr, "Shortcut registration failed: %s (%d)\n", b->cmd[0], (int)err);
@@ -176,7 +183,8 @@ static bool bindMode(const Config *config, const char *name) {
     return any;
 }
 static bool canRetryShortcuts(void) {
-    return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !captureRunning();
+    return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !pm.suspendedKeys &&
+           !captureRunning();
 }
 
 static void retryShortcuts(id self, SEL action, id sender) {
@@ -265,7 +273,8 @@ static id actionTitle(const char *cmd) {
                  {"reload-config", "Reload configuration"},
                  {"swap --wrap-around dfs-next", "Swap with next"},
                  {"swap --wrap-around dfs-prev", "Swap with previous window (wrap around)"},
-                 {"split opposite", "Opposite split"}};
+                 {"split opposite", "Opposite split"},
+                 {"prompt-manager", "Prompt Manager"}};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!strcmp(cmd, names[i].cmd))
             return STR(names[i].title);
@@ -322,6 +331,8 @@ static bool runBuiltin(const Binding *binding) {
         openRules(true);
     else if (binding == &captureBinding)
         captureAction(NULL, NULL, NULL);
+    else if (binding == &promptsBinding || (binding && binding->count == 1 && !strcmp(binding->cmd[0], "prompt-manager")))
+        togglePrompts();
     else
         return false;
     return true;

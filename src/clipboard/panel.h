@@ -146,6 +146,7 @@ static void toggleClipboard(void) {
     if (quitting || sessionLocked || captureRunning())
         return;
     switcherClosePanel(false);
+    pmClosePanel(false);
     clipCancelPaste();
     if (!clip.paused)
         clipScheduleCaptureIfChanged();

@@ -12,7 +12,7 @@ static void clearKeysFrom(int first);
 
 #include "clipboard/state.h"
 
-static const char *const clipDefaultHint = "↵ Paste   ⇧↵ Select   ⌘C Copy   ⌘P Pin   Tab Preview   ⌫ Delete   Esc";
+static const char *const clipDefaultHint = "↵ Paste  ⇧↵ Select  ⌘C Copy  ⌘P Pin  ⌘S Prompt  Tab Preview  ⌫ Del  Esc";
 
 static void clipLayoutPanel(void);
 static void clipClosePanel(bool restoreApp);

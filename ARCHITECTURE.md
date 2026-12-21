@@ -21,6 +21,7 @@ Read the owner's include order before moving a function or adding a forward decl
 | `voice/Transcriber.swift` | macOS 26+ `SpeechAnalyzer`/`SpeechTranscriber` bridge (fallback `SFSpeechRecognizer`) |
 | `scratchpad/scratchpad.c` | Floating editor, menu bar icon and delayed saves |
 | `scratchpad/scratch_note.c` | Plain-text note storage and counts |
+| `prompts/store.c` | Prompt Library CRUD, fuzzy search, variables, JSON persistence and import/export |
 | `onboarding/onboarding.c` | Setup UI, installation, permissions and practice |
 | `tiling/windows.c` | Window identity, desktop state, AX interactions and layout execution |
 | `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |

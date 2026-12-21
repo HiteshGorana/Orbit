@@ -25,6 +25,7 @@ static void stop(void) {
     stopClipboard();
     clipClosePanel(false);
     switcherClosePanel(false);
+    pmClosePanel(false);
     closeRules();
     scratchpadClose();
     stopMenuKeyTap();
@@ -46,6 +47,7 @@ static void quitNotice(id self, SEL action, id note) {
     closePomodoro();
     clipClosePanel(false);
     switcherClosePanel(false);
+    pmClosePanel(false);
     closeRules();
     scratchpadClose();
     stopClipboard();
@@ -270,6 +272,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       clipCancelPaste();
       clipClosePanel(false);
       switcherClosePanel(false);
+      pmClosePanel(false);
       closeRules();
       scratchpadClose();
       stopClipboard();

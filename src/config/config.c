@@ -43,6 +43,7 @@ bool valid(const Config *c, const char *cmd) {
                            "flatten-workspace-tree",
                            "close-all-windows-but-current",
                            "reload-config",
+                           "prompt-manager",
                            NULL};
     for (int i = 0; fixed[i]; i++)
         if (!strcmp(cmd, fixed[i]))

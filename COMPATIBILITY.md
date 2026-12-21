@@ -7,6 +7,7 @@ The `[mode.main.binding]` table must contain at least one shortcut. Bindings in 
 ## Window management
 
 - `focus last` selects the previous eligible window. Orbit registers Option + backtick in main mode unless a binding uses that key or command.
+- `prompt-manager` toggles Prompt Manager. Orbit registers `⌃⌥P` in main mode unless a binding uses that key or command.
 - Top-level `focus-border-width` accepts integers from 0 to 8 points and defaults to 2. Top-level `drag-tiles` accepts a boolean and defaults to true.
 - Up to 64 ordered `[[window-rule]]` tables are accepted. Each requires an exact `app` bundle ID (up to 255 bytes) and at least one of `workspace` (up to 31 bytes, no whitespace or leading hyphen) or `layout` (`floating` or `tiling`). Optional `title` is a case-insensitive substring up to 127 bytes. These fields are nonempty strings. Optional `enabled` is a boolean that defaults to true. Unknown rule keys are rejected. The native editor writes single-line fields under `[[window-rule]]` and leaves linked files untouched. See [examples](docs/configuration.md#window-rules).
 

@@ -60,6 +60,23 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
             clipTogglePin();
         return true;
     }
+    if (cmd && code == kVK_ANSI_S) {
+        if (!isRepeat && clip.selected >= 0 && clip.selected < clip.filteredCount) {
+            const ClipItem *it = &clip.items[clip.filtered[clip.selected]];
+            if (it->text && it->text[0] && it->kind != ClipKindImage && it->kind != ClipKindFile &&
+                it->kind != ClipKindDir && it->kind != ClipKindMulti) {
+                char *copy = strdup(it->text);
+                if (copy) {
+                    clipClosePanel(false);
+                    promptOpenNewWithContent("", copy);
+                    free(copy);
+                }
+            } else {
+                clipShowError("Select a text item to save as prompt");
+            }
+        }
+        return true;
+    }
     if ((code == kVK_Delete || code == kVK_ForwardDelete) && (cmd || emptyQuery)) {
         // Ignore held-key repeat so clearing a search never deletes history.
         if (!isRepeat)

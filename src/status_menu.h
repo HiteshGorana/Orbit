@@ -330,6 +330,8 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
+    class_addMethod(cls, sel_registerName("prompts:"), (IMP)promptsAction, "v@:@");
+    class_addMethod(cls, sel_registerName("saveSelectionPrompt:"), (IMP)saveSelectionPromptAction, "v@:@");
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
@@ -388,6 +390,8 @@ static void menu(void) {
     toolEntry(menu, target, "Workspace Switcher", "switcher:", "square.grid.2x2", " ", option);
     toolEntry(menu, target, "Capture Screenshot", "capture:", "camera.viewfinder", "x", shift | command);
     toolEntry(menu, target, "Clipboard History", "clipboard:", "clipboard", "v", control | option);
+    toolEntry(menu, target, "Prompt Manager", "prompts:", "text.bubble", "p", control | option);
+    toolEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:", "plus.bubble", NULL, 0);
     toolEntry(menu, target, "Scratchpad", "scratchpad:", "note.text", "n", control | option);
     id timerEntry = toolEntry(menu, target, "Pomodoro", "pomodoro:", "timer", NULL, 0);
     ONE(void, timerEntry, "setTag:", long, TimerVisible);

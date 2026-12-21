@@ -37,7 +37,7 @@ $(TRANSCRIBER): src/voice/Transcriber.swift Makefile
 	done
 	xcrun lipo -create $(OUT)/transcriber-arm64.o $(OUT)/transcriber-x86_64.o -output $@
 
-$(BIN) release-executable dev-executable clipboard-test clipboard-bench live-test latency framework-test lifecycle-test overview-test: $(HISTORY) $(TRANSCRIBER)
+$(BIN) release-executable dev-executable clipboard-test clipboard-bench live-test latency framework-test lifecycle-test overview-test prompts-ui-test: $(HISTORY) $(TRANSCRIBER)
 
 .PHONY: onboarding
 onboarding: local-build
@@ -121,8 +121,18 @@ clipboard-test:
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/clipboard/clipboard.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/clipboard-test
 	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/clipboard-test
 
-.PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test voice-test
-test: scratchpad-test item-test voice-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
+.PHONY: screenshot-unit-test onboarding-test tiling-test recovery-test config-test voice-test prompts-test prompts-ui-test
+test: scratchpad-test item-test voice-test prompts-test architecture-test screenshot-unit-test onboarding-test tiling-test recovery-test config-test
+
+prompts-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/prompts/store.c src/prompts/store.c -o $(OUT)/prompts-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/prompts-test
+
+prompts-ui-test:
+	mkdir -p $(OUT)
+	$(CC) $(FLAGS) -fsanitize=address,undefined tests/prompts/panel.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/prompts-ui-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/prompts-ui-test
 
 voice-test:
 	mkdir -p $(OUT)

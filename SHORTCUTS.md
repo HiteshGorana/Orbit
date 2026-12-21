@@ -15,6 +15,7 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |
+| Prompt Manager | `⌃ ⌥ P` |
 | Voice Typing | Hold `Fn` (double-tap for hands-free, `Esc` to cancel; toggle in menu bar) |
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
 | Switch to `dev` | `⌥ D` |
@@ -135,6 +136,25 @@ Recording is on by default. Toggle **Record Clipboard** in the menu bar to pause
 | Choose a numbered row (list only) | `1`–`8` (when search empty) or `⌘ 1`–`8` |
 | Copy the row or group without pasting | `⌘ C` |
 | Toggle pin | `⌘ P` |
+| Save selected text item as prompt | `⌘ S` |
 | Toggle full preview | `Tab` |
 | Delete selected | `Delete` / `Backspace` (when search empty) or `⌘ Delete` |
 | Leave preview, clear group, then close | `Esc` |
+
+## Prompt Manager (`⌃ ⌥ P`)
+
+Override the default shortcut in `[mode.main.binding]` with `prompt-manager`.
+
+| Action | Shortcut |
+| --- | --- |
+| Insert resolved prompt into previous app | `Return` |
+| Copy resolved prompt | `⌘ C` |
+| New prompt | `⌘ N` |
+| New / manage folders | `⌘ ⇧ N` |
+| Edit selected prompt | `⌘ E` |
+| Duplicate selected prompt | `⌘ D` |
+| Pin / unpin selected prompt | `⌘ P` |
+| Delete selected prompt or folder (inline confirm) | `⌘ Delete` |
+| Save prompt in editor | `⌘ S` |
+| Full preview (in library) / next field (in editor) | `Tab` |
+| Back or dismiss | `Esc` |

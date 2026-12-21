@@ -56,10 +56,14 @@ int screens(CGRect *out) {
 }
 
 static void switcherClosePanel(bool restoreApp);
+static void pmClosePanel(bool restoreApp);
+static void closeRules(void);
+static void promptOpenNewWithContent(const char *initialTitle, const char *initialContent);
 #include "clipboard.h"
 #include "voice/voice.h"
 #include "app/workspace_transition.h"
 #include "app/workspace_switcher.h"
+#include "prompts.h"
 static void refreshScratchpadBadge(void) {
     indicatorTitle[0] = 0;
     indicator(cfg.names[current]);
