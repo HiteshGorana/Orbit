@@ -42,10 +42,12 @@ Use Prompt Manager for templates that require selected text.
 
 Automatic expansion needs macOS Accessibility and keyboard listening access.
 After granting access, reopen Orbit. It stays off without access, during Secure Event Input,
-in identified secure text fields, and for IME input sources. It requires an editable
-Accessibility field with readable range and selection support. If the app cannot confirm
-the text or typing continues before verification, expansion can be skipped.
-Use manual insertion without cursor markers in unsupported editors. Avoid storing secrets in snippets.
+in identified secure text fields, and for IME input sources. In apps with editable
+Accessibility text attributes, Orbit verifies and replaces the trigger directly. In other apps
+such as terminals and custom editors, Orbit falls back to sending Backspace and Unicode
+keystrokes without writing the clipboard (no AX undo record in fallback mode). If the app
+cannot confirm the text or typing continues before verification, expansion can be skipped.
+Avoid storing secrets in snippets.
 
 The channel's local Application Support directory contains `prompts.json` and
 `prompts-draft.json` as plain text. The shared library holds up to 1,024 entries

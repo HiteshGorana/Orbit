@@ -17,7 +17,7 @@ static struct {
     AXObserverRef observer;
     AXUIElementRef field;
     pid_t pid;
-    bool layout, started;
+    bool layout, started, secure;
     uint64_t generation;
     ExpansionTarget form, undo;
     CFStringRef original;
@@ -68,10 +68,13 @@ static AXUIElementRef expansionFocus(pid_t pid) {
     CFTypeRef role = expansionAttr(field, kAXRoleAttribute);
     CFTypeRef sub = expansionAttr(field, kAXSubroleAttribute);
     Boolean editable = false;
+    bool isSecure = sub && CFEqual(sub, CFSTR("AXSecureTextField"));
+    if (isSecure)
+        expansion.secure = true;
     bool allowed =
         role && (CFEqual(role, kAXTextAreaRole) || CFEqual(role, kAXTextFieldRole) || CFEqual(role, kAXComboBoxRole)) &&
-        (!sub || !CFEqual(sub, CFSTR("AXSecureTextField"))) &&
-        AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute, &editable) == kAXErrorSuccess && editable;
+        !isSecure && AXUIElementIsAttributeSettable(field, kAXSelectedTextAttribute, &editable) == kAXErrorSuccess &&
+        editable;
     if (role)
         CFRelease(role);
     if (sub)
@@ -80,10 +83,12 @@ static AXUIElementRef expansionFocus(pid_t pid) {
         CFRelease(field);
         return NULL;
     }
+    expansion.secure = false;
     return field;
 }
 
 static void expansionRefreshFocus(void) {
+    expansion.secure = false;
     AXUIElementRef field = expansionFocus(expansion.pid);
     if (!field || !expansion.field || !CFEqual(field, expansion.field))
         expansionReset();
@@ -111,6 +116,7 @@ static void expansionDetach(void) {
     if (expansion.field)
         CFRelease(expansion.field);
     expansion.field = NULL;
+    expansion.secure = false;
     expansion.pid = 0;
 }
 
@@ -123,23 +129,22 @@ static void expansionActivate(void) {
     if (pid <= 0 || pid == getpid())
         return;
     expansion.pid = pid;
+    expansionRefreshFocus();
     if (AXObserverCreate(pid, expansionFocusChanged, &expansion.observer) != kAXErrorSuccess)
         return;
     AXUIElementRef application = AXUIElementCreateApplication(pid);
-    if (!application) {
-        expansionDetach();
+    if (!application)
         return;
-    }
     AXUIElementSetMessagingTimeout(application, 0.08);
     AXError err =
         AXObserverAddNotification(expansion.observer, application, kAXFocusedUIElementChangedNotification, NULL);
     CFRelease(application);
     if (err != kAXErrorSuccess) {
-        expansionDetach();
+        CFRelease(expansion.observer);
+        expansion.observer = NULL;
         return;
     }
     CFRunLoopAddSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(expansion.observer), kCFRunLoopCommonModes);
-    expansionRefreshFocus();
 }
 
 static bool expansionRange(AXUIElementRef field, CFRange *range) {
@@ -304,12 +309,102 @@ static void expansionInsert(ExpansionTarget *target, const char *resolved, size_
     expansionReplace(target, text, pos, false);
 }
 
+static void expansionPostKey(pid_t pid, CGKeyCode code) {
+    CGEventRef down = CGEventCreateKeyboardEvent(NULL, code, true);
+    CGEventRef up = CGEventCreateKeyboardEvent(NULL, code, false);
+    if (down && up) {
+        CGEventSetFlags(down, 0);
+        CGEventSetFlags(up, 0);
+        CGEventPostToPid(pid, down);
+        CGEventPostToPid(pid, up);
+    }
+    if (down)
+        CFRelease(down);
+    if (up)
+        CFRelease(up);
+}
+
+static void expansionPostChunk(pid_t pid, const UniChar *chars, CFIndex length) {
+    CGEventRef down = CGEventCreateKeyboardEvent(NULL, 0, true), up = CGEventCreateKeyboardEvent(NULL, 0, false);
+    if (down && up) {
+        CGEventSetFlags(down, 0);
+        CGEventSetFlags(up, 0);
+        CGEventKeyboardSetUnicodeString(down, length, chars);
+        CGEventKeyboardSetUnicodeString(up, length, chars);
+        CGEventPostToPid(pid, down);
+        CGEventPostToPid(pid, up);
+    }
+    if (down)
+        CFRelease(down);
+    if (up)
+        CFRelease(up);
+}
+
+// Espanso-style synthetic fallback for apps without editable AX text attributes (e.g. Herdr, terminals).
+static void expansionPostFallback(pid_t pid, CFStringRef text, size_t backspaces, CFIndex cursor, uint64_t generation) {
+    if (pid <= 0 || pid == getpid() || !text)
+        return;
+    CFIndex length = CFStringGetLength(text);
+    if (!length || length > PromptContentMax)
+        return;
+    for (size_t i = 0; i < backspaces; i++)
+        expansionPostKey(pid, kVK_Delete);
+    CFRetain(text);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (backspaces ? 14 : 0) * NSEC_PER_MSEC), dispatch_get_main_queue(),
+                   ^{
+                     if (generation == expansion.generation && !sessionLocked && !quitting &&
+                         !IsSecureEventInputEnabled() && MSG(pid_t, expansionApp(), "processIdentifier") == pid) {
+                         UniChar *chars = malloc((size_t)length * sizeof *chars);
+                         if (chars) {
+                             CFStringGetCharacters(text, CFRangeMake(0, length), chars);
+                             CFIndex i = 0;
+                             while (i < length) {
+                                 if (chars[i] == '\r' || chars[i] == '\n') {
+                                     if (chars[i] == '\r' && i + 1 < length && chars[i + 1] == '\n')
+                                         i++;
+                                     expansionPostKey(pid, kVK_Return);
+                                     i++;
+                                     continue;
+                                 }
+                                 CFIndex end = i;
+                                 while (end < length && end - i < 16 && chars[end] != '\r' && chars[end] != '\n') {
+                                     if (end + 1 < length && CFStringIsSurrogateHighCharacter(chars[end]) &&
+                                         CFStringIsSurrogateLowCharacter(chars[end + 1])) {
+                                         if (end + 2 - i > 16)
+                                             break;
+                                         end += 2;
+                                     } else
+                                         end++;
+                                 }
+                                 if (end > i)
+                                     expansionPostChunk(pid, chars + i, end - i);
+                                 i = end;
+                             }
+                             free(chars);
+                         }
+                         if (cursor >= 0 && cursor < length)
+                             for (CFIndex k = 0; k < length - cursor; k++)
+                                 expansionPostKey(pid, kVK_LeftArrow);
+                     }
+                     CFRelease(text);
+                   });
+}
+
+static size_t expansionUtf8Count(const char *s) {
+    size_t n = 0;
+    for (const unsigned char *p = (const unsigned char *)s; *p; p++)
+        if ((*p & 0xC0) != 0x80)
+            n++;
+    return n;
+}
+
 static void expansionManual(const char *resolved, size_t cursor) {
     pid_t pid = MSG(pid_t, pm.prevApp, "processIdentifier");
     CFStringRef text = CFRetain((CFStringRef)STR(resolved));
     CFIndex position = expansionCursor(resolved, cursor);
     pmClosePanel(true);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 70 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      expansion.secure = false;
       AXUIElementRef field = expansionFocus(pid);
       CFRange range;
       if (field && expansionRange(field, &range) && expansionPost(pid, text)) {
@@ -322,6 +417,8 @@ static void expansionManual(const char *resolved, size_t cursor) {
             CFRelease(text);
           });
       } else {
+          if (!field && !expansion.secure && pid > 0 && pid != getpid())
+              expansionPostFallback(pid, text, 0, position, expansion.generation);
           if (field)
               CFRelease(field);
           CFRelease(text);
@@ -336,8 +433,17 @@ static void expansionSubmit(const char *resolved, size_t cursor) {
     char *copy = strdup(resolved);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 70 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
       ExpansionTarget owned = target;
-      if (copy)
-          expansionInsert(&owned, copy, cursor);
+      if (copy) {
+          if (owned.field)
+              expansionInsert(&owned, copy, cursor);
+          else if (owned.expected && !expansion.secure && owned.pid > 0 &&
+                   MSG(pid_t, expansionApp(), "processIdentifier") == owned.pid) {
+              char expected[256] = "";
+              if (CFStringGetCString(owned.expected, expected, sizeof expected, kCFStringEncodingUTF8))
+                  expansionPostFallback(owned.pid, (CFStringRef)STR(copy), expansionUtf8Count(expected),
+                                        expansionCursor(copy, cursor), expansion.generation);
+          }
+      }
       free(copy);
       expansionClear(&owned);
     });
@@ -355,18 +461,66 @@ static bool expansionWordBoundary(AXUIElementRef field, CFIndex pos) {
            !CFCharacterSetIsCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric), c);
 }
 
-static void expansionMatch(int index, TriggerBuffer match, uint64_t generation) {
-    if (generation != expansion.generation || !expansion.field || pm.visible || captureRunning() || index < 0 ||
-        index >= pm.store.count)
+static void expansionMatch(int index, TriggerBuffer match, char prevChar, uint64_t generation) {
+    if (generation != expansion.generation || pm.visible || captureRunning() || index < 0 || index >= pm.store.count)
         return;
     PromptItem *it = &pm.store.items[index];
     id front = expansionApp();
+    pid_t frontPid = MSG(pid_t, front, "processIdentifier");
+    if (frontPid <= 0 || frontPid == getpid() || frontPid != expansion.pid)
+        return;
     if (!triggerAllows(&it->trigger, MSG(const char *, GET(front, "bundleIdentifier"), "UTF8String")))
         return;
+    // Re-check AX right before replacing so password fields stay blocked and supported fields use exact AX replace.
+    expansion.secure = false;
+    AXUIElementRef live = expansionFocus(frontPid);
+    if (expansion.secure) {
+        if (live)
+            CFRelease(live);
+        return;
+    }
+    CFStringRef expected = (CFStringRef)STR(match.bytes);
+    if (!live) {
+        if (it->trigger.flags & TriggerWord) {
+            unsigned char p = (unsigned char)prevChar;
+            if (p && (p == '_' || isalnum(p)))
+                return;
+        }
+        if (promptsNeedsInput(it->content)) {
+            expansionClear(&expansion.form);
+            expansion.form = (ExpansionTarget){.pid = frontPid, .expected = CFRetain(expected)};
+            pm.pendingIndex = index;
+            pmOpenInternal(false);
+            pmCommitPrompt(index, false, false);
+            return;
+        }
+        char date[64], tomorrow[64], clock[16];
+        expansionDates(date, tomorrow, clock);
+        size_t cursor = SIZE_MAX;
+        id clipText = strstr(it->content, "{{clipboard}}")
+                          ? ONE(id, pmCurrentPasteboard(), "stringForType:", id, STR("public.utf8-plain-text"))
+                          : NULL;
+        if (MSG(unsigned long, clipText, "length") > PromptContentMax)
+            return;
+        PromptVars vars = {.app = MSG(const char *, GET(front, "localizedName"), "UTF8String"),
+                           .date = date,
+                           .time = clock,
+                           .tomorrow = tomorrow,
+                           .cursor = &cursor,
+                           .clipboard = MSG(const char *, clipText, "UTF8String")};
+        char *text = promptsResolve(it->content, &vars, NULL);
+        if (text)
+            expansionPostFallback(frontPid, (CFStringRef)STR(text), expansionUtf8Count(match.bytes),
+                                  expansionCursor(text, cursor), generation);
+        free(text);
+        return;
+    }
+    if (expansion.field)
+        CFRelease(expansion.field);
+    expansion.field = live;
     CFRange caret;
     if (!expansionRange(expansion.field, &caret) || caret.length)
         return;
-    CFStringRef expected = (CFStringRef)STR(match.bytes);
     CFIndex n = CFStringGetLength(expected);
     if (caret.location < n ||
         ((it->trigger.flags & TriggerWord) && !expansionWordBoundary(expansion.field, caret.location - n)))
@@ -437,14 +591,16 @@ static CGEventRef expansionCharacter(CGEventRef event) {
     if (hit) {
         TriggerBuffer match = {0};
         size_t n = strlen(hit->key);
-        memcpy(match.bytes, expansion.buffer.bytes + expansion.buffer.length - n, n);
+        size_t start = expansion.buffer.length - n;
+        char prevChar = start > 0 ? expansion.buffer.bytes[start - 1] : 0;
+        memcpy(match.bytes, expansion.buffer.bytes + start, n);
         if (hit->flags & TriggerSpace)
             match.bytes[n] = ' ';
         int index = hit->item;
         expansionReset();
         uint64_t generation = expansion.generation;
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 12 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
-          expansionMatch(index, match, generation);
+          expansionMatch(index, match, prevChar, generation);
         });
     }
     return event;
@@ -461,8 +617,9 @@ static CGEventRef expansionKey(CGEventTapProxy proxy, CGEventType type, CGEventR
     }
     if (type == kCGEventKeyDown && CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) == getpid())
         return event;
-    if (type != kCGEventKeyDown || !expansion.layout || !expansion.field || pm.visible || clip.visible ||
-        sessionLocked || quitting || IsSecureEventInputEnabled() ||
+    if (type != kCGEventKeyDown || !expansion.layout ||
+        (!expansion.field && (expansion.secure || expansion.pid <= 0)) || pm.visible || clip.visible || sessionLocked ||
+        quitting || IsSecureEventInputEnabled() ||
         CGEventGetIntegerValueField(event, kCGEventSourceUnixProcessID) > 0 ||
         CGEventGetIntegerValueField(event, kCGKeyboardEventAutorepeat) ||
         (CGEventGetFlags(event) & (kCGEventFlagMaskControl | kCGEventFlagMaskCommand | kCGEventFlagMaskSecondaryFn))) {
