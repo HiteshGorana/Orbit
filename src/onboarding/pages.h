@@ -3,7 +3,7 @@
 static void renderWelcome(void) {
     picture(setup.view, indicatorImage(), CGRectMake(270, 251, 44, 44));
     centered("Welcome to " ORBIT_NAME, 216, 23, .3);
-    centered("Group windows into workspaces. Try it here without moving your windows.", 190, 14, 0);
+    centered("Workspaces, shortcuts, clipboard and screenshots from one menu bar app.", 190, 14, 0);
     welcomePreview();
     if (offerInstall()) {
         secondary("Use Here", Forward, 12);
@@ -15,19 +15,19 @@ static void renderWelcome(void) {
 static void configOption(bool starter) {
     bool selected = starter == setup.selectStarter;
     bool enabled = starter || setup.request.validFile;
-    CGRect frame = CGRectMake(44, starter ? 94 : 154, 496, starter ? 46 : 62);
-    id card = surface(setup.view, frame, 10, selected ? setupTint(.14) : uiInkColor(.035),
-                      selected ? setupColor("systemBlueColor") : setupColor("separatorColor"));
+    CGRect frame = CGRectMake(44, starter ? 94 : 154, 496, starter ? 46 : 64);
+    id card = surface(setup.view, frame, 6.5, selected ? setupTint(0.18) : uiInkColor(0.045),
+                      selected ? setupTint(0.40) : uiInkColor(0.08));
     const char *title = starter ? "Use recommended settings" : "Import configuration";
-    caption(setup.view, title, CGRectMake(95, starter ? 106 : 184, 310, 22), 15, .23);
+    caption(setup.view, title, CGRectMake(95, starter ? 106 : 186, 310, 22), 13.5, 0.23);
     char detail[128] = "";
     if (!starter) {
         if (enabled)
             snprintf(detail, sizeof detail, "%d workspaces · %d shortcuts", setup.fileSpaces, setup.fileBindings);
         else
             strlcpy(detail, ORBIT_NAME " couldn’t read this configuration.", sizeof detail);
-        caption(setup.view, detail, CGRectMake(95, 163, 286, 18), 13, -1);
-        id path = caption(setup.view, "", CGRectMake(371, 175, 154, 20), 12, -1);
+        caption(setup.view, detail, CGRectMake(95, 165, 220, 18), 12, -1);
+        id path = caption(setup.view, "", CGRectMake(305, 165, 218, 18), 11.5, -1);
         ONE(void, path, "setStringValue:", id,
             GET(STR(setup.request.configPath), "stringByAbbreviatingWithTildeInPath"));
         ONE(void, path, "setAlignment:", long, 2);
@@ -58,7 +58,7 @@ static void renderAccess(void) {
     setup.granted = setupHasAccess();
     centered("Allow window management", 230, 22, .3);
     centered(ORBIT_NAME " uses Accessibility to move and resize windows.", 199, 14, 0);
-    surface(setup.view, CGRectMake(116, 116, 352, 56), 12, uiInkColor(.045), setupColor("separatorColor"));
+    surface(setup.view, CGRectMake(116, 116, 352, 56), 8, uiInkColor(0.045), uiInkColor(0.10));
     symbol("accessibility", CGRectMake(136, 129, 30, 30), uiInkColor(1));
     caption(setup.view, setup.granted ? "Accessibility granted" : "Accessibility required",
             CGRectMake(185, 133, 223, 22), 15, .23);
@@ -75,31 +75,6 @@ static void renderAccess(void) {
     }
 }
 
-static void renderPractice(void) {
-    const Config *config = setup.request.config;
-    setup.spaces[0] = config->n ? config->names[0] : "1";
-    setup.spaces[1] = config->n > 1 ? config->names[1] : "2";
-    setup.keys[0] = practiceBinding(config, "workspace", setup.spaces[1]);
-    setup.keys[1] = practiceBinding(config, "move-node-to-workspace", setup.spaces[0]);
-    setup.keys[2] = practiceBinding(config, "workspace", setup.spaces[0]);
-    const char *titles[] = {"Switch workspaces", "Move a window", "Switch back"};
-    centered(titles[setup.step], 260, 22, .3);
-    const char *tips[] = {"Try the keys below or click Show Me. Your windows stay put.",
-                          "Send Terminal to the other workspace without switching to it.",
-                          "Terminal moved. Switch back to see all three windows."};
-    const Binding *binding = setup.keys[setup.step];
-    centered(binding && bindingKeyName(binding->key) ? tips[setup.step]
-                                                     : "Click Show Me to try this step without a shortcut.",
-             231, 14, 0);
-    workspacePreview(0);
-    workspacePreview(1);
-    if (setup.step == 1)
-        symbol("arrow.left", CGRectMake(300, 137, 32, 25), setupColor("systemBlueColor"));
-    practicePrompt();
-    secondary("Skip", Skip, 88);
-    primary("Show Me", Demonstrate);
-}
-
 static void updateTilingPreview(void) {
     ONE(void, setup.tilingLabel, "setStringValue:", id, STR(setup.result.automatic ? "Pause Tiling" : "Resume Tiling"));
 }
@@ -114,29 +89,27 @@ static void updateClipboardHint(void) {
 
 static void renderReady(void) {
     bool replay = setup.request.mode == SetupReplay;
-    centered("You’re ready to go.", setup.step == 3 ? 265 : 252, 22, .3);
-    if (setup.step == 3) {
-        char message[96];
-        snprintf(message, sizeof message, "All three windows are on workspace %s.", setup.spaces[0]);
-        centered(message, 238, 13, -1);
-    }
+    const char *space = setup.request.config->n ? setup.request.config->names[0] : "1";
+    centered("You’re ready to go.", 252, 22, .3);
     double x = replay ? 194 : 50;
-    surface(setup.view, CGRectMake(x + 10, 195, 84, 34), 17, uiInkColor(.06), uiInkColor(.28));
+    surface(setup.view, CGRectMake(x + 10, 195, 84, 34), 17, uiInkColor(0.06), uiInkColor(0.14));
     picture(setup.view, indicatorImage(), CGRectMake(x + 24, 203, 18, 18));
-    caption(setup.view, setup.spaces[0], CGRectMake(x + 51, 201, 35, 21), 15, .3);
-    surface(setup.view, CGRectMake(x, 86, 201, 101), 12, uiInkColor(.06), uiInkColor(.24));
-    setup.tilingLabel = caption(setup.view, "", CGRectMake(x + 34, 154, 155, 20), 13, 0);
+    caption(setup.view, space, CGRectMake(x + 51, 201, 35, 21), 15, .3);
+    surface(setup.view, CGRectMake(x, 86, 201, 104), 8, uiInkColor(0.045), uiInkColor(0.10));
+    caption(setup.view, "Workspace Switcher", CGRectMake(x + 16, 164, 170, 19), 12.5, 0);
+    setup.tilingLabel = caption(setup.view, "", CGRectMake(x + 16, 144, 170, 19), 12.5, 0);
     updateTilingPreview();
-    caption(setup.view, "Workspace Switcher", CGRectMake(x + 34, 129, 162, 20), 13, 0);
-    uiDivider(setup.view, CGRectMake(x + 12, 121, 177, 1));
-    caption(setup.view, "Welcome to " ORBIT_NAME "…", CGRectMake(x + 34, 94, 162, 20), 13, 0);
+    caption(setup.view, "Application Rules…", CGRectMake(x + 16, 124, 170, 19), 12.5, 0);
+    setupBox(setup.view, CGRectMake(x + 12, 117, 177, 1), 0, uiInkColor(0.07), NULL, 0);
+    caption(setup.view, "Capture Screenshot", CGRectMake(x + 16, 93, 170, 19), 12.5, 0);
+    setup.tracks[0] = setup.tracks[1] = setup.tracks[2] = NULL;
     if (!replay) {
-        uiDivider(setup.view, CGRectMake(286, 86, 1, 143));
+        setupBox(setup.view, CGRectMake(286, 86, 1, 143), 0, uiInkColor(0.07), NULL, 0);
         if (ORBIT_INSTALLABLE && CLS("SMAppService"))
-            setupSwitch("Start at login", Login, 201, setup.result.login);
-        setupSwitch("Enable automatic tiling", Automatic, 165, setup.result.automatic);
-        setupSwitch("Save clipboard history", SaveClipboard, 126, setup.result.saveClipboard);
-        setup.clipboardHint = caption(setup.view, "", CGRectMake(320, 102, 250, 20), 13, -1);
+            setup.tracks[0] = setupSwitch("Start at login", Login, 201, setup.result.login);
+        setup.tracks[1] = setupSwitch("Enable automatic tiling", Automatic, 165, setup.result.automatic);
+        setup.tracks[2] = setupSwitch("Save clipboard history", SaveClipboard, 126, setup.result.saveClipboard);
+        setup.clipboardHint = caption(setup.view, "", CGRectMake(312, 102, 240, 20), 12, -1);
         updateClipboardHint();
     }
     centered(isPreview() ? "Preview only. Start " ORBIT_NAME " closes this window without saving."
@@ -146,7 +119,7 @@ static void renderReady(void) {
 }
 
 static void setupFooter(void) {
-    uiDivider(setup.view, CGRectMake(20, FooterHeight, SetupWidth - 40, 1));
+    setupBox(setup.view, CGRectMake(0, FooterHeight, SetupWidth, 1), 0, uiInkColor(0.07), NULL, 0);
     bool replay = setup.request.mode == SetupReplay;
     if (setup.page != Welcome && setup.request.mode != SetupAccessOnly)
         secondary("‹  Back", Back, 6);
@@ -154,17 +127,15 @@ static void setupFooter(void) {
         secondary(replay ? "Close" : "Quit", Cancel, 6);
     if (setup.request.mode == SetupAccessOnly)
         return;
-    int access = 1 + (setup.request.configPath != NULL);
-    int practice = replay ? 1 : access + setup.showAccessStep;
-    int current = setup.page == Ready           ? practice + 3
-                  : setup.page == Practice      ? practice + setup.step
-                  : setup.page == Access        ? access
+    bool showConfig = setup.request.configPath != NULL && !replay;
+    int count = 2 + showConfig + setup.showAccessStep;
+    int current = setup.page == Welcome         ? 0
                   : setup.page == Configuration ? 1
-                                                : 0;
-    int count = practice + 4;
+                  : setup.page == Access        ? 1 + showConfig
+                                                : count - 1;
     for (int i = 0; i < count; i++) {
-        double x = SetupWidth / 2. - 4 + (i - (count - 1) / 2.) * 16;
-        surface(setup.view, CGRectMake(x, 18, 8, 8), 4, i == current ? setupColor("systemBlueColor") : uiInkColor(.25),
+        double x = SetupWidth / 2. - 3 + (i - (count - 1) / 2.) * 13;
+        surface(setup.view, CGRectMake(x, 19, 6, 6), 3, i == current ? setupColor("systemBlueColor") : uiInkColor(0.22),
                 NULL);
     }
 }
@@ -172,15 +143,11 @@ static void setupFooter(void) {
 static void setupPage(enum SetupPage page) {
     stopAccessTimer();
     // Keep access-only recovery explicit before restarting window management.
-    if (page == Access && setup.request.mode != SetupAccessOnly) {
-        if (setupHasAccess()) {
-            page = setup.resumeReady ? Ready : Practice;
-            setup.resumeReady = false;
-        } else
-            setup.showAccessStep = true;
-    }
-    if (page == Practice && setup.page != Practice && setup.page != Ready)
-        setup.step = 0;
+    if (page == Access && setup.request.mode != SetupAccessOnly && setupHasAccess()) {
+        page = Ready;
+        setup.resumeReady = false;
+    } else if (page == Access && setup.request.mode != SetupAccessOnly)
+        setup.showAccessStep = true;
     setup.page = page;
     ONE(void, setup.window, "setDefaultButtonCell:", id, NULL);
     MSG(void, setup.view, "removeFromSuperview");
@@ -195,9 +162,6 @@ static void setupPage(enum SetupPage page) {
         break;
     case Access:
         renderAccess();
-        break;
-    case Practice:
-        renderPractice();
         break;
     case Ready:
         renderReady();

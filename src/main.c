@@ -155,7 +155,8 @@ int main(int argc, char **argv) {
     bool resumeSetup = argc == 2 && !strcmp(argv[1], "--continue-setup");
     bool previewSetup = argc == 2 && !strcmp(argv[1], "--preview-onboarding");
     if (argc > 1 && !check && !smoke && !resumeSetup && !previewSetup) {
-        fprintf(stderr, "Usage: Orbit [--check-config [file]]\n");
+        fprintf(stderr,
+                "Usage: Orbit [--check-config [file] | --check-menu | --preview-onboarding | --continue-setup]\n");
         return 1;
     }
     const char *home = getenv("HOME");

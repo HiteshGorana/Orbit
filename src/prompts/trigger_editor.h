@@ -41,13 +41,14 @@ static void pmMakeTriggerEditor(id parent) {
     }
     pmRefreshRuleFields();
     pm.advancedBtn = pmMakeFlatButton(CGRectZero, "Advanced…", "pmAdvanced:", 12, uiInkColor(.72));
+    ONE(void, pm.advancedBtn, "setAlignment:", long, 2);
     ONE(void, parent, "addSubview:", id, pm.advancedBtn);
     const char *options[] = {"Match case", "Whole word", "After Space", "Disabled"};
     for (int i = 0; i < 4; i++) {
         id button = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
             (id)CLS("NSButton"), sel_registerName("checkboxWithTitle:target:action:"), STR(options[i]), pm.target,
             sel_registerName("pmRuleChange:"));
-        ONE(void, button, "setFrame:", CGRect, CGRectMake(14 + i * 110, PmEditorBodyH - 40, 110, 22));
+        ONE(void, button, "setFrame:", CGRect, CGRectMake(16 + i * 107, PmEditorBodyH - 40, 106, 22));
         ONE(void, button, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11.5));
         ONE(void, parent, "addSubview:", id, button);
         pm.options[i] = button;

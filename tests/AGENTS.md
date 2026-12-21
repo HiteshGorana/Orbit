@@ -21,7 +21,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `prompts-ui-test` | Foreground Prompt Manager panel, variable pills, inline editor, folders, draft restore, `{{input}}`, clipboard `⌘S` handoff and insertion |
 | `history-test` | Disposable SQLite database and key, crash recovery, authenticated reads, lazy image restore and expiry |
 | `item-test` | Clipboard UTF-8, equality and partial snapshot cleanup without a panel |
-| `onboarding-test` | Starter and imported practice bindings without opening setup |
+| `onboarding-test` | Translocated app-copy matching and shortcut-consume guard without opening setup |
 | `tiling-test` | Isolated tree and geometry checks, then simulated windows, application rules, drag gestures, shortcuts and session restore |
 | `recovery-test` | Disposable recovery IPC and failure delivery |
 | `screenshot-unit-test` | All seven focused screenshot checks in the next two rows |

@@ -22,7 +22,7 @@ Read the owner's include order before moving a function or adding a forward decl
 | `scratchpad/scratchpad.c` | Floating editor, menu bar icon and delayed saves |
 | `scratchpad/scratch_note.c` | Plain-text note storage and counts |
 | `prompts/store.c` | Prompt Library CRUD, fuzzy search, variables, JSON persistence and import/export |
-| `onboarding/onboarding.c` | Setup UI, installation, permissions and practice |
+| `onboarding/onboarding.c` | Setup UI, installation and permissions |
 | `tiling/windows.c` | Window identity, desktop state, AX interactions and layout execution |
 | `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |
 | `tiling/layout/layout_constraints.c` | Minimum sizes, tile geometry and resize spans |
@@ -62,9 +62,9 @@ a starter configuration without overwriting the user's TOML.
 
 A first launch with an invalid file can still offer defaults. A returning user
 who has lost Accessibility access gets the access-only flow with an explicit Continue button.
-First launch skips already granted access and advances to practice when permission arrives.
-If access is lost at Finish, granting it again restores the final choices. Back retraces
-practice one step at a time and skips completed permission prompts. Canceling setup exits
+First launch skips already granted access and advances to the ready screen when permission arrives.
+If access is lost at Finish, granting it again restores the final choices. Back returns to configuration
+or welcome and skips completed permission prompts. Canceling setup exits
 before manager startup. Accepted first-launch choices travel in `SetupResult`
 until recovery starts. The manager applies the clipboard choice before building the menu
 so its checkmark and storage worker agree, then commits the remaining choices in `saveSetup`. This avoids marking setup complete when

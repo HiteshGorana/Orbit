@@ -9,6 +9,7 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
     if (code == kVK_Escape) {
         if (clip.preview) {
             clip.preview = false;
+            clipResetHint();
             clipLayoutPanel();
             if (clip.listView)
                 ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
@@ -44,6 +45,7 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
         if (!isRepeat && clip.filteredCount > 0) {
             clip.userMoved = true;
             clip.preview = !clip.preview;
+            clipResetHint();
             clipLayoutPanel();
             if (clip.listView)
                 ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);

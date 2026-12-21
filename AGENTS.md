@@ -39,7 +39,7 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 | Capture, editing and export | `capture_worker.h`, `screenshots/capture.c`, `screenshots/toolbar/` | [Screenshots](src/screenshots/AGENTS.md) |
 | Clipboard recording and panel | `clipboard.h`, `clipboard/search.h`, `clipboard/panel.h` | [Clipboard](src/clipboard/AGENTS.md) |
 | Configuration and shortcuts | `config/config.c`, `config/rule_file.h`, `app/rules_window.h`, `app/rule_sheet.h`, `config/shortcuts.c`, `hotkeys.h` | [Configuration](ARCHITECTURE.md#configuration-and-setup) |
-| Setup and permissions | `onboarding/pages.h`, `onboarding/practice.h`, `onboarding/access.h` | [Setup](ARCHITECTURE.md#configuration-and-setup) |
+| Setup and permissions | `onboarding/pages.h`, `onboarding/access.h` | [Setup](ARCHITECTURE.md#configuration-and-setup) |
 | Text Expander and prompts | `prompts.h`, `prompts/` | [Prompts](ARCHITECTURE.md#prompts-and-text-expansion) |
 | Scratchpad | `scratchpad/scratchpad.c`, `scratchpad/scratch_note.c` | [Scratchpad](ARCHITECTURE.md#scratchpad) |
 | Timer and shared controls | `app/orbit_panel.h`, `pomodoro.h`, `pomodoro/`, `shared/` | [UI](ARCHITECTURE.md#native-ui) |

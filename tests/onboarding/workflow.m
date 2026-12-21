@@ -61,20 +61,7 @@ static void walkthrough(void) {
     click(@"Continue");
     checkTitle(@"Allow window management", 230, 273);
     click(@"Simulate Access");
-    checkTitle(@"Switch workspaces", 260, 193);
-    click(@"‹  Back");
-    checkTitle(@"Choose your settings", 245, 211);
-    click(@"Continue");
-    checkTitle(@"Switch workspaces", 260, 193);
-    click(@"Show Me");
-    checkTitle(@"Move a window", 260, 152);
-    click(@"‹  Back");
-    checkTitle(@"Switch workspaces", 260, 193);
-    click(@"Show Me");
-    click(@"Show Me");
-    checkTitle(@"Switch back", 260, 122);
-    click(@"Show Me");
-    checkTitle(@"You’re ready to go.", 265, 184);
+    checkTitle(@"You’re ready to go.", 252, 184);
     NSSwitch *save = nil;
     for (NSView *view in page().subviews)
         if ([view isKindOfClass:NSSwitch.class] && [view.accessibilityLabel isEqual:@"Save clipboard history"])
@@ -83,8 +70,8 @@ static void walkthrough(void) {
     save.state = NSControlStateValueOff;
     [save sendAction:save.action to:save.target];
     click(@"‹  Back");
-    checkTitle(@"Switch back", 260, 122);
-    click(@"Skip");
+    checkTitle(@"Choose your settings", 245, 211);
+    click(@"Continue");
     checkTitle(@"You’re ready to go.", 252, 184);
     click(@"Start Orbit");
 }
@@ -113,7 +100,6 @@ int main(void) {
             if (result.accepted)
                 assert(!result.saveClipboard);
             assert(!onboardingHandlesKey(NULL) && !NSApp.modalWindow);
-            assert(practiceBinding(&config, "move-node-to-workspace", "2"));
         }
     }
     return 0;

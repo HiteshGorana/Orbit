@@ -21,13 +21,10 @@ typedef struct {
     bool saveClipboard;
 } SetupResult;
 
-// Returned binding belongs to config and is valid until reload.
-const Binding *practiceBinding(const Config *config, const char *commandName, const char *name);
-
-// Runs on the main thread. A configuration choice loads the supplied config for the tutorial.
+// Runs on the main thread. A configuration choice loads the supplied config for the session.
 // The caller decides whether to persist choices and start the manager.
 SetupResult runOnboarding(SetupRequest request);
-// Consume global shortcuts during replay, including those unrelated to practice.
+// Consume global shortcuts while setup is open.
 bool onboardingHandlesKey(const Binding *binding);
 
 bool matchingTranslocatedCopy(const char *sourcePath, const char *destinationPath);

@@ -56,18 +56,37 @@ static void geometry(void) {
 static int focusFailures;
 static void focused(int i) {
     AXUIElementRef system = AXUIElementCreateSystemWide();
-    bool front = eq(system, kAXFocusedApplicationAttribute, wins[i].application);
-    CFRelease(system);
+    CFTypeRef frontApp = NULL;
+    AXError frontErr = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, &frontApp);
+    bool front = frontApp && CFEqual(frontApp, wins[i].application);
     CFTypeRef value = readAttr(wins[i].application, kAXFocusedWindowAttribute);
     int index = value ? find(value, wins[i].pid) : -1;
     if (!front || index != i || selected() != i) {
+        pid_t frontPid = 0;
+        if (frontApp && CFGetTypeID(frontApp) == AXUIElementGetTypeID())
+            AXUIElementGetPid(frontApp, &frontPid);
+        bool laterFront = false;
+        AXError laterErr = kAXErrorSuccess;
+        if (!front) {
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.15, false);
+            CFTypeRef retry = NULL;
+            laterErr = AXUIElementCopyAttributeValue(system, kAXFocusedApplicationAttribute, &retry);
+            laterFront = retry && CFEqual(retry, wins[i].application);
+            if (retry)
+                CFRelease(retry);
+        }
         CGWindowID wid = 0;
         if (value && CFGetTypeID(value) == AXUIElementGetTypeID())
             _AXUIElementGetWindow(value, &wid);
-        printf("Focus mismatch expected=%d id=%u selected=%d front=%d AX=%d id=%u main=%d\n", i, wins[i].id, selected(),
-               front, index, wid, eq(wins[i].application, kAXMainWindowAttribute, wins[i].ax));
+        printf("Focus mismatch expected=%d id=%u pid=%d selected=%d front=%d err=%d frontPid=%d later=%d laterErr=%d "
+               "AX=%d id=%u main=%d\n",
+               i, wins[i].id, wins[i].pid, selected(), front, (int)frontErr, frontPid, laterFront, (int)laterErr, index,
+               wid, eq(wins[i].application, kAXMainWindowAttribute, wins[i].ax));
         focusFailures++;
     }
+    if (frontApp)
+        CFRelease(frontApp);
+    CFRelease(system);
     if (value)
         CFRelease(value);
 }

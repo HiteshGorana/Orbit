@@ -10,7 +10,9 @@ static void clipShowError(const char *msg) {
 static void clipResetHint(void) {
     if (!clip.hintLabel)
         return;
-    const char *hint = clip.marked ? "⇧↑↓ Range   •   ⇧↵ Toggle   •   ⌘C Copy   •   Esc Clear" : clipDefaultHint;
+    const char *hint = clip.preview  ? "↵ Paste   •   Tab/Esc Back"
+                       : clip.marked ? "⇧↑↓ Range   •   ⇧↵ Toggle   •   ⌘C Copy   •   Esc Clear"
+                                     : clipDefaultHint;
     ONE(void, clip.hintLabel, "setStringValue:", id, STR(hint));
     ONE(void, clip.hintLabel, "setTextColor:", id, uiInkColor(.45));
 }

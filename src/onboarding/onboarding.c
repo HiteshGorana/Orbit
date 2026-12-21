@@ -7,21 +7,8 @@
 #include <sys/wait.h>
 extern char **environ;
 
-const Binding *practiceBinding(const Config *config, const char *commandName, const char *name) {
-    char commandText[160];
-    int length = snprintf(commandText, sizeof commandText, "%s %s", commandName, name);
-    if (length < 0 || (size_t)length >= sizeof commandText)
-        return NULL;
-    for (int i = 0; i < config->count; i++) {
-        const Binding *b = &config->binds[i];
-        if (!strcmp(b->mode, "main") && b->count == 1 && !strcmp(b->cmd[0], commandText))
-            return b;
-    }
-    return NULL;
-}
-
 static id app;
-enum SetupPage { Welcome, Configuration, Access, Practice, Ready };
+enum SetupPage { Welcome, Configuration, Access, Ready };
 enum SetupAction {
     InstallOrbit,
     Forward,
@@ -30,8 +17,6 @@ enum SetupAction {
     Existing,
     ApplyConfiguration,
     Settings,
-    Demonstrate,
-    Skip,
     Finish,
     Cancel,
     Login,
@@ -39,44 +24,40 @@ enum SetupAction {
     SaveClipboard
 };
 static struct {
-    id window, target, view, timer, icons[3], cards[2], radios[2], tilingLabel, clipboardHint;
+    id window, target, view, timer, icons[3], cards[2], radios[2], tracks[3], tilingLabel, clipboardHint;
     enum SetupPage page;
     SetupRequest request;
     SetupResult result;
     bool granted, simulatedInstall, selectStarter, resumeReady, showAccessStep;
-    int step, fileSpaces, fileBindings;
-    const Binding *keys[3];
-    const char *spaces[2];
+    int fileSpaces, fileBindings;
 } setup;
 
 static bool isPreview(void) { return setup.request.mode == SetupPreview; }
 static void setupPage(enum SetupPage page);
 
+bool onboardingHandlesKey(const Binding *binding) {
+    (void)binding;
+    return setup.window != NULL;
+}
+
 #include "onboarding/installation.h"
 #include "onboarding/access.h"
 #include "onboarding/controls.h"
 #include "onboarding/previews.h"
-#include "onboarding/practice.h"
 #include "onboarding/pages.h"
 
 static enum SetupPage afterWelcome(void) {
     if (setup.request.mode == SetupReplay)
-        return Practice;
+        return Ready;
     return setup.request.configPath ? Configuration : Access;
 }
 
 static enum SetupPage previousPage(void) {
     switch (setup.page) {
     case Ready:
-        if (setup.step == 3)
-            setup.step--;
-        return Practice;
-    case Practice:
-        if (setup.step > 0) {
-            setup.step--;
-            return Practice;
-        }
-        return setup.request.configPath ? Configuration : Welcome;
+        if (setup.request.configPath && setup.request.mode != SetupReplay)
+            return Configuration;
+        return Welcome;
     case Access:
         return setup.request.configPath ? Configuration : Welcome;
     default:
@@ -100,7 +81,7 @@ static void chooseSetup(id self, SEL selector, id sender) {
             setupPage(afterWelcome());
         else if (setupHasAccess()) {
             if (setup.request.mode != SetupAccessOnly)
-                setupPage(Practice);
+                setupPage(Ready);
             else {
                 setup.result.accepted = true;
                 MSG(void, app, "stopModal");
@@ -118,9 +99,8 @@ static void chooseSetup(id self, SEL selector, id sender) {
         for (int i = 0; i < 2; i++) {
             bool selected = i == setup.selectStarter;
             ONE(void, setup.radios[i], "setState:", long, selected);
-            ONE(void, setup.cards[i], "setFillColor:", id, selected ? setupTint(.14) : uiInkColor(.035));
-            ONE(void, setup.cards[i], "setBorderColor:", id,
-                setupColor(selected ? "systemBlueColor" : "separatorColor"));
+            ONE(void, setup.cards[i], "setFillColor:", id, selected ? setupTint(0.18) : uiInkColor(0.045));
+            ONE(void, setup.cards[i], "setBorderColor:", id, selected ? setupTint(0.40) : uiInkColor(0.08));
         }
         break;
     case ApplyConfiguration:
@@ -135,27 +115,30 @@ static void chooseSetup(id self, SEL selector, id sender) {
     case Settings: {
         if (isPreview()) {
             setup.granted = true;
-            setupPage(Access);
+            setupPage(Ready);
             break;
         }
         requestAccess();
         break;
     }
-    case Skip:
-        setupPage(Ready);
-        break;
-    case Demonstrate:
-        advancePractice();
-        break;
     case Login:
         setup.result.login = MSG(long, sender, "state") == 1;
+        if (setup.tracks[0])
+            ONE(void, setup.tracks[0], "setFillColor:", id,
+                setupColor(setup.result.login ? "systemBlueColor" : "systemGrayColor"));
         break;
     case Automatic:
         setup.result.automatic = MSG(long, sender, "state") == 1;
+        if (setup.tracks[1])
+            ONE(void, setup.tracks[1], "setFillColor:", id,
+                setupColor(setup.result.automatic ? "systemBlueColor" : "systemGrayColor"));
         updateTilingPreview();
         break;
     case SaveClipboard:
         setup.result.saveClipboard = MSG(long, sender, "state") == 1;
+        if (setup.tracks[2])
+            ONE(void, setup.tracks[2], "setFillColor:", id,
+                setupColor(setup.result.saveClipboard ? "systemBlueColor" : "systemGrayColor"));
         updateClipboardHint();
         break;
     case Finish:
@@ -179,6 +162,12 @@ static BOOL setupShouldClose(id self, SEL selector, id sender) {
     MSG(void, app, "abortModal");
     return NO;
 }
+static void setupPerformClose(id self, SEL selector, id sender) {
+    (void)self;
+    (void)selector;
+    (void)sender;
+    MSG(void, app, "abortModal");
+}
 SetupResult runOnboarding(SetupRequest request) {
     if (setup.window)
         return (SetupResult){0};
@@ -199,12 +188,21 @@ SetupResult runOnboarding(SetupRequest request) {
                         __OBJC_BOOL_IS_BOOL ? "B@:@" : "c@:@");
         objc_registerClassPair(cls);
     }
+    Class panelCls = CLS("OrbitSetupPanel");
+    if (!panelCls) {
+        panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitSetupPanel", 0);
+        class_addMethod(panelCls, sel_registerName("canBecomeKeyWindow"), (IMP)setupCanBecomeKey, "c@:");
+        class_addMethod(panelCls, sel_registerName("canBecomeMainWindow"), (IMP)setupCanBecomeKey, "c@:");
+        class_addMethod(panelCls, sel_registerName("performClose:"), (IMP)setupPerformClose, "v@:@");
+        objc_registerClassPair(panelCls);
+    }
     setup.target = GET(cls, "new");
     setup.window = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
-        GET(CLS("NSWindow"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"),
-        CGRectMake(0, 0, SetupWidth, SetupHeight + TitleHeight), 3 | (1UL << 15), 2, NO); // Full-size content view
-    setupGlass();
-    ONE(void, setup.window, "setTitle:", id, STR(isPreview() ? ORBIT_NAME " — Preview" : ORBIT_NAME));
+        GET((id)panelCls, "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"),
+        CGRectMake(0, 0, SetupWidth, SetupHeight + TitleHeight), 1UL << 7, 2, NO);
+    const char *winTitle = isPreview() ? ORBIT_NAME " — Preview" : ORBIT_NAME;
+    setupGlass(winTitle);
+    ONE(void, setup.window, "setTitle:", id, STR(winTitle));
     ONE(void, setup.window, "setReleasedWhenClosed:", BOOL, NO);
     ONE(void, setup.window, "setDelegate:", id, setup.target);
     if (request.mode == SetupAfterInstall)
@@ -213,9 +211,7 @@ SetupResult runOnboarding(SetupRequest request) {
         setupPage(request.mode == SetupAccessOnly ? Access : Welcome);
     MSG(void, setup.window, "center");
     ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
-    id monitor = monitorPracticeKeys();
     ONE(long, app, "runModalForWindow:", id, setup.window);
-    ONE(void, CLS("NSEvent"), "removeMonitor:", id, monitor);
     stopAccessTimer();
     ONE(void, setup.window, "setDelegate:", id, NULL);
     MSG(void, setup.window, "close");

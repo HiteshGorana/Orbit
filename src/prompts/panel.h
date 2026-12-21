@@ -112,7 +112,7 @@ typedef struct {
     unsigned long length;
 } PmRange;
 
-static const char *const pmLibraryHint = "↵ Insert   ⌘C Copy   ⌘E Edit   ⌘N New";
+static const char *const pmLibraryHint = "↵ Insert  ⌘C Copy  ⌘E Edit  ⌘N New  Tab Preview  Esc";
 static const char *const pmEmptyHint = "↵ New   ⌘⇧N Folders   Esc Close";
 static const char *const pmNoMatchHint = "↵ Create from Search   Esc Clear";
 static const char *const pmPreviewHint = "↵ Insert   ⌘C Copy   ⌘E Edit   Tab / Esc Back";
@@ -351,8 +351,21 @@ static void pmRefreshLayerColors(void) {
           ONE(void, pm.editorTitle, "setTextColor:", id, uiInkColor(0.94));
       if (pm.editorStatus)
           ONE(void, pm.editorStatus, "setTextColor:", id, uiInkColor(0.48));
-      if (pm.foldersField)
+      if (pm.foldersField) {
           ONE(void, pm.foldersField, "setTextColor:", id, uiInkColor(0.92));
+          id fl = GET(pm.foldersField, "layer");
+          if (fl) {
+              ONE(void, fl, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.06), "CGColor"));
+              ONE(void, fl, "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.12), "CGColor"));
+          }
+      }
+      if (pm.foldersAddBtn) {
+          id al = GET(pm.foldersAddBtn, "layer");
+          if (al) {
+              ONE(void, al, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, orbitPanelBlue(0.18), "CGColor"));
+              ONE(void, al, "setBorderColor:", CGColorRef, MSG(CGColorRef, orbitPanelBlue(0.35), "CGColor"));
+          }
+      }
       if (pm.foldersBackBtn)
           ONE(void, pm.foldersBackBtn, "setContentTintColor:", id, uiInkColor(0.62));
       if (pm.fullPreviewMeta)
@@ -366,7 +379,7 @@ static void pmRefreshLayerColors(void) {
       if (pm.inputScroll) {
           id box = GET(pm.inputScroll, "superview");
           if (box && box != pm.inputWrap) {
-              ONE(void, GET(box, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
+              ONE(void, GET(box, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.18), "CGColor"));
               ONE(void, GET(box, "layer"), "setBackgroundColor:", CGColorRef,
                   MSG(CGColorRef,
                       ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16),
@@ -966,7 +979,7 @@ static void pmLayoutPanel(void) {
     } else if (pm.page == PmPagePreview) {
         ONE(void, pm.fullPreviewWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
     } else if (pm.page == PmPageEditor) {
-        ONE(void, pm.editorSaveBtn, "setTitle:", id, STR(pm.snippets ? "Save  ⌘S" : "Save Prompt  ⌘S"));
+        ONE(void, pm.editorSaveBtn, "setTitle:", id, STR(pm.snippets ? "Save ⌘S" : "Save Prompt ⌘S"));
         ONE(void, pm.editorTitle, "setPlaceholderString:", id, STR(pm.snippets ? "Snippet name…" : "Prompt title…"));
         pmRuleLayout(bodyH);
         ONE(void, pm.editorWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
@@ -2952,8 +2965,12 @@ static void pmEnsurePanel(void) {
     id fField = ONE(id, GET(CLS("NSTextField"), "alloc"), "initWithFrame:", CGRect,
                     CGRectMake(16, PmFoldersBodyH - 38, PmW - 134, 24));
     ONE(void, fField, "setPlaceholderString:", id, STR("New folder name…"));
+    ONE(void, fField, "setBezeled:", BOOL, NO);
     ONE(void, fField, "setBordered:", BOOL, NO);
     ONE(void, fField, "setDrawsBackground:", BOOL, NO);
+    ONE(void, fField, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(fField, "layer"), "setCornerRadius:", double, 5.);
+    ONE(void, GET(fField, "layer"), "setBorderWidth:", double, 1.);
     ONE(void, fField, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 13.0));
     ONE(void, fField, "setTextColor:", id, uiInkColor(0.92));
     ONE(void, fField, "setFocusRingType:", long, 1);
@@ -2961,6 +2978,9 @@ static void pmEnsurePanel(void) {
 
     id fAddBtn = pmMakeFlatButton(CGRectMake(PmW - 114, PmFoldersBodyH - 38, 52, 24), "Add", "pmFoldersAdd:", 12.0,
                                   GET(CLS("NSColor"), "systemBlueColor"));
+    ONE(void, fAddBtn, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(fAddBtn, "layer"), "setCornerRadius:", double, 5.);
+    ONE(void, GET(fAddBtn, "layer"), "setBorderWidth:", double, 1.);
     ONE(void, fWrap, "addSubview:", id, fAddBtn);
     id fBackBtn = pmMakeFlatButton(CGRectMake(PmW - 58, PmFoldersBodyH - 38, 44, 24), "Done", "pmFoldersBack:", 12.0,
                                    uiInkColor(0.62));
@@ -2991,14 +3011,14 @@ static void pmEnsurePanel(void) {
         ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmEditorFootH, PmW, PmInputBodyH));
     ONE(void, inWrap, "setHidden:", BOOL, YES);
     ONE(void, fx, "addSubview:", id, inWrap);
-    id inLabel = panelLabel(inWrap, STR("Enter value for {{input}}:"), CGRectMake(16, PmInputBodyH - 30, PmW - 32, 18),
-                            uiInkColor(0.65), 11.5);
+    id inLabel = panelLabel(inWrap, STR("Type value for {{input}} (↵ insert, ⇧↵ newline):"),
+                            CGRectMake(16, PmInputBodyH - 30, PmW - 32, 18), uiInkColor(0.65), 11.5);
     id inBox =
         ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(12, 10, PmW - 24, PmInputBodyH - 46));
     ONE(void, inBox, "setWantsLayer:", BOOL, YES);
     ONE(void, GET(inBox, "layer"), "setCornerRadius:", double, 8.0);
     ONE(void, GET(inBox, "layer"), "setBorderWidth:", double, 0.5);
-    ONE(void, GET(inBox, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
+    ONE(void, GET(inBox, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.18), "CGColor"));
     ONE(void, GET(inBox, "layer"), "setBackgroundColor:", CGColorRef,
         MSG(CGColorRef, ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16),
             "CGColor"));
@@ -3016,13 +3036,13 @@ static void pmEnsurePanel(void) {
     ONE(void, hint, "setAlignment:", long, 1);
     ONE(void, fx, "addSubview:", id, hint);
 
-    id edCancel = pmMakeFlatButton(CGRectZero, "Esc  Cancel", "pmEditorCancel:", 12.0, uiInkColor(0.58));
+    id edCancel = pmMakeFlatButton(CGRectZero, "Esc Cancel", "pmEditorCancel:", 12.0, uiInkColor(0.58));
     id edDiscard =
         pmMakeFlatButton(CGRectZero, "Discard", "pmEditorDiscard:", 11.5, GET(CLS("NSColor"), "systemOrangeColor"));
     id edKeep = pmMakeFlatButton(CGRectZero, "Keep Draft", "pmEditorKeepDraft:", 11.5, uiInkColor(0.80));
-    id edSave = pmMakePrimaryButton(CGRectZero, "Save Prompt  ⌘S", "pmEditorSave:");
-    id inCancel = pmMakeFlatButton(CGRectZero, "Esc  Back", "pmInputCancel:", 12.0, uiInkColor(0.58));
-    id inConfirm = pmMakePrimaryButton(CGRectZero, "Insert  ↵", "pmInputConfirm:");
+    id edSave = pmMakePrimaryButton(CGRectZero, "Save Prompt ⌘S", "pmEditorSave:");
+    id inCancel = pmMakeFlatButton(CGRectZero, "Esc Back", "pmInputCancel:", 12.0, uiInkColor(0.58));
+    id inConfirm = pmMakePrimaryButton(CGRectZero, "Insert ↵", "pmInputConfirm:");
     ONE(void, fx, "addSubview:", id, edCancel);
     ONE(void, fx, "addSubview:", id, edDiscard);
     ONE(void, fx, "addSubview:", id, edKeep);

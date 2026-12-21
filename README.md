@@ -152,13 +152,13 @@ make all SIGN_IDENTITY=-
 open build/Orbit.app
 ```
 
-For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local** after edits with separate settings and notes. For repeat builds, see [signing and development](docs/development.md#build-and-test). To try the tutorial without managing real windows, replace the last command with `make onboarding SIGN_IDENTITY=-`.
+For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local** after edits with separate settings and notes. For repeat builds, see [signing and development](docs/development.md#build-and-test). To preview onboarding without managing real windows, replace the last command with `make onboarding SIGN_IDENTITY=-`.
 
 ### First launch
 
 1. Quit other window managers before starting window management. If prompted, choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
 2. Orbit starts with recommended settings. If it finds an [Orbit configuration](COMPATIBILITY.md), you can import it or keep the defaults. Your file stays unchanged.
-3. If prompted, turn on Orbit in **System Settings → Privacy & Security → Accessibility**. Practice starts automatically once access is granted. Try the displayed keys, click **Show Me** or choose **Skip**.
+3. If prompted, turn on Orbit in **System Settings → Privacy & Security → Accessibility**. Setup advances to the ready screen once access is granted.
 4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.
 
 Press **Option + Space** to see your workspaces. Click the workspace number in the menu bar to **Pause Tiling**, replay **Welcome to Orbit…** or quit.

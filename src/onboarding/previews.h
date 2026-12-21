@@ -17,12 +17,9 @@ static void lineDetail(id view, double x, double y, double width) {
 static id miniature(int index, CGRect frame, bool focused) {
     id view = setupSubview(setup.view, "NSView", frame);
     double w = frame.size.width, h = frame.size.height;
-    surface(view, CGRectMake(0, 0, w, h), 8, focused ? setupTint(.15) : uiInkColor(.075),
-            focused ? setupColor("systemBlueColor") : setupColor("separatorColor"));
-    surface(view, CGRectMake(1, h - 13, w - 2, 12), 5, uiInkColor(.055), NULL);
-    const char *lights[] = {"systemRedColor", "systemYellowColor", "systemGreenColor"};
-    for (int i = 0; i < 3; i++)
-        surface(view, CGRectMake(7 + i * 8, h - 9, 5, 5), 2.5, setupColor(lights[i]), NULL);
+    surface(view, CGRectMake(0, 0, w, h), 8, focused ? setupTint(0.18) : uiInkColor(0.05),
+            focused ? setupTint(0.40) : uiInkColor(0.10));
+    surface(view, CGRectMake(1, h - 13, w - 2, 12), 5, uiInkColor(0.045), NULL);
     bool compact = w < 150;
     double icon = w < 90 ? 12 : compact ? 16 : 23;
     id image = previewIcon(index);
@@ -62,32 +59,5 @@ static void welcomePreview(void) {
         ONE(void, view, "setWantsLayer:", BOOL, YES);
         ((void (*)(id, SEL, id, id))objc_msgSend)(GET(view, "layer"), sel_registerName("addAnimation:forKey:"),
                                                   animation, STR("tile"));
-    }
-}
-static void workspacePreview(int index) {
-    bool active = index == (setup.step != 0);
-    double x = index ? 337 : 37;
-    double width = index ? 210 : 258;
-    surface(setup.view, CGRectMake(x, 110, width, 106), 11, active ? setupTint(.14) : uiInkColor(.035),
-            active ? setupColor("systemBlueColor") : setupColor("separatorColor"));
-    char title[80];
-    snprintf(title, sizeof title, "Workspace %s", setup.spaces[index]);
-    id label = caption(setup.view, title, CGRectMake(x + 13, 185, width - 45, 20), 13, .23);
-    if (active) {
-        ONE(void, label, "setAccessibilityValue:", id, STR("Active workspace"));
-        symbol("checkmark.circle.fill", CGRectMake(x + width - 29, 188, 15, 15), setupColor("systemBlueColor"));
-    }
-    if (!index) {
-        if (setup.step == 2) {
-            for (int i = 0; i < 3; i++)
-                miniature(i, CGRectMake(x + 7 + i * 83, 120, 78, 58), i == 2);
-        } else {
-            miniature(0, CGRectMake(x + 11, 120, 114, 58), false);
-            miniature(1, CGRectMake(x + 133, 120, 114, 58), false);
-        }
-    } else if (setup.step != 2) {
-        miniature(2, CGRectMake(x + 14, 120, 118, 58), setup.step == 1);
-    } else {
-        caption(setup.view, "Empty", CGRectMake(x + 14, 138, 164, 20), 13, -1);
     }
 }

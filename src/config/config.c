@@ -103,21 +103,36 @@ static int number(toml_table_t *t, const char *key, int fallback) {
 }
 static bool windowOptions(toml_table_t *t, Config *c) {
     c->borderWidth = number(t, "focus-border-width", 2);
-    toml_datum_t drag = toml_bool_in(t, "drag-tiles");
-    if (c->borderWidth < 0 || c->borderWidth > 8 || (!drag.ok && toml_key_exists(t, "drag-tiles")))
+    if (c->borderWidth < 0 || c->borderWidth > 8) {
+        fprintf(stderr, "focus-border-width must be between 0 and 8\n");
         return false;
+    }
+    toml_datum_t drag = toml_bool_in(t, "drag-tiles");
+    if (!drag.ok && toml_key_exists(t, "drag-tiles")) {
+        fprintf(stderr, "drag-tiles must be a boolean\n");
+        return false;
+    }
     c->dragTiles = !drag.ok || drag.u.b;
     toml_array_t *rules = toml_array_in(t, "window-rule");
-    if (!rules)
-        return !toml_key_exists(t, "window-rule");
+    if (!rules) {
+        if (toml_key_exists(t, "window-rule")) {
+            fprintf(stderr, "window-rule must be an array of tables\n");
+            return false;
+        }
+        return true;
+    }
     c->ruleCount = toml_array_nelem(rules);
-    if (c->ruleCount > 64)
+    if (c->ruleCount > 64) {
+        fprintf(stderr, "window-rule supports at most 64 entries\n");
         return false;
+    }
     for (int i = 0; i < c->ruleCount; i++) {
         toml_table_t *table = toml_table_at(rules, i);
         WindowRule *r = &c->rules[i];
-        if (!table || !take(toml_string_in(table, "app"), r->app, sizeof r->app))
+        if (!table || !take(toml_string_in(table, "app"), r->app, sizeof r->app)) {
+            fprintf(stderr, "window-rule[%d] requires a non-empty app string\n", i);
             return false;
+        }
         for (int j = 0;; j++) {
             const char *key = toml_key_in(table, j);
             if (!key)
@@ -126,25 +141,37 @@ static bool windowOptions(toml_table_t *t, Config *c) {
                 continue;
             if (!strcmp(key, "enabled")) {
                 toml_datum_t value = toml_bool_in(table, key);
-                if (!value.ok)
+                if (!value.ok) {
+                    fprintf(stderr, "window-rule[%d].enabled must be a boolean\n", i);
                     return false;
+                }
                 r->disabled = !value.u.b;
             } else if (!strcmp(key, "title")) {
-                if (!take(toml_string_in(table, key), r->title, sizeof r->title))
+                if (!take(toml_string_in(table, key), r->title, sizeof r->title)) {
+                    fprintf(stderr, "window-rule[%d].title must be a valid string\n", i);
                     return false;
+                }
             } else if (!strcmp(key, "layout")) {
                 if (!take(toml_string_in(table, key), r->layout, sizeof r->layout) ||
-                    (strcmp(r->layout, "floating") && strcmp(r->layout, "tiling")))
+                    (strcmp(r->layout, "floating") && strcmp(r->layout, "tiling"))) {
+                    fprintf(stderr, "window-rule[%d].layout must be \"floating\" or \"tiling\"\n", i);
                     return false;
+                }
             } else if (!strcmp(key, "workspace")) {
                 if (!take(toml_string_in(table, key), r->workspace, sizeof r->workspace) || r->workspace[0] == '-' ||
-                    strpbrk(r->workspace, " \t\r\n"))
+                    strpbrk(r->workspace, " \t\r\n")) {
+                    fprintf(stderr, "window-rule[%d].workspace must be a valid workspace name\n", i);
                     return false;
-            } else
+                }
+            } else {
+                fprintf(stderr, "unknown window-rule key: %s\n", key);
                 return false;
+            }
         }
-        if (!*r->workspace && !*r->layout)
+        if (!*r->workspace && !*r->layout) {
+            fprintf(stderr, "window-rule[%d] requires workspace or layout\n", i);
             return false;
+        }
     }
     return true;
 }
