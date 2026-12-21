@@ -13,6 +13,18 @@ Default to [Orbit Local](docs/development.md#development-channel) for developmen
 - Use `make all` for Stable when the task needs that identity.
   A push to main runs CI. Push or publish a Stable release only when requested.
 
+## Mandatory UI design review
+
+Before implementing **any UI change**, read [DESIGN.md](DESIGN.md) and inspect the approved
+visual references in source. Follow Workspace Switcher for panels and workspace badges,
+Clipboard Manager for search, lists and shortcut hints, and Screenshot Toolbar for grouped
+tools and palettes. Identify the closest component and reuse its implementation, metrics
+and interaction states. Do not invent replacement styling or redesign unrelated surfaces.
+
+Follow the verification checklist in DESIGN.md and report any checks skipped. Existing
+launch and test approval rules still apply. Update DESIGN.md alongside approved changes to
+shared patterns. Keep audit findings separate from design requirements.
+
 ## Before editing
 
 Read the relevant guide below, including when the entry point lives outside its directory.
