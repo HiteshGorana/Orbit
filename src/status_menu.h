@@ -321,6 +321,8 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
+    class_addMethod(cls, sel_registerName("snippets:"), (IMP)snippetAction, "v@:@");
+    class_addMethod(cls, sel_registerName("undoExpansion:"), (IMP)expansionUndo, "v@:@");
     class_addMethod(cls, sel_registerName("prompts:"), (IMP)promptsAction, "v@:@");
     class_addMethod(cls, sel_registerName("saveSelectionPrompt:"), (IMP)saveSelectionPromptAction, "v@:@");
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
@@ -386,6 +388,8 @@ static void menu(void) {
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     toolEntry(menu, target, "Capture Screenshot", "capture:", "x", shift | command);
     toolEntry(menu, target, "Clipboard History", "clipboard:", "v", control | option);
+    toolEntry(menu, target, "Text Expander", "snippets:", "s", control | option);
+    menuEntry(menu, target, "Undo Last Expansion", "undoExpansion:");
     toolEntry(menu, target, "Prompt Manager", "prompts:", "p", control | option);
     menuEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:");
     toolEntry(menu, target, "Scratchpad", "scratchpad:", "n", control | option);

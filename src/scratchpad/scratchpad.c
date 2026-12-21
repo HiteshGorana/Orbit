@@ -204,6 +204,28 @@ static void scratchMenuCopy(id self, SEL cmd, id sender) {
                                               STR("public.utf8-plain-text"));
 }
 
+static void (*scratchSnippet)(const char *);
+void scratchpadSetSnippetHandler(void (*handler)(const char *)) { scratchSnippet = handler; }
+
+static void scratchSaveSnippet(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    (void)sender;
+    if (!scratchSnippet || !scratch.textView)
+        return;
+    id text = GET(scratch.textView, "string");
+    CFRange selection = MSG(CFRange, scratch.textView, "selectedRange");
+    if (selection.length)
+        text = ONE(id, text, "substringWithRange:", CFRange, selection);
+    const char *utf8 = MSG(const char *, text, "UTF8String");
+    char *copy = utf8 ? strdup(utf8) : NULL;
+    if (copy && *copy) {
+        scratchClose(false);
+        scratchSnippet(copy);
+    }
+    free(copy);
+}
+
 static void scratchMenuClear(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
@@ -232,9 +254,8 @@ static void scratchMoreClick(id self, SEL cmd, id sender) {
     const struct {
         const char *title, *sel;
     } items[] = {
-        {"Copy All", "scratchpadCopy:"},
-        {"Clear Note", "scratchpadClear:"},
-        {NULL, NULL},
+        {"Save as Snippet…", "scratchSaveSnippet:"}, {"Copy All", "scratchpadCopy:"},
+        {"Clear Note", "scratchpadClear:"},          {NULL, NULL},
         {"Hide Scratchpad", "scratchpadHide:"},
     };
     for (size_t i = 0; i < sizeof items / sizeof *items; i++) {
@@ -271,6 +292,7 @@ static void scratchBuildPanel(void) {
         delCls = objc_allocateClassPair(CLS("NSObject"), "OrbitScratchpadDelegate", 0);
         class_addMethod(delCls, sel_registerName("textDidChange:"), (IMP)scratchTextDidChange, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadMore:"), (IMP)scratchMoreClick, "v@:@");
+        class_addMethod(delCls, sel_registerName("scratchSaveSnippet:"), (IMP)scratchSaveSnippet, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadCopy:"), (IMP)scratchMenuCopy, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadClear:"), (IMP)scratchMenuClear, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadHide:"), (IMP)scratchMenuHide, "v@:@");

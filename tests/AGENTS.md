@@ -15,6 +15,8 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `test` | Architecture and the seven feature targets below, including a signed build |
 | `config-test` | Signed CLI plus sanitizer checks for malformed TOML, bounds, rule saves, stale edits and reload |
 | `scratchpad-test` | Temporary note files, UTF-8 counts, size limits and failed reads and writes |
+| `expander-bench` | Isolated trigger checks and sorted index measurements at four scales |
+| `expander-profile` | Foreground AppKit fixture with a temporary home, private pasteboard and a permission-dependent event tap for idle measurements |
 | `prompts-test` | Prompt store CRUD, folders, fuzzy search, variables, preview, atomic JSON persistence, drafts and JSON/Markdown/text import/export |
 | `prompts-ui-test` | Foreground Prompt Manager panel, variable pills, inline editor, folders, draft restore, `{{input}}`, clipboard `⌘S` handoff and insertion |
 | `history-test` | Disposable SQLite database and key, crash recovery, authenticated reads, lazy image restore and expiry |

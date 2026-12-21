@@ -3,9 +3,10 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <time.h>
+#include "prompts/trigger.h"
 
 enum {
-    PromptMaxItems = 512,
+    PromptMaxItems = 1024,
     PromptMaxFolders = 64,
     PromptIdLen = 37,
     PromptTitleMax = 128,
@@ -43,6 +44,7 @@ typedef struct {
     char icon[PromptIconMax];
     char *content;
     size_t contentLen;
+    TriggerRule trigger;
     bool pinned;
     int64_t createdAt;
     int64_t updatedAt;
@@ -51,6 +53,7 @@ typedef struct {
 } PromptItem;
 
 typedef struct {
+    TriggerRule trigger;
     bool active;
     char targetId[PromptIdLen]; // empty for new prompt draft
     char title[PromptTitleMax];
@@ -74,13 +77,21 @@ typedef struct {
     PromptSection section;
 } PromptMatch;
 
+typedef struct PromptAnswer {
+    char *name, *value;
+    struct PromptAnswer *next;
+} PromptAnswer;
+
 typedef struct {
+    const PromptAnswer *answers;
     const char *selection;
     const char *clipboard;
     const char *date;
     const char *time;
     const char *app;
     const char *input;
+    const char *tomorrow;
+    size_t *cursor;
 } PromptVars;
 
 typedef enum {
@@ -98,6 +109,7 @@ void promptsDraftFree(PromptDraft *d);
 int promptsVarCount(void);
 const PromptVar *promptsVarAt(int index);
 const PromptVar *promptsVarFind(const char *name, size_t len);
+char *promptsNextInput(const char *content, const PromptAnswer *answers);
 bool promptsNeedsInput(const char *content);
 char *promptsResolve(const char *content, const PromptVars *vars, size_t *outLen);
 void promptsFormatDateTime(time_t now, char *dateOut, size_t dateSize, char *timeOut, size_t timeSize);

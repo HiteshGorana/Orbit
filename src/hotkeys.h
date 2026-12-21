@@ -30,7 +30,9 @@ enum {
     KeySlots = ManualBase + ManualCount + 1
 };
 static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey, promptsKey;
-static EventHotKeyRef createRuleKey;
+static EventHotKeyRef createRuleKey, snippetKey;
+static const Binding snippetBinding = {
+    .key = kVK_ANSI_S, .mods = controlKey | optionKey, .count = 1, .cmd = {"Text Expander"}};
 static const Binding createRuleBinding = {
     .key = kVK_ANSI_R, .mods = controlKey | optionKey, .count = 1, .cmd = {"Create Rule for Focused Window"}};
 static const Binding switcherBinding = {.key = kVK_Space, .mods = optionKey, .count = 1, .cmd = {"Workspace Switcher"}};
@@ -52,6 +54,7 @@ static const struct {
     {&scratchpadBinding, &scratchpadKey, "Scratchpad shortcut unavailable. Use the menu bar.\n"},
     {&switcherBinding, &switcherKey, "Workspace switcher shortcut unavailable. Use the menu bar.\n"},
     {&createRuleBinding, &createRuleKey, "Create rule shortcut unavailable. Use the menu bar.\n"},
+    {&snippetBinding, &snippetKey, "Text Expander shortcut unavailable. Use the menu bar.\n"},
     {&promptsBinding, &promptsKey, "Prompt Manager shortcut unavailable. Use the menu bar.\n"},
 };
 
@@ -331,6 +334,8 @@ static bool runBuiltin(const Binding *binding) {
         openRules(true);
     else if (binding == &captureBinding)
         captureAction(NULL, NULL, NULL);
+    else if (binding == &snippetBinding)
+        pmToggleLibrary(true);
     else if (binding == &promptsBinding || (binding && binding->count == 1 && !strcmp(binding->cmd[0], "prompt-manager")))
         togglePrompts();
     else

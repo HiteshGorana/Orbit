@@ -15,6 +15,7 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |
+| Text Expander | `⌃ ⌥ S` |
 | Prompt Manager | `⌃ ⌥ P` |
 | Voice Typing | Hold `Fn` (double-tap for hands-free, `Esc` to cancel; toggle in menu bar) |
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
@@ -136,12 +137,15 @@ Recording is on by default. Toggle **Record Clipboard** in the menu bar to pause
 | Choose a numbered row (list only) | `1`–`8` (when search empty) or `⌘ 1`–`8` |
 | Copy the row or group without pasting | `⌘ C` |
 | Toggle pin | `⌘ P` |
+| Save selected text item as snippet | `⌘ ⇧ S` |
 | Save selected text item as prompt | `⌘ S` |
 | Toggle full preview | `Tab` |
 | Delete selected | `Delete` / `Backspace` (when search empty) or `⌘ Delete` |
 | Leave preview, clear group, then close | `Esc` |
 
 ## Prompt Manager (`⌃ ⌥ P`)
+
+[Text Expander](docs/text-expander.md) opens the same library with `⌃ ⌥ S` and uses the keys below.
 
 Override the default shortcut in `[mode.main.binding]` with `prompt-manager`.
 

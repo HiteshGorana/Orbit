@@ -190,6 +190,20 @@ A copy can contain several items with several
 formats each. Paste restoration depends on completeness and continued ownership
 of the pasteboard generation. Delayed paste also depends on the active application.
 
+## Prompts and text expansion
+
+The manager loads the channel's prompt store at startup. Prompt Manager and Text Expander
+share its JSON, drafts, folders, resolver and lazy AppKit panel. An enabled alias adds a
+sorted entry in `prompts/trigger.c`. Edits to trigger settings and removal of items invalidate
+the index. Text edits and usage updates do not. No enabled aliases means no expansion tap.
+
+`prompts/expansion.h` owns a main-run-loop listen-only tap and a focus observer for the
+active app. The tap matches bounded suffixes and schedules work only on a hit. Activation,
+focus, layout and incompatible input changes invalidate pending matches. Deferred work
+checks Accessibility ranges before posting literal Unicode to the target PID. Verification
+of the resulting text precedes cursor movement and undo. Lock clears the observer and
+undo record. Scratchpad passes selected text through a manager callback.
+
 ## Scratchpad
 
 The manager creates the panel on first use and retains it while hidden. The main

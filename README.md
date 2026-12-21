@@ -26,6 +26,7 @@ Orbit lives in the menu bar. It tiles windows as you open them, keeps the active
 - **Application Rules** — Press **⌃ ⌥ R** or open [Application Rules](docs/configuration.md#window-rules) to pin apps to a workspace and layout.
 - **Clipboard History** — Search saved history and paste multiple items in order (**⌃ ⌥ V**).
 - **Screenshots** — Capture scrolling pages, annotate and redact sensitive details (**⇧ ⌘ X**).
+- **[Text Expander](docs/text-expander.md)** — Expand snippets and Prompt Manager entries while typing (**⌃ ⌥ S**).
 - **Scratchpad & Pomodoro** — Floating [Scratchpad](docs/configuration.md#scratchpad) (**⌃ ⌥ N**) and menu bar timer.
 
 ## Walkthroughs

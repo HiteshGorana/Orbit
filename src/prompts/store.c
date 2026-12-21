@@ -17,6 +17,8 @@ static const PromptVar kPromptVars[] = {
     {"date", "{{date}}", "Date", "Date  {{date}}"},
     {"time", "{{time}}", "Time", "Time  {{time}}"},
     {"app", "{{app}}", "App", "Active app  {{app}}"},
+    {"tomorrow", "{{tomorrow}}", "Tomorrow", "Tomorrow  {{tomorrow}}"},
+    {"cursor", "{{cursor}}", "Cursor", "Cursor  {{cursor}}"},
     {"input", "{{input}}", "Input", "Custom input  {{input}}"},
 };
 
@@ -237,7 +239,39 @@ const char *promptsSuggestIcon(const char *title, const char *folderName) {
     return "doc.text";
 }
 
-bool promptsNeedsInput(const char *content) { return content && strstr(content, "{{input}}") != NULL; }
+static const char *promptAnswer(const PromptAnswer *a, const char *name, size_t n) {
+    for (; a; a = a->next)
+        if (strlen(a->name) == n && !memcmp(a->name, name, n))
+            return a->value;
+    return NULL;
+}
+
+char *promptsNextInput(const char *content, const PromptAnswer *answers) {
+    const char *p = content;
+    while (p && (p = strstr(p, "{{input"))) {
+        p += 7;
+        const char *end = strstr(p, "}}");
+        if (!end)
+            break;
+        if (p == end || (*p == ':' && end > p + 1)) {
+            if (*p == ':')
+                p++;
+            size_t n = (size_t)(end - p);
+            if (!promptAnswer(answers, p, n))
+                return strndup(p, n);
+            p = end + 2;
+        }
+    }
+    return NULL;
+}
+
+bool promptsNeedsInput(const char *content) {
+    char *name = promptsNextInput(content, NULL);
+    if (!name)
+        return false;
+    free(name);
+    return true;
+}
 
 char *promptsResolve(const char *content, const PromptVars *vars, size_t *outLen) {
     PromptBuf b = {0};
@@ -255,7 +289,8 @@ char *promptsResolve(const char *content, const PromptVars *vars, size_t *outLen
             if (close) {
                 const char *name = p + 2;
                 size_t nameLen = (size_t)(close - name);
-                const PromptVar *v = promptsVarFind(name, nameLen);
+                const PromptVar *v = nameLen > 6 && !memcmp(name, "input:", 6) ? promptsVarFind("input", 5)
+                                                                               : promptsVarFind(name, nameLen);
                 if (v) {
                     const char *rep = "";
                     if (vars) {
@@ -269,8 +304,15 @@ char *promptsResolve(const char *content, const PromptVars *vars, size_t *outLen
                             rep = vars->time;
                         else if (!strcmp(v->name, "app") && vars->app)
                             rep = vars->app;
-                        else if (!strcmp(v->name, "input") && vars->input)
-                            rep = vars->input;
+                        else if (!strcmp(v->name, "tomorrow") && vars->tomorrow)
+                            rep = vars->tomorrow;
+                        else if (!strcmp(v->name, "cursor") && vars->cursor && *vars->cursor == SIZE_MAX)
+                            *vars->cursor = b.len;
+                        else if (!strcmp(v->name, "input")) {
+                            const char *answer =
+                                promptAnswer(vars->answers, nameLen > 6 ? name + 6 : "", nameLen > 6 ? nameLen - 6 : 0);
+                            rep = answer ? answer : vars->input ? vars->input : "";
+                        }
                     }
                     bufAppendStr(&b, rep);
                     p = close + 2;
@@ -642,7 +684,8 @@ int promptsFilter(const PromptStore *s, const char *query, PromptMatch *out, int
             int st = fuzzyScoreField(it->title, toks[t], tokLens[t]) * 3;
             int sf = fuzzyScoreField(fname, toks[t], tokLens[t]) * 2;
             int sc = fuzzyScoreField(it->content, toks[t], tokLens[t]);
-            int best = st;
+            int sk = fuzzyScoreField(it->trigger.keys, toks[t], tokLens[t]) * 3;
+            int best = st > sk ? st : sk;
             if (sf > best)
                 best = sf;
             if (sc > best)
@@ -1038,6 +1081,36 @@ static void jSkipValue(JParser *j) {
     j->depth--;
 }
 
+static void writeRule(PromptBuf *b, const TriggerRule *rule) {
+    if (rule->keys[0] || rule->apps[0] || rule->excluded[0] || rule->flags) {
+        bufAppendStr(b, ",\"triggers\":");
+        bufAppendJSONStr(b, rule->keys, strlen(rule->keys));
+        bufAppendStr(b, ",\"apps\":");
+        bufAppendJSONStr(b, rule->apps, strlen(rule->apps));
+        bufAppendStr(b, ",\"excluded\":");
+        bufAppendJSONStr(b, rule->excluded, strlen(rule->excluded));
+        char flags[48];
+        snprintf(flags, sizeof flags, ",\"triggerFlags\":%u", rule->flags);
+        bufAppendStr(b, flags);
+    }
+}
+static bool readRule(JParser *j, const char *key, TriggerRule *rule) {
+    if (!strcmp(key, "triggerFlags")) {
+        int64_t flags = 0;
+        if (!jParseInt64(j, &flags) || flags < 0 || flags > 15)
+            j->err = true;
+        rule->flags = (unsigned)flags;
+    } else if (!strcmp(key, "triggers") || !strcmp(key, "apps") || !strcmp(key, "excluded")) {
+        char *field = !strcmp(key, "triggers") ? rule->keys : !strcmp(key, "apps") ? rule->apps : rule->excluded;
+        char *v = jParseString(j, NULL);
+        if (!v || strlcpy(field, v, sizeof rule->keys) >= sizeof rule->keys)
+            j->err = true;
+        free(v);
+    } else
+        return false;
+    return true;
+}
+
 static char *serializeStoreJSON(const PromptStore *s, int singleIndex, size_t *outLen) {
     PromptBuf b = {0};
     bufAppendStr(&b, "{\n  \"version\": 1,\n");
@@ -1082,6 +1155,7 @@ static char *serializeStoreJSON(const PromptStore *s, int singleIndex, size_t *o
         bufAppendJSONStr(&b, it->icon, strlen(it->icon));
         bufAppendStr(&b, ",\n      \"content\": ");
         bufAppendJSONStr(&b, it->content ? it->content : "", it->contentLen);
+        writeRule(&b, &it->trigger);
         bufAppendStr(&b, ",\n      \"pinned\": ");
         bufAppendStr(&b, it->pinned ? "true" : "false");
         char meta[192];
@@ -1187,6 +1261,7 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
     char icon[PromptIconMax] = {0};
     char *content = NULL;
     size_t contentLen = 0;
+    TriggerRule rule = {0};
     bool pinned = false;
     int64_t createdAt = now, updatedAt = now, lastUsedAt = 0, useCount = 0;
 
@@ -1251,6 +1326,8 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
                 free(content);
                 content = v;
             }
+        } else if (readRule(j, key, &rule)) {
+            // Trigger settings only become active on local load.
         } else if (!strcmp(key, "pinned")) {
             jParseBool(j, &pinned);
         } else if (!strcmp(key, "createdAt")) {
@@ -1296,6 +1373,10 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
                 }
         }
         int idx = promptsCreateItem(s, title, resolvedFolder, content ? content : "", icon, pinned, now);
+        if (idx >= 0 && rule.keys[0]) {
+            rule.flags |= TriggerOff;
+            s->items[idx].trigger = rule;
+        }
         free(content);
         return idx >= 0 ? 1 : 0;
     }
@@ -1319,6 +1400,7 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
     strlcpy(it->icon, sym, sizeof it->icon);
     it->content = copy;
     it->contentLen = clampedLen;
+    it->trigger = rule;
     it->pinned = pinned;
     it->createdAt = createdAt;
     it->updatedAt = updatedAt;
@@ -1500,7 +1582,7 @@ bool promptsStoreSaveFile(const PromptStore *s, const char *path) {
     char *json = serializeStoreJSON(s, -1, &len);
     if (!json)
         return false;
-    bool ok = atomicWriteFile(path, json, len);
+    bool ok = len <= PromptMaxFileBytes && atomicWriteFile(path, json, len);
     free(json);
     return ok;
 }
@@ -1534,6 +1616,7 @@ bool promptsDraftSaveFile(const PromptDraft *d, const char *path) {
     bufAppendJSONStr(&b, d->folderId, strlen(d->folderId));
     bufAppendStr(&b, ",\"content\":");
     bufAppendJSONStr(&b, d->content ? d->content : "", d->contentLen);
+    writeRule(&b, &d->trigger);
     char tail[64];
     snprintf(tail, sizeof tail, ",\"savedAt\":%lld}\n", (long long)d->savedAt);
     bufAppendStr(&b, tail);
@@ -1600,6 +1683,8 @@ bool promptsDraftLoadFile(PromptDraft *d, const char *path) {
                 d->content = v;
                 d->contentLen = cl;
             }
+        } else if (readRule(&j, key, &d->trigger)) {
+            // Restored when the editor reopens.
         } else if (!strcmp(key, "savedAt")) {
             jParseInt64(&j, &d->savedAt);
         } else {

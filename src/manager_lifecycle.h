@@ -253,6 +253,12 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     startClipboard();
     loadVoicePreference(preferences);
     startVoice();
+    scratchpadSetSnippetHandler(snippetOpen);
+    char library[PATH_MAX];
+    if (promptsStorePath(home, library, sizeof library) && !access(library, F_OK))
+        pmEnsureLoaded();
+    expansion.started = true;
+    expansionRebuild();
     startDesktops();
     startTileMonitor();
     beginSession();
@@ -269,6 +275,8 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       restoreServiceHUD();
     });
     void (^onLock)(void) = ^{
+      expansionDetach();
+      expansionForget();
       clipCancelPaste();
       clipClosePanel(false);
       switcherClosePanel(false);
@@ -281,6 +289,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       dismissHUD();
     };
     void (^onUnlock)(void) = ^{
+      expansionActivate();
       clipResetBaseline();
       startClipboard();
       stopCaptureWorker();
@@ -294,12 +303,19 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     id dist = GET(CLS("NSDistributedNotificationCenter"), "defaultCenter");
     listenSession(center, "NSWorkspaceSessionDidResignActiveNotification",
                   "NSWorkspaceSessionDidBecomeActiveNotification", SessionInactive, onLock, onUnlock);
+    listenNotification(dist, MSG(const char *, (id)kTISNotifySelectedKeyboardInputSourceChanged, "UTF8String"),
+                       ^(id note) {
+                         (void)note;
+                         if (expansion.tap)
+                             expansionLayout();
+                       });
     listenSession(dist, "com.apple.screenIsLocked", "com.apple.screenIsUnlocked", ScreenLocked, onLock, onUnlock);
     listenSession(center, "NSWorkspaceWillSleepNotification", "NSWorkspaceDidWakeNotification", SystemAsleep, onLock,
                   onUnlock);
     void (^activate)(id) = ^(id note) {
       id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
       schedule();
+      expansionActivate();
       clipAppActivated(MSG(pid_t, running, "processIdentifier"));
       track(running);
       if (!sessionLocked && !quitting && running && MSG(long, running, "activationPolicy") == 0)

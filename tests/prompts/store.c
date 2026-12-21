@@ -11,7 +11,7 @@ static void makeTempDir(char *out, size_t size) {
 }
 
 static void testVariablesAndHelpers(void) {
-    assert(promptsVarCount() == 6);
+    assert(promptsVarCount() == 8);
     assert(promptsVarFind("selection", 9) != NULL);
     assert(promptsVarFind("clipboard", 9) != NULL);
     assert(promptsVarFind("date", 4) != NULL);
@@ -38,6 +38,14 @@ static void testVariablesAndHelpers(void) {
     assert(out != NULL);
     assert(!strcmp(out, "Sel=hello world Clip=clip text Date=2026-12-21 Time=16:30 App=Xcode In=concise tone Keep={{custom}}"));
     assert(len == strlen(out));
+    free(out);
+
+    size_t cursor = SIZE_MAX;
+    vars.cursor = &cursor;
+    vars.tomorrow = "22 December 2026";
+    assert(promptsNeedsInput("{{input:name}}"));
+    out = promptsResolve("😀\n{{cursor}}{{input:name}} {{tomorrow}}", &vars, &len);
+    assert(cursor == 5 && !strcmp(out, "😀\nconcise tone 22 December 2026"));
     free(out);
 
     char dateBuf[32], timeBuf[16];
@@ -138,6 +146,8 @@ static void testPersistenceAndImportExport(void) {
     promptsCreateItem(&s, "Fix \"quotes\" & \\slash", s.folders[fw].id, "Line 1\nLine 2\t{{selection}} 😀", NULL, true,
                       1000);
     promptsCreateItem(&s, "Review code", s.folders[fc].id, "Check edge cases in {{clipboard}}", NULL, false, 1001);
+    s.items[1].trigger =
+        (TriggerRule){.keys = ":review, :pr", .apps = "com.apple.Mail", .flags = TriggerWord | TriggerSpace};
     promptsMarkUsed(&s, 1, 1050);
 
     assert(promptsStoreSaveFile(&s, storePath));
@@ -150,6 +160,9 @@ static void testPersistenceAndImportExport(void) {
     assert(!strcmp(loaded.items[0].title, "Fix \"quotes\" & \\slash"));
     assert(!strcmp(loaded.items[0].content, "Line 1\nLine 2\t{{selection}} 😀"));
     assert(loaded.items[0].pinned);
+    assert(!memcmp(&loaded.items[1].trigger, &s.items[1].trigger, sizeof(TriggerRule)));
+    PromptMatch hits[2];
+    assert(promptsFilter(&loaded, ":pr", hits, 2) == 1 && hits[0].index == 1);
     assert(loaded.items[1].lastUsedAt == 1050 && loaded.items[1].useCount == 1);
 
     // Malformed JSON must fail without wiping loaded store
@@ -174,12 +187,14 @@ static void testPersistenceAndImportExport(void) {
 
     // Draft save / load / clear
     PromptDraft d = {.active = true, .savedAt = 1234};
+    d.trigger = s.items[1].trigger;
     strlcpy(d.title, "Draft Title", sizeof d.title);
     d.content = strdup("Unfinished {{selection}}");
     d.contentLen = strlen(d.content);
     assert(promptsDraftSaveFile(&d, draftPath));
     promptsDraftFree(&d);
     assert(promptsDraftLoadFile(&d, draftPath));
+    assert(!strcmp(d.trigger.keys, ":review, :pr"));
     assert(d.active && !strcmp(d.title, "Draft Title") && !strcmp(d.content, "Unfinished {{selection}}"));
     assert(promptsDraftClearFile(draftPath));
     promptsDraftFree(&d);
@@ -196,6 +211,7 @@ static void testPersistenceAndImportExport(void) {
     assert(promptsImportFile(&ij, jsonPath, PromptFormatJSON, 2000) == 2);
     assert(ij.count == 2 && ij.folderCount == 2 && ij.items[0].pinned);
 
+    assert(ij.items[1].trigger.flags & TriggerOff);
     assert(promptsImportFile(&im, mdPath, PromptFormatMarkdown, 2000) == 2);
     assert(im.count == 2 && im.folderCount == 2 && im.items[0].pinned);
     assert(!strcmp(promptsFolderName(&im, im.items[1].folderId), "Coding"));

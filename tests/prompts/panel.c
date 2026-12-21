@@ -93,6 +93,8 @@ static void setAppearanceDark(bool dark) {
     pmRefreshLayerColors();
 }
 
+#include "probe.h"
+
 int main(int argc, char **argv) {
     const char *captureDir = NULL;
     if (argc >= 3 && !strcmp(argv[1], "--capture")) {
@@ -104,6 +106,11 @@ int main(int argc, char **argv) {
     char tmpHome[128] = "/tmp/orbit-prompts-ui-XXXXXX";
     assert(mkdtemp(tmpHome) != NULL);
     setenv("HOME", tmpHome, 1);
+    char support[256];
+    snprintf(support, sizeof support, "%s/Library", tmpHome);
+    assert(!mkdir(support, 0700));
+    strlcat(support, "/Application Support", sizeof support);
+    assert(!mkdir(support, 0700));
 
     id pool = GET(CLS("NSAutoreleasePool"), "new");
     app = GET(CLS("NSApplication"), "sharedApplication");
@@ -115,6 +122,11 @@ int main(int argc, char **argv) {
     pm.pasteboardFn = getTestPB;
     pm.insertTextFn = stubInsert;
     setTestPBString("const x = 1;");
+
+    if (argc == 2 && !strcmp(argv[1], "--idle"))
+        return probeStore();
+    if (argc == 3 && !strcmp(argv[1], "--probe"))
+        return probeExpansion(atoi(argv[2]));
 
     // 1. Empty library state
     pm.loaded = true;
@@ -255,7 +267,7 @@ int main(int argc, char **argv) {
     // 10. {{input}} prompt flow
     int inputIdx = promptsFindItem(&pm.store, pm.store.items[3].id); // "Write a commit message"
     assert(inputIdx >= 0 && promptsNeedsInput(pm.store.items[inputIdx].content));
-    pmCommitPrompt(inputIdx, false, NULL);
+    pmCommitPrompt(inputIdx, false, false);
     assert(pm.page == PmPageInput);
     capturePanel(captureDir, "10_input.png");
     id storage = GET(pm.inputText, "textStorage");
@@ -306,7 +318,64 @@ int main(int argc, char **argv) {
     free(fromClip);
     pmClearEditorDraft();
     pmClosePanel(false);
+    clip.visible = true;
+    assert(clipHandleKey(kVK_ANSI_S, (1UL << 20) | (1UL << 17), false));
+    assert(pm.snippets && pm.visible && !pm.advanced);
+    pmLoadEditorFields("Email signature", "", "Best regards,\nParth {{cursor}}");
+    ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":sig, :bye"));
+    pmSetEditorDraftState();
+    capturePanel(captureDir, "13_snippet.png");
+    pmAction(NULL, sel_registerName("pmAdvanced:"), NULL);
+    assert(pm.advanced && !MSG(BOOL, pm.options[0], "isHidden"));
+    ONE(void, pm.options[1], "setState:", long, 1);
+    setAppearanceDark(false);
+    capturePanel(captureDir, "14_advanced.png");
+    pmSaveEditor();
+    assert(pm.page == PmPageLibrary);
+    int saved = pmSelectedStoreIndex();
+    assert(saved >= 0 && pm.store.items[saved].trigger.flags == TriggerWord);
+    pmLayoutPanel();
+    capturePanel(captureDir, "15_badge.png");
+    pmOpenEditorForIndex(saved, false);
+    assert(!pm.editorDirty && !pm.advanced);
+    pmAction(NULL, sel_registerName("pmAdvanced:"), NULL);
+    ONE(void, pm.options[3], "setState:", long, 1);
+    pmSaveEditor();
+    assert(pm.store.items[saved].trigger.flags == (TriggerWord | TriggerOff));
+    capturePanel(captureDir, "18_disabled.png");
+    pmOpenEditorForIndex(saved, false);
+    ONE(void, pm.options[3], "setState:", long, 0);
+    pmSaveEditor();
+    assert(pm.store.items[saved].trigger.flags == TriggerWord);
+    pmOpenEditorForNew("Conflict", "body", "", false);
+    ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":SIG"));
+    pmSaveEditor();
+    assert(pm.page == PmPageEditor);
+    capturePanel(captureDir, "16_conflict.png");
+    pmClearEditorDraft();
+    pmClosePanel(false);
+    int form = promptsCreateItem(&pm.store, "Named", "", "Hi {{input:name}}, {{input:topic}} for {{input:name}}", NULL,
+                                 false, 1);
+    assert(form >= 0);
+    pmToggleLibrary(true);
+    strlcpy(pm.query, "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
+            sizeof pm.query);
+    ONE(void, pm.searchField, "setStringValue:", id, STR(pm.query));
+    pmRebuildFilter(NULL);
+    pmLayoutPanel();
+    capturePanel(captureDir, "19_long_query.png");
+    pmHandleKey(kVK_Escape, 0, false);
+    pmCommitPrompt(form, false, false);
+    assert(pm.page == PmPageInput && !strcmp(pm.inputName, "name"));
+    capturePanel(captureDir, "17_named_input.png");
+    ONE(void, pm.inputText, "setString:", id, STR("Maya"));
+    pmHandleKey(kVK_Return, 0, false);
+    assert(pm.page == PmPageInput && !strcmp(pm.inputName, "topic"));
+    ONE(void, pm.inputText, "setString:", id, STR("{{date}}"));
+    pmHandleKey(kVK_Return, 0, false);
+    assert(!pm.visible && !strcmp(lastInserted, "Hi Maya, {{date}} for Maya") && !pm.answers);
     free(ci.text);
+    printf("AX trusted %d, listen %d\n", AXIsProcessTrusted(), CGPreflightListenEventAccess());
 
     pmClearCapturedContext();
     free(pm.editorOrigContent);

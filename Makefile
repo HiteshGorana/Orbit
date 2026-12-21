@@ -132,7 +132,7 @@ prompts-test:
 prompts-ui-test:
 	mkdir -p $(OUT)
 	$(CC) $(FLAGS) -fsanitize=address,undefined tests/prompts/panel.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/prompts-ui-test
-	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/prompts-ui-test
+	UBSAN_OPTIONS=halt_on_error=1 $(OUT)/prompts-ui-test $(PROMPT_UI_ARGS)
 
 voice-test:
 	mkdir -p $(OUT)
@@ -346,3 +346,14 @@ $(OUT)/history-bridge: src/clipboard/History.swift tests/clipboard/history_bridg
 	@mkdir -p "$(OUT)"
 	xcrun swiftc -parse-as-library -target $$(uname -m)-apple-macosx14.0 -D HISTORY_FIXTURE -c $< -o $(OUT)/history-fixture.o
 	$(CC) $(FLAGS) tests/clipboard/history_bridge.c src/clipboard/item.c $(OUT)/history-fixture.o $(LIBS) -o $@
+
+.PHONY: expander-bench
+expander-bench:
+	@mkdir -p $(OUT)
+	$(CC) $(FLAGS) tests/prompts/trigger_bench.c -o $(OUT)/trigger-bench
+	@set -e; for n in 0 100 1000 10000 100000; do $(OUT)/trigger-bench $$n; done
+
+.PHONY: expander-profile
+expander-profile: $(HISTORY) $(TRANSCRIBER)
+	$(CC) $(FLAGS) tests/prompts/panel.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/expander-profile
+	$(OUT)/expander-profile --idle

@@ -68,11 +68,14 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
                 char *copy = strdup(it->text);
                 if (copy) {
                     clipClosePanel(false);
-                    promptOpenNewWithContent("", copy);
+                    if (shift)
+                        snippetOpen(copy);
+                    else
+                        promptOpenNewWithContent("", copy);
                     free(copy);
                 }
             } else {
-                clipShowError("Select a text item to save as prompt");
+                clipShowError(shift ? "Select text to save as a snippet" : "Select a text item to save as prompt");
             }
         }
         return true;

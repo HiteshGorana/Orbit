@@ -58,6 +58,7 @@ int screens(CGRect *out) {
 static void switcherClosePanel(bool restoreApp);
 static void pmClosePanel(bool restoreApp);
 static void closeRules(void);
+static void snippetOpen(const char *content);
 static void promptOpenNewWithContent(const char *initialTitle, const char *initialContent);
 #include "clipboard.h"
 #include "voice/voice.h"
