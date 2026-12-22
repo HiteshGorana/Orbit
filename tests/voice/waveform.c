@@ -42,14 +42,13 @@ static void testWaveformRmsAttackDecayHistory(void) {
     // History shifts right -> left, so earlier bars stay lower on a fresh burst.
     assert(peakRight > left);
 
-    // Smooth decay back toward dots on silence (~180 ms time constant).
-    float afterOneStep = 0.0f;
-    for (int i = 0; i < 3; i++) {
+    // Smooth decay back toward dots on silence (~135 ms time constant; flush in-flight 35 ms window first).
+    for (int i = 0; i < 6; i++) {
         voiceWaveformPushRms(&wf, 0.0f);
         voiceWaveformStep(&wf, 0.016);
     }
-    afterOneStep = voiceBarHeight(&wf, VoiceBarCount - 1);
-    assert(afterOneStep <= peakRight);
+    float afterOneStep = voiceBarHeight(&wf, VoiceBarCount - 1);
+    assert(afterOneStep < peakRight);
     for (int i = 0; i < 120; i++) {
         voiceWaveformPushRms(&wf, 0.0f);
         voiceWaveformStep(&wf, 0.016);

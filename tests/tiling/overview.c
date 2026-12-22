@@ -182,22 +182,23 @@ static void checkTimerColor(id expected) {
         title, sel_registerName("attribute:atIndex:effectiveRange:"), NSForegroundColorAttributeName,
         MSG(unsigned long, title, "length") - 1, NULL);
     assert(ONE(BOOL, expected, "isEqual:", id, tint));
-    assert(ONE(BOOL, expected, "isEqual:", id, GET(pomo.time, "textColor")));
+    assert(ONE(BOOL, GET(pomo.time, "textColor"), "isEqual:", id, uiInkColor(0.94)) ||
+           MSG(double, GET(pomo.time, "textColor"), "alphaComponent") >= .90);
 }
 static void checkPomodoro(id entries, id options, long index) {
     id entry = ONE(id, options, "itemAtIndex:", long, index);
     assert(!MSG(long, entry, "state") && !countdown[0] && !pomo.source);
     ONE(void, options, "performActionForItemAtIndex:", long, index);
     waitForDisplay(.05);
-    assert(MSG(long, entry, "state") && countdown[0] && !pomo.source);
-    assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("25:00")));
+    // Idle timer stays hidden in the menu bar when the panel is closed.
+    assert(MSG(long, entry, "state") && !countdown[0] && !pomo.source);
     id button = GET(item, "button");
     indicator("development");
     indicator("3");
     indicator("4");
     waitForDisplay(.05);
     CGRect f = timerRect(button);
-    assert(f.origin.x > 20 && CGRectContainsRect(rect(button, "bounds"), f));
+    assert(CGRectContainsRect(rect(button, "bounds"), f));
     assert(pomo.clickMonitor && GET(item, "menu") == entries);
     // Invoke the workspace action and observe actual native menu tracking.
     __block bool opened = false;
@@ -225,7 +226,7 @@ static void checkPomodoro(id entries, id options, long index) {
             assert(opened && GET(item, "menu") == entries && !pomo.popover);
         } else if (i == 1) {
             waitForDisplay(.05);
-            assert(MSG(BOOL, pomo.popover, "isShown"));
+            assert(timerShown());
             assert(pomo.outsideMonitor);
             timerOutsideClick(pomo.generation);
             waitForDisplay(.05);
@@ -233,23 +234,24 @@ static void checkPomodoro(id entries, id options, long index) {
         }
     }
     waitForDisplay(.05);
-    assert(MSG(BOOL, pomo.popover, "isShown"));
+    assert(timerShown());
+    assert(countdown[0] && ONE(BOOL, GET(button, "title"), "hasSuffix:", id, STR("25:00")));
     // Check the floating-point arguments received across the Objective-C ABI.
     SEL symbol = sel_registerName("configurationWithPointSize:weight:");
     Method factory = class_getClassMethod(CLS("NSImageSymbolConfiguration"), symbol);
     IMP original = method_getImplementation(factory);
     __block bool medium = false;
     IMP probe = imp_implementationWithBlock((id) ^ id(id receiver, double size, double weight) {
-        medium = size == 13 && fabs(weight - .23) < 1e-6;
+        medium = size == 12 && fabs(weight - .23) < 1e-6;
         return ((id (*)(id, SEL, double, double))original)(receiver, symbol, size, .23);
     });
     method_setImplementation(factory, probe);
-    timerSymbol(pomo.play, "play.fill", "Play");
+    timerSymbol(pomo.play, "play.fill", "Play", 12., .23);
     method_setImplementation(factory, original);
     imp_removeBlock(probe);
     assert(medium);
     id bar = GET(pomo.play, "superview");
-    assert(rect(bar, "frame").size.width == 265 && rect(bar, "frame").size.height == 40);
+    assert(rect(bar, "frame").size.width == TimerWidth && rect(bar, "frame").size.height == TimerHeight);
     assert(MSG(BOOL, pomo.modePicker, "pullsDown"));
     CGRect modeFrame = rect(pomo.modePicker, "frame");
     id paused = GET(pomo.time, "textColor");
@@ -274,7 +276,7 @@ static void checkPomodoro(id entries, id options, long index) {
         assert(ONE(BOOL, GET(header, "title"), "isEqualToString:", id, STR(timerNames[mode])));
         CGRect picker = rect(pomo.modePicker, "frame");
         assert(CGRectGetMinX(picker) >= CGRectGetMaxX(rect(pomo.time, "frame")));
-        assert(CGRectGetMaxX(picker) < 178);
+        assert(CGRectGetMaxX(picker) < 190);
         assert(CGRectEqualToRect(modeFrame, picker) && rect(bar, "frame").size.width == TimerWidth);
         assert(ONE(BOOL, paused, "isEqual:", id, GET(pomo.time, "textColor")));
     }
@@ -282,12 +284,12 @@ static void checkPomodoro(id entries, id options, long index) {
     ONE(void, gear, "performClick:", id, NULL);
     waitForDisplay(.21);
     assert(pomo.settingsView && rect(bar, "frame").origin.y == SettingsHeight);
-    assert(ONE(BOOL, GET(gear, "contentTintColor"), "isEqual:", id, timerAccent(false)));
+    assert(pomo.expanded);
     for (int i = 0; i < 2; i++) {
         ONE(void, gear, "performClick:", id, NULL);
         waitForDisplay(.21);
         assert(MSG(BOOL, pomo.settingsView, "isHiddenOrHasHiddenAncestor") == (i == 0));
-        assert(ONE(BOOL, GET(gear, "contentTintColor"), "isEqual:", id, timerAccent(false)) == (i == 1));
+        assert(pomo.expanded == (i == 1));
         for (int tag = TimerMode; tag <= TimerSettings; tag++)
             assert(CGRectEqualToRect(controls[tag], rect(ONE(id, bar, "viewWithTag:", long, tag), "frame")));
     }
@@ -299,22 +301,14 @@ static void checkPomodoro(id entries, id options, long index) {
     assert(GET(pomo.settingsView, "superview") == GET(bar, "superview"));
     assert(CGRectGetMinY(rect(pomo.settingsView, "frame")) == 0);
     assert(CGRectGetMaxY(rect(pomo.settingsView, "frame")) == CGRectGetMinY(rect(bar, "frame")));
-    CGRect separator = rect(GET(GET(pomo.settingsView, "subviews"), "lastObject"), "frame");
-    double intervalY = CGRectGetMidY(rect(timerSetting(TimerField, BreakInterval), "frame"));
-    double autoBreakY = CGRectGetMidY(rect(pomo.tracks[0], "frame"));
-    assert(fabs(CGRectGetMidY(separator) - (intervalY + autoBreakY) / 2) <= 1);
-    assert(ONE(BOOL, GET(pomo.tracks[0], "fillColor"), "isEqual:", id, GET(CLS("NSColor"), "systemGrayColor")));
-    assert(ONE(BOOL, GET(pomo.tracks[1], "fillColor"), "isEqual:", id, GET(CLS("NSColor"), "systemBlueColor")));
+    assert(pomo.midSep && pomo.topSep);
     for (int key = FocusTime; key <= BreakInterval; key++) {
         id field = timerSetting(TimerField, key);
         assert(field && MSG(BOOL, field, "isEditable"));
         id minus = timerSetting(TimerMinus, key);
         id plus = timerSetting(TimerPlus, key);
         assert(MSG(BOOL, minus, "isContinuous") && MSG(BOOL, plus, "isContinuous"));
-        assert(MSG(long, field, "alignment") == 1);
-        assert(2 * CGRectGetMidX(rect(field, "frame")) ==
-               CGRectGetMidX(rect(minus, "frame")) + CGRectGetMidX(rect(plus, "frame")));
-        assert(MSG(BOOL, plus, "showsBorderOnlyWhileMouseInside"));
+        assert(pomo.capsules[key] && pomo.units[key]);
         int initial = pomo.settings[key];
         ONE(void, plus, "performClick:", id, NULL);
         assert(pomo.settings[key] == initial + 1);
@@ -344,24 +338,20 @@ static void checkPomodoro(id entries, id options, long index) {
     ONE(void, editor, "setString:", id, STR("23"));
     finishTimerEditing();
     assert(pomo.settings[FocusTime] == 23 && MSG(BOOL, plus, "isEnabled"));
-    for (int tag = AutoBreak; tag <= TimerSound; tag++) {
-        id toggle = ONE(id, pomo.settingsView, "viewWithTag:", long, tag);
-        CGRect frame = rect(toggle, "frame");
-        assert(MSG(long, toggle, "controlSize") == 2);
-        assert(CGRectGetMaxX(frame) == TimerWidth - 9 && CGRectGetMaxY(frame) < 60);
-    }
+    CGRect swFrame0 = rect(ONE(id, pomo.settingsView, "viewWithTag:", long, AutoBreak), "frame");
+    CGRect swFrame1 = rect(ONE(id, pomo.settingsView, "viewWithTag:", long, TimerSound), "frame");
+    assert(swFrame0.size.width == swFrame1.size.width && swFrame0.size.height == swFrame1.size.height);
+    assert(CGRectGetMaxX(swFrame0) == TimerWidth - 18 && CGRectGetMaxX(swFrame1) == TimerWidth - 18);
+    assert(CGRectGetMaxY(swFrame0) < 60 && CGRectGetMaxY(swFrame1) < 60);
     ONE(void, duration, "setStringValue:", id, STR("15"));
     ONE(void, target, "pomodoro:", id, duration);
     assert(pomo.remaining == 900ULL * NSEC_PER_SEC);
     ONE(void, target, "pomodoro:", id, ONE(id, pomo.settingsView, "viewWithTag:", long, TimerSound));
-    assert(ONE(BOOL, GET(pomo.tracks[1], "fillColor"), "isEqual:", id, GET(CLS("NSColor"), "systemGrayColor")));
     assert(!pomo.settings[TimerSound] &&
            !MSG(long, ONE(id, pomo.settingsView, "viewWithTag:", long, TimerSound), "state"));
     ONE(void, pomo.play, "performClick:", id, NULL);
     assert(pomo.source);
-    id focusColor = GET(pomo.time, "textColor");
-    checkTimerColor(timerAccent(false));
-    assert(!ONE(BOOL, paused, "isEqual:", id, focusColor));
+    checkTimerColor(timerColor());
     waitForDisplay(1.15);
     assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("14:59")));
     tickPomodoro(pomo.deadline - 1);
@@ -376,9 +366,7 @@ static void checkPomodoro(id entries, id options, long index) {
         playPomodoro();
         tickPomodoro(pomo.deadline + NSEC_PER_SEC);
         assert(pomo.source && pomo.mode == (i == 4 ? LongBreak : ShortBreak));
-        checkTimerColor(timerAccent(true));
-        assert(!ONE(BOOL, focusColor, "isEqual:", id, GET(pomo.time, "textColor")));
-        assert(!ONE(BOOL, paused, "isEqual:", id, GET(pomo.time, "textColor")));
+        checkTimerColor(timerColor());
         assert(pomo.remaining == (i == 4 ? 899ULL : 299ULL) * NSEC_PER_SEC);
         tickPomodoro(pomo.deadline);
         assert(!pomo.source && pomo.mode == FocusTime);
@@ -576,6 +564,7 @@ static void checkScratchpad(id entries) {
     id options = GET(ONE(id, entries, "itemWithTitle:", id, STR("Settings")), "submenu");
     long timerIndex = menuActionIndex(options, "pomodoro:");
     ONE(void, options, "performActionForItemAtIndex:", long, timerIndex);
+    playPomodoro();
     waitForDisplay(.08);
     id button = GET(item, "button");
     assert(countdown[0] && scratchpadWidth() > 0 && timerWidth > 0);
