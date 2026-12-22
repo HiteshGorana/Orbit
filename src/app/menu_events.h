@@ -117,10 +117,10 @@ static void menuWillOpen(id self, SEL action, id menu) {
         // A replicated status item can forward a menu request without the original event.
         bool secondary = (MSG(unsigned long, CLS("NSEvent"), "pressedMouseButtons") & 2) != 0 ||
                          (MSG(unsigned long, CLS("NSEvent"), "modifierFlags") & (1UL << 18)) != 0;
-        if (countdown[0] && secondary) {
+        if (pomo.settings[TimerVisible] && secondary) {
             MSG(void, menu, "cancelTrackingWithoutAnimation");
             dispatch_async(dispatch_get_main_queue(), ^{
-              if (!quitting && countdown[0])
+              if (!quitting && pomo.settings[TimerVisible])
                   openTimer(self, GET(item, "button"));
             });
             return;

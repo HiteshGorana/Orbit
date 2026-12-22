@@ -23,13 +23,22 @@ static struct {
     int settings[7], mode, completed;
     uint64_t remaining, deadline;
     dispatch_source_t source;
-    id tracks[2], popover, time, modePicker, play, settingsView, clickMonitor, outsideMonitor;
+    id capsules[4], units[4];
+    id popover, fxView, bar, barDiv, topSep, midSep, time, modePicker, modeChevron, play, reset, settingsBtn,
+        settingsView;
+    id clickMonitor, outsideMonitor, keyMonitor;
     unsigned generation, repeats, transition;
+    double topY;
     bool expanded;
     long repeatTag;
 } pomo;
 
 static uint64_t timerNow(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC); }
+static bool timerShown(void) { return pomo.popover && MSG(BOOL, pomo.popover, "isVisible"); }
+static bool timerIsIdle(void) {
+    return !pomo.source && pomo.remaining >= (uint64_t)pomo.settings[pomo.mode] * 60ULL * NSEC_PER_SEC;
+}
+static bool timerShouldShowCountdown(void) { return pomo.settings[TimerVisible] && (!timerIsIdle() || timerShown()); }
 static void pausePomodoro(void) {
     if (pomo.source) {
         dispatch_source_cancel(pomo.source);
@@ -44,7 +53,7 @@ static void resetPomodoro(int mode) {
     pomo.remaining = pomo.settings[mode] * 60ULL * NSEC_PER_SEC;
 }
 extern id const NSFontAttributeName, NSForegroundColorAttributeName;
-enum { TimerWidth = 265, TimerHeight = 40, SettingsHeight = 170 };
+enum { TimerWidth = 310, TimerHeight = 44, SettingsHeight = 186, TimerRadius = 22, TimerExpandedRadius = 16 };
 static id timerAccent(bool green) {
     static id accents[2];
     if (!accents[green]) {
@@ -53,9 +62,7 @@ static id timerAccent(bool green) {
               __block id color;
               ((void (*)(id, SEL, void (^)(void)))objc_msgSend)(
                   appearance, sel_registerName("performAsCurrentDrawingAppearance:"), ^{
-                    color = ((id (*)(id, SEL, double, id))objc_msgSend)(
-                        GET(CLS("NSColor"), green ? "systemGreenColor" : "systemBlueColor"),
-                        sel_registerName("blendedColorWithFraction:ofColor:"), .34, GET(CLS("NSColor"), "labelColor"));
+                    color = GET(CLS("NSColor"), green ? "systemGreenColor" : "systemBlueColor");
                   });
               return color;
             });
@@ -63,23 +70,89 @@ static id timerAccent(bool green) {
     }
     return accents[green];
 }
-static id timerColor(void) {
-    if (pomo.source)
-        return timerAccent(pomo.mode != FocusTime);
-    return ONE(id, GET(CLS("NSColor"), "labelColor"), "colorWithAlphaComponent:", double, .78);
-}
-static void timerSymbol(id button, const char *name, const char *description) {
+static id timerColor(void) { return GET(CLS("NSColor"), "labelColor"); }
+static void timerSymbol(id button, const char *name, const char *description, double size, double weight) {
     id image = ((id (*)(id, SEL, id, id))objc_msgSend)(
         (id)CLS("NSImage"), sel_registerName("imageWithSystemSymbolName:accessibilityDescription:"), STR(name),
         STR(description));
-    id config = ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSImageSymbolConfiguration"),
-                                                                sel_registerName("configurationWithPointSize:weight:"),
-                                                                13., .23); // Medium
+    id config = ((id (*)(id, SEL, double, double))objc_msgSend)(
+        (id)CLS("NSImageSymbolConfiguration"), sel_registerName("configurationWithPointSize:weight:"), size, weight);
     image = ONE(id, image, "imageWithSymbolConfiguration:", id, config);
     ONE(void, button, "setImage:", id, image);
-    ONE(void, button, "setContentTintColor:", id, GET(CLS("NSColor"), "labelColor"));
+    ONE(void, button, "setContentTintColor:", id, uiInkColor(0.90));
     ONE(void, button, "setAccessibilityLabel:", id, STR(description));
     ONE(void, button, "setToolTip:", id, STR(description));
+}
+static void refreshTimerAppearance(void) {
+    if (!pomo.popover || !pomo.fxView)
+        return;
+    id appearance = GET(pomo.popover, "effectiveAppearance");
+    void (^apply)(void) = ^{
+      ONE(void, GET(pomo.fxView, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.12), "CGColor"));
+      if (pomo.barDiv)
+          ONE(void, GET(pomo.barDiv, "layer"), "setBackgroundColor:", CGColorRef,
+              MSG(CGColorRef, uiInkColor(0.16), "CGColor"));
+      if (pomo.topSep)
+          ONE(void, GET(pomo.topSep, "layer"), "setBackgroundColor:", CGColorRef,
+              MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
+      if (pomo.midSep)
+          ONE(void, GET(pomo.midSep, "layer"), "setBackgroundColor:", CGColorRef,
+              MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
+      if (pomo.time)
+          ONE(void, pomo.time, "setTextColor:", id, uiInkColor(0.94));
+      if (pomo.play) {
+          ONE(void, GET(pomo.play, "layer"), "setBackgroundColor:", CGColorRef,
+              MSG(CGColorRef, uiInkColor(0.16), "CGColor"));
+          ONE(void, pomo.play, "setContentTintColor:", id, uiInkColor(0.94));
+      }
+      if (pomo.reset)
+          ONE(void, pomo.reset, "setContentTintColor:", id, uiInkColor(0.84));
+      if (pomo.settingsBtn) {
+          ONE(void, GET(pomo.settingsBtn, "layer"), "setBackgroundColor:", CGColorRef,
+              pomo.expanded ? MSG(CGColorRef, uiInkColor(0.16), "CGColor")
+                            : MSG(CGColorRef, GET(CLS("NSColor"), "clearColor"), "CGColor"));
+          ONE(void, pomo.settingsBtn, "setContentTintColor:", id, uiInkColor(pomo.expanded ? 0.96 : 0.84));
+      }
+      if (pomo.modePicker)
+          ONE(void, pomo.modePicker, "setContentTintColor:", id, uiInkColor(0.88));
+      if (pomo.modeChevron)
+          ONE(void, pomo.modeChevron, "setContentTintColor:", id, uiInkColor(0.70));
+      for (int i = 0; i < 4; i++) {
+          if (pomo.capsules[i])
+              ONE(void, GET(pomo.capsules[i], "layer"), "setBackgroundColor:", CGColorRef,
+                  MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
+          if (pomo.units[i])
+              ONE(void, pomo.units[i], "setTextColor:", id, uiInkColor(0.88));
+      }
+      if (pomo.settingsView) {
+          for (int i = 0; i < 4; i++) {
+              id field = ONE(id, pomo.settingsView, "viewWithTag:", long, 100 + i);
+              id minus = ONE(id, pomo.settingsView, "viewWithTag:", long, 110 + i);
+              id plus = ONE(id, pomo.settingsView, "viewWithTag:", long, 120 + i);
+              if (field)
+                  ONE(void, field, "setTextColor:", id, uiInkColor(0.92));
+              if (minus)
+                  ONE(void, minus, "setContentTintColor:", id, uiInkColor(0.80));
+              if (plus)
+                  ONE(void, plus, "setContentTintColor:", id, uiInkColor(0.80));
+          }
+      }
+    };
+    if (appearance)
+        ONE(void, appearance, "performAsCurrentDrawingAppearance:", void (^)(void), apply);
+    else
+        apply();
+}
+static void layoutTimerModeChevron(void) {
+    if (!pomo.modePicker || !pomo.modeChevron)
+        return;
+    id font = ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 13.);
+    id attrs = ((id (*)(id, SEL, id, id))objc_msgSend)(
+        (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObject:forKey:"), font, NSFontAttributeName);
+    double textW = ceil(ONE(CGSize, STR(timerNames[pomo.mode]), "sizeWithAttributes:", id, attrs).width);
+    CGRect pf = rect(pomo.modePicker, "frame");
+    double cx = pf.origin.x + fmin(pf.size.width - 14., textW + 14.);
+    ONE(void, pomo.modeChevron, "setFrame:", CGRect, CGRectMake(cx, pf.origin.y + 8., 11., 10.));
 }
 static void timerControls(void) {
     if (!pomo.popover)
@@ -88,15 +161,18 @@ static void timerControls(void) {
     id picker = pomo.modePicker;
     ONE(void, ONE(id, picker, "itemAtIndex:", long, 0), "setTitle:", id, STR(timerNames[pomo.mode]));
     MSG(void, picker, "synchronizeTitleAndSelectedItem");
-    ONE(void, pomo.time, "setTextColor:", id, timerColor());
-    timerSymbol(pomo.play, pomo.source ? "pause.fill" : "play.fill", pomo.source ? "Pause" : "Play");
+    layoutTimerModeChevron();
+    timerSymbol(pomo.play, pomo.source ? "pause.fill" : "play.fill", pomo.source ? "Pause" : "Play", 12., .23);
+    refreshTimerAppearance();
 }
 static void showTimerValue(void) {
     int seconds = (int)((pomo.remaining + NSEC_PER_SEC - 1) / NSEC_PER_SEC);
     char value[sizeof countdown];
     snprintf(value, sizeof value, "%02d:%02d", seconds / 60, seconds % 60);
-    if (pomo.settings[TimerVisible])
+    if (timerShouldShowCountdown())
         strlcpy(countdown, value, sizeof countdown);
+    else
+        countdown[0] = 0;
     if (pomo.settings[TimerVisible] && indicatorTitle[0])
         setTimerTitle(GET(item, "button"));
     if (pomo.time)
