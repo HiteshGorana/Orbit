@@ -16,7 +16,9 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
         return rejection;
     if (key.id == KEYS + 2)
         assert(code == kVK_ANSI_Grave && mods == optionKey);
-    if (key.id >= KEYS + 3) {
+    if (key.id == KEYS + 3 || key.id == KEYS + 4)
+        assert(code == (key.id == KEYS + 3 ? kVK_ANSI_R : kVK_ANSI_M) && mods == (optionKey | shiftKey));
+    if (key.id >= KEYS + 5) {
         if (code == kVK_ANSI_X)
             assert(mods == (cmdKey | shiftKey));
         else if (code == kVK_ANSI_V || code == kVK_ANSI_N)
@@ -278,7 +280,7 @@ static void checkPomodoro(id entries, id options, long index) {
         assert(CGRectGetMinX(picker) >= CGRectGetMaxX(rect(pomo.time, "frame")));
         assert(CGRectGetMaxX(picker) < 190);
         assert(CGRectEqualToRect(modeFrame, picker) && rect(bar, "frame").size.width == TimerWidth);
-        assert(ONE(BOOL, paused, "isEqual:", id, GET(pomo.time, "textColor")));
+        assert(fabs(MSG(double, GET(pomo.time, "textColor"), "alphaComponent") - .94) < .01);
     }
     id gear = ONE(id, bar, "viewWithTag:", long, TimerSettings);
     ONE(void, gear, "performClick:", id, NULL);
@@ -374,7 +376,7 @@ static void checkPomodoro(id entries, id options, long index) {
     assert(!pomo.completed);
     playPomodoro();
     playPomodoro();
-    checkTimerColor(paused);
+    checkTimerColor(timerColor());
     assert(!pomo.source && pomo.remaining < 900ULL * NSEC_PER_SEC);
     playPomodoro();
     ONE(void, ONE(id, bar, "viewWithTag:", long, TimerReset), "performClick:", id, NULL);
@@ -814,6 +816,12 @@ static void mapProfile(void) {
     waitForDisplay(1.3);
     assert(!windowMap.waiting && !windowMap.expires);
 }
+// Substitute workspace preferences only in this disposable process.
+static BOOL enabledPreference(id self, SEL action) {
+    (void)self;
+    (void)action;
+    return YES;
+}
 int main(void) {
     alarm(22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -828,6 +836,88 @@ int main(void) {
     const char *appearance = getenv("ORBIT_MAP_APPEARANCE");
     if (appearance)
         ONE(void, app, "setAppearance:", id, ONE(id, CLS("NSAppearance"), "appearanceNamed:", id, STR(appearance)));
+    if (getenv("ORBIT_MASTER_PICKER")) {
+        bool accessible = getenv("ORBIT_MASTER_ACCESSIBILITY") != NULL;
+        if (accessible) {
+            const char *prefs[] = {"isVoiceOverEnabled", "accessibilityDisplayShouldReduceMotion",
+                                   "accessibilityDisplayShouldIncreaseContrast"};
+            for (size_t j = 0; j < sizeof prefs / sizeof *prefs; j++) {
+                Method m = class_getInstanceMethod(object_getClass(GET(CLS("NSWorkspace"), "sharedWorkspace")),
+                                                   sel_registerName(prefs[j]));
+                assert(m);
+                method_setImplementation(m, (IMP)enabledPreference);
+            }
+            assert(workspaceHighContrast() && !uiMotionEnabled());
+        }
+        assert(load("tests/fixtures/example.toml", &cfg) && bindMode(&cfg, "main"));
+        assert(defaultAvailable[3] && defaultAvailable[4]);
+        if (accessible)
+            assert(!layoutKey);
+        rejectedSlot = KEYS + 3;
+        assert(bindMode(&cfg, "main") && !defaultAvailable[3] && defaultAvailable[4]);
+        rejectedSlot = -1;
+        cfg.binds[cfg.count++] = (Binding){
+            .mode = "main", .key = kVK_ANSI_R, .mods = optionKey | shiftKey, .count = 1, .cmd = {"focus left"}};
+        cfg.binds[cfg.count++] =
+            (Binding){.mode = "main", .key = kVK_ANSI_G, .mods = optionKey, .count = 1, .cmd = {"master promote"}};
+        assert(bindMode(&cfg, "main") && !defaultAvailable[3] && !defaultAvailable[4]);
+        char key[80] = {0};
+        layoutShortcut("master rotate", key, sizeof key);
+        assert(!key[0]);
+        layoutShortcut("master promote", key, sizeof key);
+        assert(strstr(key, "⌥G"));
+        cfg.count -= 2;
+        assert(bindMode(&cfg, "main"));
+        displayCount = screens(displays);
+        assert(displayCount == 1);
+        toggleLayoutPicker();
+        assert(layoutPicker.visible && layoutPicker.selected == LayoutTiling);
+        id masterButton = layoutPicker.options[LayoutMaster];
+        layoutHover(masterButton, sel_registerName("mouseEntered:"), NULL);
+        layoutHover(masterButton, sel_registerName("mouseExited:"), NULL);
+        waitForDisplay(.6);
+        assert(!layoutPicker.tip.panel);
+        if (accessible) {
+            assert(MSG(long, layoutPicker.chrome.panel, "animationBehavior") == 2);
+            CGColorRef tint = MSG(CGColorRef, GET(layoutPicker.tint, "layer"), "backgroundColor");
+            assert(CGColorGetAlpha(tint) == 1);
+        }
+        assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutPicker.selected == LayoutMaster);
+        id button = layoutPicker.options[LayoutMaster];
+        assert(!layoutPicker.tip.panel);
+        waitForDisplay(.12);
+        id previousKey = GET(app, "keyWindow");
+        assert(MSG(BOOL, layoutPicker.chrome.panel, "isVisible") && !layoutPicker.tip.panel);
+        waitForDisplay(.55);
+        assert(MSG(BOOL, layoutPicker.tip.panel, "isVisible") &&
+               MSG(BOOL, layoutPicker.tip.panel, "ignoresMouseEvents"));
+        assert(GET(app, "keyWindow") == previousKey && !MSG(BOOL, layoutPicker.tip.panel, "isKeyWindow"));
+        for (int i = 0; i < MasterCount; i++) {
+            assert(layoutPicker.orientation == i);
+            assert(ONE(BOOL, GET(button, "accessibilityLabel"), "isEqualToString:", id, STR(masterLabels[i])));
+            waitForDisplay(.04);
+            const char *tip = MSG(const char *, GET(layoutPicker.tip.hintLabel, "stringValue"), "UTF8String");
+            assert(strstr(tip, masterLabels[i]) && strstr(tip, "Space to rotate") && strstr(tip, "Promote"));
+            assert(layoutHandleKey(kVK_Space, 0, false));
+            assert(layoutHandleKey(kVK_Space, 0, true) && layoutPicker.orientation == (i + 1) % MasterCount);
+        }
+        assert(layoutHandleKey(kVK_Return, 0, false) && workspaceLayout(0) == LayoutMaster);
+        assert(!MSG(BOOL, layoutPicker.tip.panel, "isVisible"));
+        toggleLayoutPicker();
+        assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Escape, 0, false));
+        assert(masterOrientation(0) == MasterLeft);
+        toggleLayoutPicker();
+        assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+        assert(masterOrientation(0) == MasterRight);
+        tilingPaused = true;
+        toggleLayoutPicker();
+        assert(!MSG(BOOL, button, "isEnabled"));
+        assert(layoutHandleKey(kVK_Space, 0, false) && layoutPicker.orientation == MasterRight);
+        assert(layoutHandleKey(kVK_Escape, 0, false));
+        puts("Master picker preview, commit, cancel, accessibility labels and disabled state passed");
+        MSG(void, pool, "drain");
+        return 0;
+    }
     ScrollItem mapItems[5];
     for (int j = 0; j < 5; j++)
         mapItems[j] = (ScrollItem){(uint32_t)j + 1, getpid(), j > 0 && j < 4, j == 2};
@@ -996,21 +1086,23 @@ int main(void) {
         ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
     assert(MSG(unsigned long, ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalentModifierMask") == (1UL << 19));
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 4), "isSeparatorItem"));
-    const char *tools[] = {"capture:", "clipboard:",           "snippets:",   "undoExpansion:",
-                           "prompts:", "saveSelectionPrompt:", "scratchpad:", "openPomodoro:"};
-    const char *keys[] = {"x", "v", "s", "", "p", "", "n", ""};
-    const unsigned long masks[] = {(1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
-    for (long i = 0; i < 8; ++i) {
+    const char *tools[] = {
+        "capture:", "clipboard:",     "snippets:",   "undoExpansion:", "prompts:", "saveSelectionPrompt:",
+        "tasks:",   "selectionTask:", "scratchpad:", "openPomodoro:"};
+    const char *keys[] = {"x", "v", "s", "", "p", "", "t", "", "n", ""};
+    const unsigned long masks[] = {
+        (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
+    for (long i = 0; i < 10; ++i) {
         id tool = ONE(id, entries, "itemAtIndex:", long, 5 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 13), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 14);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 15);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 16), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 15), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 16);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 17);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 18), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
@@ -1071,7 +1163,16 @@ int main(void) {
             assert(sw.visible && sw.selected == 0 && !strcmp(sw.query, "d"));
             toggleLayoutPicker();
             assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
-            assert(workspaceLayout(2) == 1 && sw.visible);
+            assert(workspaceLayout(2) == LayoutMaster && sw.visible);
+            toggleLayoutPicker();
+            assert(layoutHandleKey(kVK_Space, 0, false) && layoutPicker.orientation == MasterRight);
+            assert(layoutHandleKey(kVK_Escape, 0, false) && masterOrientation(2) == MasterLeft);
+            toggleLayoutPicker();
+            assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+            assert(masterOrientation(2) == MasterRight);
+            toggleLayoutPicker();
+            assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+            assert(workspaceLayout(2) == LayoutSmart && sw.visible);
             toggleLayoutPicker();
             ONE(void, layoutPicker.options[2], "performClick:", id, NULL);
             assert(workspaceLayout(2) == 2 && !layoutPicker.visible);
@@ -1167,7 +1268,7 @@ int main(void) {
     checkScratchpad(entries);
     ONE(void, entries, "performActionForItemAtIndex:", long, menuActionIndex(entries, "openPomodoro:"));
     waitForDisplay(.05);
-    assert(MSG(BOOL, pomo.popover, "isShown") && !countdown[0]);
+    assert(timerShown() && !countdown[0]);
     dismissTimerPopover();
     waitForDisplay(.05);
     checkPomodoro(entries, options, menuActionIndex(options, "pomodoro:"));

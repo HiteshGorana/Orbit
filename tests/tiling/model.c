@@ -178,6 +178,122 @@ static int checkTree(Node *p, int ws) {
     return count;
 }
 #include "strip_cases.h"
+static void masterTests(void) {
+    cfg.n = cfg.persistent = 2;
+    cfg.dragTiles = true;
+    layout();
+    setMasterLayout(0, MasterLeft);
+    addWindow();
+    layout();
+    assert(wins[0].last.size.width == 1000);
+    setWorkspaceLayout(0, LayoutTiling);
+    while (n)
+        drop(n - 1);
+    for (int j = 0; j < 3; j++)
+        addWindow();
+    layout();
+    recordFocus(1);
+    CGRect original = wins[1].last;
+    setMasterLayout(0, MasterLeft);
+    assert(!scrollMode() && wins[1].masterRank == 1);
+    CGRect left = CGRectMake(0, 0, 650, 800);
+    assert(CGRectEqualToRect(wins[1].last, left));
+    setWorkspaceLayout(0, LayoutTiling);
+    assert(CGRectEqualToRect(wins[1].last, original));
+    setWorkspaceLayout(0, LayoutMaster);
+    addWindow();
+    recordFocus(3);
+    layout();
+    assert(CGRectEqualToRect(wins[1].last, left) && wins[3].masterRank == 4);
+    command("master rotate");
+    assert(CGRectEqualToRect(wins[1].last, CGRectMake(350, 0, 650, 800)));
+    command("master rotate");
+    assert(CGRectEqualToRect(wins[1].last, CGRectMake(0, 0, 1000, 480)));
+    command("master rotate");
+    assert(CGRectEqualToRect(wins[1].last, CGRectMake(0, 320, 1000, 480)));
+    command("master rotate");
+    assert(CGRectEqualToRect(wins[1].last, CGRectMake(250, 0, 500, 800)));
+    assert(wins[2].last.origin.x == 750 && wins[3].last.origin.y == 400);
+    command("focus right");
+    assert(selected() == 1);
+    command("focus left");
+    command("focus down");
+    assert(selected() == 3);
+    command("master promote");
+    assert(wins[3].masterRank == 1 && wins[1].masterRank == 4);
+    command("resize smart +50");
+    assert(wins[3].last.size.width == 550);
+    for (int side = 0; side < MasterCentered; side++) {
+        command("master rotate");
+        command("resize smart +20");
+    }
+    command("master rotate");
+    assert(wins[3].last.size.width == 550);
+    for (int side = 0; side < MasterCount; side++) {
+        command("master rotate");
+        assert(masterOrientation(0) == side);
+        if (side == MasterTop || side == MasterBottom)
+            assert(wins[3].last.size.height == 500);
+        else
+            assert(wins[3].last.size.width == (side == MasterCentered ? 550 : 670));
+    }
+    switchTo(1);
+    setMasterLayout(1, MasterTop);
+    assert(masterFraction(&spaces[1]) == .6);
+    switchTo(0);
+    assert(masterOrientation(0) == MasterCentered && wins[3].last.size.width == 550);
+    sampleWindow = wins[3].ax;
+    sampleFrame = wins[3].last;
+    tilePointer(kCGEventLeftMouseDown, CGPointMake(500, 15));
+    noteTileMotion(&wins[3]);
+    sampleFrame.origin.x = 0;
+    tilePointer(kCGEventLeftMouseUp, CGPointMake(100, 100));
+    sampleWindow = NULL;
+    assert(wins[0].masterRank == 1 && wins[3].masterRank == 2);
+    drop(0);
+    layout();
+    assert(wins[2].masterRank == 1 && wins[2].last.size.width == 550);
+    setWorkspaceLayout(0, LayoutTiling);
+    assert(checkTree(&spaces[0].root, 0) == 3);
+    setWorkspaceLayout(0, LayoutMaster);
+    assert(wins[2].last.size.width == 550);
+    setWorkspaceLayout(0, LayoutManual);
+    sampleWindow = wins[2].ax;
+    sampleFrame = CGRectMake(20, 30, 400, 500);
+    setWorkspaceLayout(0, LayoutMaster);
+    setWorkspaceLayout(0, LayoutManual);
+    assert(CGRectEqualToRect(wins[2].last, sampleFrame));
+    sampleWindow = NULL;
+    setWorkspaceLayout(0, LayoutMaster);
+    setWorkspaceLayout(0, LayoutSmart);
+    int scrollRank = wins[2].rank;
+    double scrollWidth = wins[2].stripWidth;
+    setWorkspaceLayout(0, LayoutMaster);
+    assert(!scrollMode() && wins[2].masterRank == 1);
+    setWorkspaceLayout(0, LayoutSmart);
+    assert(wins[2].rank == scrollRank && wins[2].stripWidth == scrollWidth);
+    setWorkspaceLayout(0, LayoutMaster);
+    screenCount = 2;
+    layout();
+    assert(!masterMode() && workspaceLayout(0) == LayoutMaster);
+    screenCount = 1;
+    layout();
+    assert(masterMode() && wins[2].last.size.width == 550);
+    wins[2].minimum.width = 800;
+    wins[0].minimum.width = 400;
+    layout();
+    assert(wins[2].last.size.width >= 800 && wins[0].last.size.width >= 400);
+    wins[2].minimized = true;
+    layout();
+    wins[2].minimized = false;
+    layout();
+    assert(wins[2].masterRank == 1);
+    while (n)
+        drop(n - 1);
+    memset(spaces, 0, sizeof spaces);
+    memset(&cfg, 0, sizeof cfg);
+    previous = -1;
+}
 static void sessionTests(void) {
     cfg.n = cfg.persistent = 2;
     strcpy(cfg.names[0], "1");
@@ -203,6 +319,10 @@ static void sessionTests(void) {
     spaces[1].offset = 55;
     wins[1].stripWidth = 456;
     wins[1].rank = 2;
+    spaces[1].orientation = MasterBottom;
+    spaces[1].masterRatios[MasterBottom] = .56;
+    wins[1].masterRank = 1;
+    wins[2].masterRank = 2;
     CFDataRef data = saveSession();
     while (n)
         drop(n - 1);
@@ -250,6 +370,8 @@ static void sessionTests(void) {
     assert(current == 1 && selected() == 3 && wins[5].ws == 0);
     assert(wins[0].ws == 1 && !wins[0].leaf && wins[1].ws == 0 && wins[1].floating);
     assert(workspaceLayout(0) == LayoutManual && !manualPlacement());
+    assert(masterOrientation(1) == MasterBottom && spaces[1].masterRatios[MasterBottom] == .56);
+    assert(wins[3].masterRank == 1 && wins[2].masterRank == 2);
     assert(spaces[1].stripMode == 2 && spaces[1].offset == 55 && wins[3].stripWidth == 456 && wins[3].rank == 2);
     spaces[1].stripMode = 0;
     Node *root = &spaces[1].root;
@@ -935,8 +1057,11 @@ static void desktopTests(void) {
         wins[i].id = 10 + i;
         watches[nw++] = (Watch){.pid = wins[i].pid, .started = 99};
     }
+    spaces[1].masterRatios[MasterRight] = .71;
+    spaces[1].masterRatios[MasterBottom] = .44;
+    desktops[1].workspaces[1].masterRatios[MasterRight] = .32;
     CFDictionaryRef saved = saveDesktops();
-    assert(CFDictionaryGetCount(saved) == 2);
+    assert(CFDictionaryGetCount(saved) == 4);
     while (n)
         drop(n - 1);
     memset(desktops, 0, sizeof desktops);
@@ -948,6 +1073,9 @@ static void desktopTests(void) {
         wins[i].desktop = 1 - i;
     }
     assert(resumeDesktops(saved) && current == 0 && selected() == 1);
+    assert(spaces[1].masterRatios[MasterRight] == .32);
+    assert(desktops[1].workspaces[1].masterRatios[MasterRight] == .71);
+    assert(desktops[1].workspaces[1].masterRatios[MasterBottom] == .44);
     CFRelease(saved);
     nw = 0;
     selectDesktop(1);
@@ -1573,6 +1701,7 @@ int main(int argc, char **argv) {
         return 0;
     }
     stripTests();
+    masterTests();
     sessionTests();
     historyTests();
     gestureTests();

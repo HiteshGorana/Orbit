@@ -6,18 +6,22 @@ static bool workspaceHighContrast(void) {
 }
 
 static struct {
-    OrbitPanel chrome;
+    OrbitPanel chrome, tip;
+    uint64_t tipGeneration;
     id tint, mark, options[LayoutCount], labelAttrs[2];
-    int ws, selected, hover;
+    int ws, selected, hover, orientation;
     bool visible, fromSwitcher;
 } layoutPicker;
 
-static const char *const layoutNames[] = {"Tiling", "Smart", "Center", "Manual"};
+static const char *const layoutNames[] = {"Tiling", "Smart", "Center", "Manual", "Master"};
+static const int layoutOrder[LayoutCount] = {LayoutManual, LayoutTiling, LayoutMaster, LayoutSmart, LayoutCenter};
+static const char *const masterLabels[MasterCount] = {"Master Left", "Master Right", "Master Top", "Master Bottom",
+                                                      "Master Centered"};
 static const char *layoutUnavailable(void) {
     if (tilingPaused)
         return "Resume tiling to change layouts.";
     if (MSG(unsigned long, GET(CLS("NSScreen"), "screens"), "count") != 1)
-        return "Scroll requires a single display.";
+        return "Window Layout requires a single display.";
     return NULL;
 }
 
@@ -66,7 +70,24 @@ static void layoutOptionDraw(id self, SEL cmd, CGRect dirty) {
         layoutWindow(CGRectMake(24, 10, 20, 28), NULL);
         layoutWindow(CGRectMake(47, 10, 25, 12.5), NULL);
         layoutWindow(CGRectMake(47, 25.5, 25, 12.5), NULL);
-    } else if (i == 1) {
+    } else if (i == LayoutMaster) {
+        int side = layoutPicker.orientation;
+        if (side == MasterCentered) {
+            layoutWindow(CGRectMake(36, 10, 24, 28), ink);
+            for (int j = 0; j < 2; j++) {
+                layoutWindow(CGRectMake(24, 10 + j * 15, 10, 13), NULL);
+                layoutWindow(CGRectMake(62, 10 + j * 15, 10, 13), NULL);
+            }
+        } else if (side == MasterTop || side == MasterBottom) {
+            layoutWindow(CGRectMake(24, side == MasterTop ? 10 : 21, 48, 17), ink);
+            for (int j = 0; j < 3; j++)
+                layoutWindow(CGRectMake(24 + j * 17, side == MasterTop ? 29 : 10, 14, 9), NULL);
+        } else {
+            layoutWindow(CGRectMake(side == MasterLeft ? 24 : 42, 10, 30, 28), ink);
+            for (int j = 0; j < 3; j++)
+                layoutWindow(CGRectMake(side == MasterLeft ? 56 : 24, 10 + j * 10, 16, 8), NULL);
+        }
+    } else if (i == LayoutSmart) {
         layoutWindow(CGRectMake(24, 10, 16, 28), ink);
         layoutWindow(CGRectMake(43, 10, 14, 28), NULL);
         layoutWindow(CGRectMake(60, 10, 12, 28), NULL);
@@ -81,7 +102,58 @@ static void layoutOptionDraw(id self, SEL cmd, CGRect dirty) {
     clipDrawText(layoutNames[i], CGRectMake(round(48 - size.width / 2), 43, size.width + 2, 18), attrs, false);
 }
 
+static void layoutShortcut(const char *cmd, char *out, size_t size);
+
+static void layoutTipHide(void) {
+    layoutPicker.tipGeneration++;
+    if (layoutPicker.tip.panel)
+        ONE(void, layoutPicker.tip.panel, "orderOut:", id, NULL);
+}
+
+static void layoutTipUpdate(void) {
+    id button = layoutPicker.options[LayoutMaster];
+    if (!layoutPicker.visible || !MSG(BOOL, button, "isEnabled") ||
+        (layoutPicker.selected != LayoutMaster && layoutPicker.hover != LayoutMaster)) {
+        layoutTipHide();
+        return;
+    }
+    char rotate[80] = {0}, promote[80] = {0}, text[256];
+    layoutShortcut("master rotate", rotate, sizeof rotate);
+    layoutShortcut("master promote", promote, sizeof promote);
+    snprintf(text, sizeof text, "%s  ·  Space to rotate%s%s", masterLabels[layoutPicker.orientation], rotate, promote);
+    ONE(void, button, "setAccessibilityHelp:", id, STR(text));
+    uint64_t generation = ++layoutPicker.tipGeneration;
+    bool shown = layoutPicker.tip.panel && MSG(BOOL, layoutPicker.tip.panel, "isVisible");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, shown ? 0 : 550 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (generation != layoutPicker.tipGeneration || !layoutPicker.visible || layoutUnavailable())
+          return;
+      OrbitPanel *tip = &layoutPicker.tip;
+      if (!tip->panel) {
+          *tip = makeOrbitSurface(CGRectMake(0, 0, 300, SwFootH));
+          ONE(void, tip->panel, "setIgnoresMouseEvents:", BOOL, YES);
+          ONE(void, tip->panel, "setBecomesKeyOnlyIfNeeded:", BOOL, YES);
+          ONE(void, tip->panel, "setAppearance:", id, GET(layoutPicker.chrome.panel, "appearance"));
+          tip->hintLabel = panelLabel(tip->fxView, STR(""), CGRectZero, uiInkColor(.92), 11.);
+          ONE(void, tip->hintLabel, "setAlignment:", long, 1);
+      }
+      ONE(void, tip->hintLabel, "setStringValue:", id, GET(button, "accessibilityHelp"));
+      MSG(void, tip->hintLabel, "sizeToFit");
+      CGSize size = rect(tip->hintLabel, "frame").size;
+      CGRect panel = rect(layoutPicker.chrome.panel, "frame");
+      double width = ceil(size.width) + 24;
+      double mid = panel.origin.x + CGRectGetMidX(rect(button, "frame"));
+      CGRect bounds = CGRectMake(round(mid - width / 2), panel.origin.y - SwFootH - 6, width, SwFootH);
+      ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(tip->panel, sel_registerName("setFrame:display:"), bounds, YES);
+      ONE(void, tip->hintLabel, "setFrame:", CGRect,
+          CGRectMake(12, round((SwFootH - size.height) / 2), width - 24, size.height));
+      refreshOrbitPanel(*tip);
+      ONE(void, tip->panel, "orderFront:", id, NULL);
+    });
+}
 static void layoutRefresh(void) {
+    layoutTipUpdate();
+    ONE(void, layoutPicker.options[LayoutMaster], "setAccessibilityLabel:", id,
+        STR(masterLabels[layoutPicker.orientation]));
     for (int i = 0; i < LayoutCount; i++) {
         id button = layoutPicker.options[i];
         ONE(void, button, "setAccessibilityValue:", id,
@@ -97,20 +169,26 @@ static void layoutHover(id self, SEL cmd, id event) {
     int hover = cmd == sel_registerName("mouseExited:") ? -1 : (int)MSG(long, self, "tag");
     if (hover != layoutPicker.hover) {
         layoutPicker.hover = hover;
+        layoutTipUpdate();
         ONE(void, self, "setNeedsDisplay:", BOOL, YES);
     }
 }
 
 static void layoutHide(void) {
     layoutPicker.visible = false;
+    layoutTipHide();
     ONE(void, layoutPicker.chrome.panel, "orderOut:", id, NULL);
 }
 
 static void layoutFinish(bool apply) {
     if (!layoutPicker.visible)
         return;
-    if (apply && !layoutUnavailable() && layoutPicker.selected != workspaceLayout(layoutPicker.ws))
-        setWorkspaceLayout(layoutPicker.ws, layoutPicker.selected);
+    if (apply && !layoutUnavailable()) {
+        if (layoutPicker.selected == LayoutMaster)
+            setMasterLayout(layoutPicker.ws, layoutPicker.orientation);
+        else if (layoutPicker.selected != workspaceLayout(layoutPicker.ws))
+            setWorkspaceLayout(layoutPicker.ws, layoutPicker.selected);
+    }
     if (!layoutPicker.fromSwitcher) {
         switcherClosePanel(true);
         return;
@@ -130,7 +208,7 @@ static void layoutClick(id self, SEL cmd, id sender) {
 static void layoutEnsurePanel(void) {
     if (layoutPicker.chrome.panel)
         return;
-    CGRect frame = CGRectMake(0, 0, 498, 92);
+    CGRect frame = CGRectMake(0, 0, 600, 92);
     layoutPicker.chrome = makeOrbitSurface(frame);
     id fx = layoutPicker.chrome.fxView;
     ONE(void, layoutPicker.chrome.panel, "setAppearance:", id,
@@ -172,7 +250,7 @@ static void layoutEnsurePanel(void) {
     objc_registerClassPair(cls);
     // Manual precedes the three original layouts in display and accessibility order.
     for (int slot = 0; slot < LayoutCount; slot++) {
-        int i = (slot + LayoutManual) % LayoutCount;
+        int i = layoutOrder[slot];
         id button = ONE(id, GET(cls, "alloc"), "initWithFrame:", CGRect, CGRectMake(86 + slot * 102, 10, 96, 72));
         ONE(void, button, "setTag:", long, i);
         ONE(void, button, "setBordered:", BOOL, NO);
@@ -191,6 +269,7 @@ static void layoutOpen(int ws, bool fromSwitcher) {
         return;
     layoutEnsurePanel();
     layoutPicker.ws = ws;
+    layoutPicker.orientation = masterOrientation(ws);
     layoutPicker.selected = workspaceLayout(ws);
     layoutPicker.hover = -1;
     layoutPicker.fromSwitcher = fromSwitcher;
@@ -204,12 +283,14 @@ static void layoutOpen(int ws, bool fromSwitcher) {
     id tint = clipRgba(.19, .20, .21, solid || workspaceHighContrast() ? 1. : .72);
     ONE(void, GET(layoutPicker.tint, "layer"), "setBackgroundColor:", CGColorRef, MSG(CGColorRef, tint, "CGColor"));
     const char *tips[] = {"Restore the tiling tree.", "Scroll just enough to reveal the focused window.",
-                          "Center the focused window.", "Move, resize and overlap windows freely on this workspace."};
+                          "Center the focused window.", "Move, resize and overlap windows freely on this workspace.",
+                          "Press Space to rotate the master and stack."};
     const char *reason = layoutUnavailable();
     for (int i = 0; i < LayoutCount; i++) {
         ONE(void, layoutPicker.options[i], "setEnabled:", BOOL, !reason);
         ONE(void, layoutPicker.options[i], "setAlphaValue:", double, reason ? .65 : 1.);
-        ONE(void, layoutPicker.options[i], "setToolTip:", id, STR(reason ? reason : tips[i]));
+        ONE(void, layoutPicker.options[i], "setToolTip:", id,
+            i == LayoutMaster && !reason ? NULL : STR(reason ? reason : tips[i]));
         ONE(void, layoutPicker.options[i], "setAccessibilityHelp:", id, STR(reason ? reason : tips[i]));
     }
     ONE(void, layoutPicker.chrome.fxView, "setToolTip:", id, reason ? STR(reason) : NULL);
@@ -228,10 +309,20 @@ static bool layoutHandleKey(unsigned short code, unsigned long mods, bool repeat
     else if (code == kVK_Return || code == kVK_ANSI_KeypadEnter) {
         if (!repeat && !layoutUnavailable())
             layoutFinish(true);
+    } else if (code == kVK_Space) {
+        if (!repeat && !layoutUnavailable()) {
+            layoutPicker.selected = LayoutMaster;
+            layoutPicker.orientation = (layoutPicker.orientation + 1) % MasterCount;
+            layoutRefresh();
+        }
     } else if (code == kVK_LeftArrow || code == kVK_RightArrow || code == kVK_Tab) {
         if (!layoutUnavailable()) {
             bool back = code == kVK_LeftArrow || (code == kVK_Tab && (mods & (1UL << 17)));
-            layoutPicker.selected = (layoutPicker.selected + (back ? LayoutCount - 1 : 1)) % LayoutCount;
+            for (int slot = 0; slot < LayoutCount; slot++)
+                if (layoutOrder[slot] == layoutPicker.selected) {
+                    layoutPicker.selected = layoutOrder[(slot + (back ? LayoutCount - 1 : 1)) % LayoutCount];
+                    break;
+                }
             layoutRefresh();
         }
     } else

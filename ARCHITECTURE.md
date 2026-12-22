@@ -127,6 +127,14 @@ a single raise while retaining intermediate focus history. Focus-only steps reus
 viewport. A confirmed negative enhanced-UI result is reusable for the same PID within one
 placement pass.
 
+Master uses workspace mode 4 on one display. [Master](src/tiling/layout/master.h) assigns
+independent ranks to managed windows. Rank one identifies the primary window. The workspace
+owns a ratio for each orientation. Session roots store the current orientation and ratio in the
+index and weight fields. Leaves store rank beside Scroll rank. When other splits have changed,
+the desktop session dictionary also stores ratios by desktop ID and workspace name. Record size and older mode IDs stay
+unchanged. Temporary nodes use the existing constraints and placement passes. Manual frames
+saved when entering Master live only in the running manager.
+
 Tree normalization takes the flattening policy from its caller. Window preparation
 copies leaf visibility, recency and minimum sizes into the tree. The layout module
 takes a read-only configuration and computes spans without AX calls. Only the final
@@ -252,7 +260,7 @@ Keep view construction in feature code and reuse shared styling primitives.
 
 `app/workspace_switcher.h` shares keyboard suspension, dismissal observers and focus restoration
 with the independent `app/layout_picker.h` panel. Only one panel is visible. The picker holds
-a workspace index and an uncommitted choice. The strip engine owns the persisted mode and only
+a workspace index, an uncommitted choice and a Master orientation preview. The strip engine owns the persisted mode and only
 lays out the current workspace when applying a change. Manual uses workspace mode 3.
 The placement pass skips automatic writes for Manual or global pause and preserves the tree.
 Changes in effective manual placement notify the shortcut owner to refresh snapping bindings.

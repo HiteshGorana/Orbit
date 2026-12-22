@@ -110,6 +110,8 @@ static void transferDesktop(Window *w, int slot) {
     if (w->desktop == slot)
         return;
     unlinkWindow(w);
+    w->manualFrame = CGRectZero;
+    w->masterRank = 0;
     w->desktop = slot;
     w->ws = slot == activeDesktop ? current : desktops[slot].active;
     cursor = editCount = 0;

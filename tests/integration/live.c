@@ -95,6 +95,14 @@ static void countFree(void *p) {
 #include <sys/wait.h>
 static int fixtureCount(void) {
 #ifdef LATENCY
+    if (getenv("ORBIT_MASTER_REVIEW")) {
+        const char *windows = getenv("ORBIT_MASTER_WINDOWS");
+        if (!windows)
+            return 4;
+        int count = atoi(windows);
+        assert(count >= 6 && count <= 10);
+        return count;
+    }
     const char *value = getenv("ORBIT_SCROLL_WINDOWS");
     if (value && getenv("ORBIT_SCROLL_LATENCY")) {
         int count = atoi(value);
@@ -104,6 +112,8 @@ static int fixtureCount(void) {
 #endif
     return 3;
 }
+// First size measured from a disposable TextEdit document. Larger floors force overflow.
+static const CGSize reviewMinimum[] = {{115, 46}, {340, 200}, {380, 220}, {420, 240}};
 static void fixture(void) {
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
     void (^createWindow)(int) = ^(int i) {
@@ -111,7 +121,18 @@ static void fixture(void) {
           GET(CLS("NSWindow"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"),
           CGRectMake(140 + 20 * i, 200, 320, 240), 15, 2, NO);
       ONE(void, win, "setTitle:", id, STR("Orbit isolated window test"));
-      ONE(void, win, "setAlphaValue:", double, 0.01);
+      if (getenv("ORBIT_MASTER_REVIEW")) {
+          if (getenv("ORBIT_MASTER_WINDOWS"))
+              ONE(void, win, "setMinSize:", CGSize, reviewMinimum[i % 4]);
+          const char *titles[] = {"Editor", "Documentation", "Terminal", "Notes"};
+          ONE(void, win, "setTitle:", id, STR(titles[i % 4]));
+          ONE(void, win, "setLevel:", long, 4);
+          ONE(void, win, "setBackgroundColor:", id, i % 2 ? clipRgba(.88, .91, .97, 1) : clipRgba(.12, .16, .24, 1));
+          id label = panelLabel(GET(win, "contentView"), STR(titles[i % 4]), CGRectMake(24, 24, 220, 32),
+                                i % 2 ? GET(CLS("NSColor"), "blackColor") : GET(CLS("NSColor"), "whiteColor"), 22);
+          ONE(void, label, "setAutoresizingMask:", unsigned long, 2 | 8);
+      } else
+          ONE(void, win, "setAlphaValue:", double, 0.01);
       ONE(void, win, "orderFront:", id, NULL);
     };
     for (int i = 0; i < fixtureCount(); i++)

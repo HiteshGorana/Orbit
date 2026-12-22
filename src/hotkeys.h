@@ -4,6 +4,8 @@ static const Binding defaults[] = {
     {.key = kVK_ANSI_Z, .mods = optionKey, .count = 1, .cmd = {"undo"}},
     {.key = kVK_ANSI_Z, .mods = optionKey | shiftKey, .count = 1, .cmd = {"redo"}},
     {.key = kVK_ANSI_Grave, .mods = optionKey, .count = 1, .cmd = {"focus last"}},
+    {.key = kVK_ANSI_R, .mods = optionKey | shiftKey, .count = 1, .cmd = {"master rotate"}},
+    {.key = kVK_ANSI_M, .mods = optionKey | shiftKey, .count = 1, .cmd = {"master promote"}},
 };
 static const struct {
     unsigned key;
@@ -90,6 +92,32 @@ static void shortcutName(unsigned slot, char *out, size_t size) {
     const char *key = bindingKeyName(shortcutFailures[slot].code);
     snprintf(out, size, "%s%s%s%s%s", mods & controlKey ? "Control + " : "", mods & optionKey ? "Option + " : "",
              mods & shiftKey ? "Shift + " : "", mods & cmdKey ? "Command + " : "", key ? key : "?");
+}
+
+// The picker temporarily unregisters shortcuts. Keep using the result of the last binding pass.
+static void layoutShortcut(const char *cmd, char *out, size_t size) {
+    const Binding *match = NULL;
+    for (int i = 0; i < cfg.count; i++) {
+        const Binding *b = &cfg.binds[i];
+        if (strcmp(b->mode, boundMode) || shortcutFailures[i].error || b->count != 1 || strcmp(b->cmd[0], cmd))
+            continue;
+        match = b;
+        break;
+    }
+    if (!match && !strcmp(boundMode, "main"))
+        for (int i = 0; i < DefaultCount; i++)
+            if (defaultAvailable[i] && !strcmp(defaults[i].cmd[0], cmd))
+                match = &defaults[i];
+    const char *key = match ? bindingKeyName(match->key) : NULL;
+    if (!key)
+        return;
+    char upper[2] = {(char)toupper((unsigned char)key[0]), 0};
+    if (!key[1])
+        key = upper;
+    unsigned mods = match->mods;
+    snprintf(out, size, "  ·  %s %s%s%s%s%s", !strcmp(cmd, "master rotate") ? "Rotate" : "Promote",
+             mods & controlKey ? "⌃" : "", mods & optionKey ? "⌥" : "", mods & shiftKey ? "⇧" : "",
+             mods & cmdKey ? "⌘" : "", key);
 }
 
 static void clearKeysFrom(int first) {
@@ -295,6 +323,8 @@ static id actionTitle(const char *cmd) {
                  {"swap --wrap-around dfs-prev", "Swap with previous window (wrap around)"},
                  {"split opposite", "Opposite split"},
                  {"window-layout", "Window Layout"},
+                 {"master rotate", "Rotate Master"},
+                 {"master promote", "Promote to Master"},
                  {"tasks", "Tasks"},
                  {"prompt-manager", "Prompt Manager"}};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)

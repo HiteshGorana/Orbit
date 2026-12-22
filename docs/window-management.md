@@ -2,7 +2,7 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
-## Scroll layout
+## Window Layout
 
 Choose **Window Layout…** in the Orbit menu or press **⌃ ⌥ Space** for the active workspace.
 In Workspace Switcher, press **⌘ S** for the highlighted result, even when filtering by app.
@@ -13,10 +13,40 @@ Escape cancels. Both return to the Switcher when opened there. Clicking outside 
 **Manual** lets apps place windows freely on this workspace. Move, overlap and resize windows
 or use [manual snapping](#manual-tiling). Orbit remembers the layout choice across restarts.
 **Tiling** restores the workspace’s tiling tree. Layout changes require one display and automatic
-tiling. Pausing tiling or connecting another display suspends Scroll and keeps the saved preference.
+tiling. Pausing tiling or connecting another display suspends Master and Scroll and keeps the saved preference.
 
 To change the default shortcut, add `ctrl-alt-w = 'window-layout'` under `[mode.main.binding]`.
 Existing bindings take precedence. Orbit skips the default when VoiceOver is enabled at registration.
+
+## Master and Stack
+
+Select **Master** to give the focused tiled window the primary area. Press **Space** in the
+picker to preview Left, Right, Top, Bottom and Centered in sequence. **Return** applies the
+preview and **Esc** discards it. Left and Right start at 65/35. Top and Bottom start at 60/40.
+Centered alternates secondary windows between two sides at 25/50/25. With two windows it splits
+the area equally. A single window fills the available area.
+
+New windows join the end of the stack. Drag a title bar onto another tile to swap their
+positions when `drag-tiles` is enabled. Closing the primary promotes the first secondary.
+If minimum sizes exceed available space, Orbit reduces gaps and lets tiles overlap.
+
+Highlight **Master** briefly to see the orientation, the Space gesture and available shortcuts.
+Use **⌥ ⇧ R** to rotate and **⌥ ⇧ M** to promote the focused tile. In main mode these defaults
+also work with older configurations. Orbit skips each default if its key or action is already bound.
+The hint shows successfully registered single-action bindings.
+**⌥ H/J/K/L** moves focus left, down, up or right. **⌥ −/=** shrinks or grows the primary area.
+Each workspace remembers a separate split for every orientation. Rotating back restores your
+last adjustment. Switching layouts preserves the selected orientation and window order. Orbit restores matching windows after
+a clean restart. Master changes do not enter the tiling tree’s undo history.
+
+To remap either action, choose an unused key under `[mode.main.binding]`. The default mappings are shown below.
+
+```toml
+alt-shift-r = "master rotate"
+alt-shift-m = "master promote"
+```
+
+## Scroll layout
 
 Smart moves the strip just enough to reveal the focused window. Center aligns its midpoint with
 the available area. New windows enter after the previous focus. Existing windows keep their widths.

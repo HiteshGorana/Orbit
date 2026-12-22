@@ -47,6 +47,24 @@ requesting approval so the user knows which checks use the foreground desktop.
 - `history-bench` measures clean reopen, recovery and peak reader RSS with 1,000 synthetic rows including 100 image blobs. It skips Keychain, panel and pasteboard access.
 - `clipboard-bench` measures CPU, memory and filter latency over 100 searches of 1,000 rows, then runs the clipboard harness including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
 
+## Master checks
+
+Run **make -s tiling-test** for simulated Master layout, lifecycle, drag and session checks.
+**ORBIT_MASTER_PICKER=1 make -s overview-test** exercises the picker on one display through
+AppKit callbacks. Add **ORBIT_MASTER_ACCESSIBILITY=1** to substitute VoiceOver, Reduce Motion
+and Increase Contrast preference results in the test process. This checks labels, shortcut
+registration and rendering branches. It cannot verify spoken feedback or physical input.
+
+**ORBIT_MASTER_REVIEW=1 make -s latency** uses four visible disposable
+windows on one display. It measures Tiling and Master resize commands including an AX frame
+read, then captures the visible screen area to **build/master-*.png**. It requires Accessibility
+and Screen Recording and can change focus. Peak RSS is cumulative within the process.
+Add **ORBIT_MASTER_MOVIE=1** for a 12 second recording of picker preview, rotation and promotion
+at **build/master-demo.mov**. The drag test uses a real AX move and simulated pointer callbacks.
+Alternatively, set **ORBIT_MASTER_WINDOWS** to 6 through 10 to check minimum sizes and overflow
+at 1280 × 720 and 1440 × 840 points. The test limits the usable area through outer gaps.
+The fixture mixes a measured TextEdit minimum of 115 × 46 with larger AppKit window minimums.
+
 ## Scroll checks
 
 Running **ORBIT_SCROLL_LATENCY=1 make -s latency** starts the single-display Scroll benchmark with three disposable AX windows. It measures command and centered-frame completion latency, CPU and process peak RSS, then checks rapid reversals and idle CPU. It can change focus.

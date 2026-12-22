@@ -7,6 +7,7 @@ The `[mode.main.binding]` table must contain at least one shortcut. Bindings in 
 ## Window management
 
 - Use `window-layout` as a standalone binding to open the layout picker. An explicit binding replaces its default shortcut in that mode.
+- [Master and Stack](docs/window-management.md#master-and-stack) accepts `master rotate` and `master promote` while active. Existing directional focus and smart resize commands work in Master. In main mode, `alt-shift-r` and `alt-shift-m` are fallbacks for rotate and promote respectively. Configured keys and actions take precedence.
 - [Scroll layout](docs/window-management.md#scroll-layout) accepts `scroll smart`, `scroll center`, `scroll off` and `scroll toggle` (Smart or Off). Bind `scroll width N` with N equal to 33, 50, 60, 75 or 100. Scroll commands have no effect with multiple displays or paused tiling.
 - `focus last` selects the previous eligible window. Orbit registers Option + backtick in main mode unless a binding uses that key or command.
 - `tasks` opens Orbit Tasks as a standalone binding. An explicit key or command overrides the default `⌃⌥T`.

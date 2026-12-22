@@ -6,6 +6,8 @@ Default and built-in keyboard shortcuts for Orbit. Window management bindings ar
 
 The recommended settings configure persistent workspaces `1`–`9` with 6 px inner gaps, plus the `dev` workspace and the bindings listed under Workspaces, Move Windows, Direction Keys, Layout and Service Mode below (**⌥1–9** / **⌥D** to switch, **⌃⌥1–9** / **⌥⇧D** to move, **⌥⇧;** for service mode). Undo (**⌥Z**) and Redo (**⌥⇧Z**) are built in.
 
+Highlight **Master** in Window Layout for the active shortcuts. The rotation and promotion defaults also apply to older configurations when both the key and action are free.
+
 If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [Resolve the conflict and retry](docs/configuration.md) without restarting Orbit.
 
 ## Workspaces
@@ -15,6 +17,9 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | Window Layout for the current workspace | `⌃ ⌥ Space` |
 | Window Layout for the highlighted Switcher result | `⌘ S` |
 | Browse layouts, apply or cancel | `←` / `→` or `Tab` / `⇧ Tab`, `Return`, `Esc` |
+| Preview next Master orientation in Window Layout | `Space` |
+| Rotate [Master and Stack](docs/window-management.md#master-and-stack) or promote focused tile | `⌥ ⇧ R` / `⌥ ⇧ M` |
+| Move focus or resize the primary area in Master | `⌥ H/J/K/L` / `⌥ −/=` |
 | Pan the [Scroll layout](docs/window-management.md#scroll-layout) | `⌥` + horizontal scroll |
 | Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |

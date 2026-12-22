@@ -12,13 +12,13 @@ typedef struct {
     // Exactly one of these can own a node. Keep detached storage stable
     // across workspace moves, floating transitions and wins[] compaction.
     Node *leaf, *spare;
-    CGRect original, last, floatingFrame, manualPrevious;
+    CGRect original, last, floatingFrame, manualPrevious, manualFrame;
     CGSize minimum, candidate;
     double clampedHeight, clampedY;
     unsigned char revisions;
     CGPoint parked;
     double stripWidth;
-    int rank;
+    int rank, masterRank;
     uint64_t recent;
     uint32_t token;
     CGWindowID id;
@@ -27,7 +27,8 @@ typedef struct {
 typedef struct {
     Node root;
     bool initialized;
-    int stripMode;
+    int stripMode, orientation;
+    double masterRatios[MasterCount];
     double offset;
     uint32_t anchor;
     int screen;
@@ -147,6 +148,7 @@ static void refreshFocusBorder(void) {
     updateTileOverlay(bounds, false);
 }
 #include "tiling/layout/strip.h"
+#include "tiling/layout/master.h"
 #include "tiling/layout/layout_execution.h"
 
 #include "tiling/workspaces/native_desktops.h"
@@ -435,7 +437,8 @@ bool workspaceMoveOriginAndFollow(int target, WorkspaceOrigin origin) {
     current = from;
     LayoutState before = beginEdit();
     removeLeaf(w);
-    w->rank = 0;
+    w->manualFrame = CGRectZero;
+    w->masterRank = w->rank = 0;
     w->ws = target;
     if (spaces[from].focus == w->ax)
         spaces[from].focus = NULL;
@@ -548,7 +551,7 @@ void command(const char *cmd) {
         return;
     if (!valid(&cfg, cmd))
         return;
-    if (stripCommand(cmd))
+    if (masterCommand(cmd) || stripCommand(cmd))
         return;
     if (!strncmp(cmd, "resize ", 7)) {
         runResizes(&cmd, 1);

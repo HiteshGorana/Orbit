@@ -8,7 +8,7 @@ typedef struct {
         char name[32];
         struct {
             double stripWidth;
-            int rank;
+            int rank, masterRank;
         } tile;
     };
     union {
@@ -37,10 +37,16 @@ static void saveBranch(CFMutableDataRef data, int ws, Node *node, Window *w, uns
         // Root records have no process identity. Keep the existing record size.
         e.stripMode = spaces[ws].stripMode;
         e.offset = spaces[ws].offset;
+        // Older roots have index zero and weight one.
+        double ratio = spaces[ws].masterRatios[spaces[ws].orientation];
+        if (spaces[ws].orientation || ratio)
+            e.index = spaces[ws].orientation + 1;
+        e.weight = ratio > 0 ? ratio : 1;
     }
     if (w) {
         e.tile.stripWidth = w->stripWidth;
         e.tile.rank = w->rank;
+        e.tile.masterRank = w->masterRank;
         e.pid = w->pid;
         e.id = w->id;
         e.started = watchedStart(w->pid);
@@ -77,6 +83,13 @@ CFDataRef saveSession(void) {
 }
 
 static int resolveSpace(const char *name);
+static void restoreLayoutMode(Workspace *s, const SessionEntry *e) {
+    s->stripMode = e->stripMode;
+    if (e->index > 0 && e->index <= MasterCount) {
+        s->orientation = e->index - 1;
+        s->masterRatios[s->orientation] = e->weight >= .1 && e->weight <= .9 ? e->weight : 0;
+    }
+}
 static bool applySession(CFDataRef data) {
     if (!data || CFGetTypeID(data) != CFDataGetTypeID() || spaces[current].initialized)
         return false;
@@ -129,13 +142,13 @@ static bool applySession(CFDataRef data) {
         // With no surviving windows restore preferences only, never stale trees or focus.
         for (int k = 0; k < count; k++) {
             SessionEntry *e = &entries[k];
-            if (e->depth || e->stripMode <= LayoutTiling || e->stripMode >= LayoutCount)
+            if (e->depth || e->stripMode < LayoutTiling || (!e->stripMode && !e->index) || e->stripMode >= LayoutCount)
                 continue;
             int index = space(&cfg, e->name);
             if (index < 0 && e->dynamic && cfg.n < SPACES)
                 index = resolveSpace(e->name);
             if (index >= 0)
-                spaces[index].stripMode = e->stripMode;
+                restoreLayoutMode(&spaces[index], e);
         }
         free(entries);
         return false;
@@ -156,7 +169,7 @@ static bool applySession(CFDataRef data) {
             s->initialized = e->initialized;
             s->screen = e->screen < SPACES ? e->screen : 0;
             if (e->stripMode >= 0 && e->stripMode < LayoutCount) {
-                s->stripMode = e->stripMode;
+                restoreLayoutMode(s, e);
                 s->offset = e->offset;
                 if (!isfinite(s->offset) || fabs(s->offset) > INT32_MAX)
                     s->offset = 0;
@@ -179,6 +192,7 @@ static bool applySession(CFDataRef data) {
             w->ws = ws;
             w->stripWidth = e->tile.stripWidth;
             w->rank = e->tile.rank;
+            w->masterRank = e->tile.masterRank > 0 && e->tile.masterRank <= WINDOWS ? e->tile.masterRank : 0;
             if (!isfinite(w->stripWidth) || w->stripWidth < 1 || w->stripWidth > INT32_MAX)
                 w->stripWidth = 0;
             if (w->rank < 0 || w->rank > WINDOWS)
@@ -227,6 +241,44 @@ static bool applySession(CFDataRef data) {
 static CFStringRef desktopKey(void) {
     return CFStringCreateWithFormat(NULL, NULL, CFSTR("%llu"), desktops[activeDesktop].id);
 }
+// Older managers can still read the active split from the fixed-size root.
+static CFStringRef ratioKey(int ws) {
+    return CFStringCreateWithFormat(NULL, NULL, CFSTR("Master.%llu.%s"), desktops[activeDesktop].id, cfg.names[ws]);
+}
+static void saveMasterRatios(CFMutableDictionaryRef all) {
+    for (int ws = 0; ws < cfg.n; ws++) {
+        Workspace *s = &spaces[ws];
+        for (int side = 0; side < MasterCount; side++) {
+            if (side == s->orientation || !s->masterRatios[side])
+                continue;
+            CFStringRef key = ratioKey(ws);
+            CFDataRef data = CFDataCreate(NULL, (const UInt8 *)s->masterRatios, sizeof s->masterRatios);
+            if (key && data)
+                CFDictionarySetValue(all, key, data);
+            if (key)
+                CFRelease(key);
+            if (data)
+                CFRelease(data);
+            break;
+        }
+    }
+}
+static void restoreMasterRatios(CFDictionaryRef all) {
+    for (int ws = 0; ws < cfg.n; ws++) {
+        CFStringRef key = ratioKey(ws);
+        if (!key)
+            continue;
+        CFDataRef data = CFDictionaryGetValue(all, key);
+        CFRelease(key);
+        double ratios[MasterCount];
+        if (!data || CFGetTypeID(data) != CFDataGetTypeID() || CFDataGetLength(data) != sizeof ratios)
+            continue;
+        CFDataGetBytes(data, CFRangeMake(0, sizeof ratios), (UInt8 *)ratios);
+        for (int side = 0; side < MasterCount; side++)
+            if (side != spaces[ws].orientation && ratios[side] >= .1 && ratios[side] <= .9)
+                spaces[ws].masterRatios[side] = ratios[side];
+    }
+}
 CFDictionaryRef saveDesktops(void) {
     CFMutableDictionaryRef all =
         CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
@@ -239,6 +291,7 @@ CFDictionaryRef saveDesktops(void) {
         if (data) {
             CFStringRef key = desktopKey();
             CFDictionarySetValue(all, key, data);
+            saveMasterRatios(all);
             CFRelease(key);
             CFRelease(data);
         }
@@ -256,6 +309,7 @@ static bool resumeDesktops(CFPropertyListRef data) {
         CFStringRef key = desktopKey();
         if (applySession(CFDictionaryGetValue(data, key)) && d == original)
             resumed = true;
+        restoreMasterRatios(data);
         CFRelease(key);
     }
     selectDesktop(original);

@@ -49,7 +49,7 @@ static void checkRuleFile(void) {
     assert(!saveWindowRules(file, &cfg, NULL, 0) && !cfg.ruleCount);
     assert(!unlink(file));
     assert(!saveWindowRules(file, &cfg, next + 1, 1));
-    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.count == 50);
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.count == 52);
     assert(!unlink(file));
 }
 
@@ -92,7 +92,7 @@ int main(void) {
               "\nlayout='floating'" MAIN,
               true);
     assert(cfg.borderWidth == 2 && !cfg.dragTiles && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].workspace, "dev"));
-    assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 50);
+    assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 52);
     assert(!cfg.borderWidth && cfg.dragTiles && !cfg.ruleCount && valid(&cfg, "focus last"));
     return 0;
 }

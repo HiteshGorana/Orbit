@@ -217,6 +217,10 @@ static void replay(bool redo) {
                 if (i < 0)
                     continue;
                 Window *w = &wins[i];
+                if (w->ws != r.ws) {
+                    w->manualFrame = CGRectZero;
+                    w->masterRank = 0;
+                }
                 w->ws = r.ws;
                 if (r.token == s->focus[r.ws])
                     space->focus = w->ax;

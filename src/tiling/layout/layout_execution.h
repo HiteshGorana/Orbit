@@ -18,6 +18,15 @@ static CGRect reachableFrame(CGRect saved, CGRect fallback) {
     return saved;
 }
 
+static void placeTile(int index, CGRect frame, CGRect area, CGRect screen, bool constrained) {
+    Window *w = &wins[index];
+    if (constrained) {
+        frame.size.width = fmax(frame.size.width, w->minimum.width);
+        frame.size.height = fmax(frame.size.height, w->minimum.height);
+    }
+    place(w, w->full ? (w->noGaps ? screen : area) : frame);
+}
+
 static void layoutWithResizes(const char **remaining, int count) {
     static bool wasManual;
     bool manual = manualPlacement();
@@ -59,7 +68,10 @@ static void layoutWithResizes(const char **remaining, int count) {
             continue;
         if (manual) {
             // Switching workspaces still parks windows. Restore their manual frames on return.
-            if (w->hidden) {
+            if (s->stripMode == LayoutManual && !CGRectIsEmpty(w->manualFrame)) {
+                if (place(w, reachableFrame(w->manualFrame, screen)))
+                    w->manualFrame = CGRectZero;
+            } else if (w->hidden) {
                 CGRect saved = CGRectIsEmpty(w->last) ? w->original : w->last;
                 place(w, reachableFrame(saved, screen));
             }
@@ -81,7 +93,11 @@ static void layoutWithResizes(const char **remaining, int count) {
             constrained |= w->minimum.width > 0 || w->minimum.height > 0;
         }
     }
-    if (!manual) {
+    if (masterMode()) {
+        masterLayout(area, focused, ^(int index, CGRect frame) {
+          placeTile(index, frame, area, screen, constrained);
+        });
+    } else if (!manual) {
         normalize(&s->root, cfg.flatten);
         prepare(&s->root, focused);
         if (scrollMode())
@@ -105,12 +121,7 @@ static void layoutWithResizes(const char **remaining, int count) {
                 resizeTile(&wins[focused], remaining[j]);
             }
             layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
-              Window *w = &wins[index];
-              if (constrained) {
-                  frame.size.width = fmax(frame.size.width, w->minimum.width);
-                  frame.size.height = fmax(frame.size.height, w->minimum.height);
-              }
-              place(w, w->full ? (w->noGaps ? screen : area) : frame);
+              placeTile(index, frame, area, screen, constrained);
             });
         }
     }
@@ -150,6 +161,14 @@ void runResizes(const char **commands, int count) {
     int i = selected();
     if (i < 0 || !count)
         return;
+    if (masterMode()) {
+        if (!wins[i].floating && !wins[i].full) {
+            for (int k = 0; k < count; k++)
+                masterResize(commands[k]);
+            layout();
+        }
+        return;
+    }
     if (scrollMode() && !wins[i].floating) {
         for (int k = 0; k < count; k++)
             stripResize(&wins[i], commands[k]);

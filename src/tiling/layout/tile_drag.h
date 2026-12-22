@@ -18,7 +18,7 @@ static bool draggable(Window *w) {
     if (w->desktop != activeDesktop || w->ws != current || w->hidden || w->minimized || !w->leaf || w->floating ||
         w->full || CGRectIsEmpty(w->last))
         return false;
-    if (scrollMode())
+    if (masterMode() || scrollMode())
         return true;
     for (Node *p = w->leaf->parent; p; p = p->parent)
         if (p->accordion)
@@ -50,7 +50,7 @@ static TileDrop tileDrop(Window *source, CGPoint point) {
         double x = (point.x - bounds.origin.x) / bounds.size.width;
         double y = (point.y - bounds.origin.y) / bounds.size.height;
         double dx = fmin(x, 1 - x), dy = fmin(y, 1 - y);
-        bool vertical = dy < dx, leading = (vertical ? y : x) < .5, swap = fmin(dx, dy) >= .22;
+        bool vertical = dy < dx, leading = (vertical ? y : x) < .5, swap = masterMode() || fmin(dx, dy) >= .22;
         double half = (vertical ? bounds.size.height : bounds.size.width) / 2;
         CGRect preview = swap ? bounds : layoutSlice(bounds, vertical, leading ? 0 : half, half);
         return (TileDrop){w->leaf, preview, swap, vertical, leading};
@@ -157,6 +157,14 @@ void tilePointer(CGEventType type, CGPoint point) {
             if (d.target)
                 scrollSelect(w->token, wins[d.target->index].token);
         }
+        w->last = actual;
+        layout();
+        return;
+    }
+    if (masterMode()) {
+        TileDrop target = tileDrop(w, point);
+        if (target.target && CGSizeEqualToSize(actual.size, w->last.size))
+            masterSwap(w, &wins[target.target->index]);
         w->last = actual;
         layout();
         return;

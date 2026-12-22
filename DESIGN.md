@@ -125,12 +125,16 @@ width cap of badge width − 8.
 
 ### Window Layout
 
-Use [layout_picker.h](src/app/layout_picker.h) for a 498 × 92 graphite glass toolbar with
+Use [layout_picker.h](src/app/layout_picker.h) for a 600 × 92 graphite glass toolbar with
 radius 20. Center the purple gradient Orbit mark (`orbitMarkImage(34., true)`) left of a 50 point
 divider so its visible tiles match the 28 point diagrams, and expose the workspace name through
-accessibility. Manual, Tiling, Smart and Center use 96 × 72 buttons with 6 point gaps and radius 12.
+accessibility. Manual, Tiling, Master, Smart and Center use 96 × 72 buttons with 6 point gaps and radius 12.
 Draw diagrams with 1.5 point strokes above 14 point medium labels. Keep the saved layout blue,
 underline a different keyboard choice and use ink .09 for hover.
+Space previews the next Master orientation with a filled primary window and outlined stack.
+After 550 ms of Master selection or hover, show the orientation, “Space to rotate” and available
+shortcuts in a click-through hint below the button. Reuse the Switcher’s 28 point footer height
+and 11 point text. Update the visible hint immediately on rotation and hide it on dismissal.
 Hide the Switcher during handoff and preserve its query and selection. Only a click or Return
 commits. Disable changes while tiling is paused or multiple displays are attached.
 

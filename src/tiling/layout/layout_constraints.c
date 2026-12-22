@@ -117,3 +117,25 @@ void layoutTiles(Node *x, CGRect area, const Config *config, bool constrained, T
         idx++;
     }
 }
+
+void layoutMasterTiles(Node *tiles, int count, int orientation, double ratio, CGRect area, const Config *config,
+                       TileVisitor visit) {
+    if (!count)
+        return;
+    bool vertical = orientation == MasterTop || orientation == MasterBottom;
+    bool reversed = orientation == MasterRight || orientation == MasterBottom;
+    bool centered = orientation == MasterCentered && count >= 3;
+    Node root = {.index = -1, .visible = true, .vertical = vertical};
+    tiles[0].weight = ratio;
+    insertNode(&root, NULL, tiles);
+    Node stacks[2];
+    for (int i = 0; i < (centered ? 2 : 1) && count > 1; i++) {
+        stacks[i] =
+            (Node){.index = -1, .visible = true, .vertical = !vertical, .weight = (1 - ratio) / (centered ? 2 : 1)};
+        insertNode(&root, reversed || (centered && !i) ? tiles : NULL, &stacks[i]);
+    }
+    for (int i = 1; i < count; i++)
+        insertNode(&stacks[centered ? (i - 1) % 2 : 0], NULL, &tiles[i]);
+    measureMinimum(&root);
+    layoutTiles(&root, area, config, true, visit);
+}

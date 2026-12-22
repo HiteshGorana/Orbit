@@ -364,6 +364,166 @@ static void benchmarkScroll(void) {
     restore();
     exit(0);
 }
+static void captureMaster(const char *name) {
+    pump();
+    CGRect r = displays[0];
+    char cmd[256];
+    snprintf(cmd, sizeof cmd, "/usr/sbin/screencapture -x -R%.0f,%.0f,%.0f,%.0f build/master-%s.png", r.origin.x,
+             r.origin.y, r.size.width, r.size.height, name);
+    assert(!system(cmd));
+}
+
+static void masterOverflow(void) {
+    assert(displayCount == 1 && n == fixtureCount());
+    cfg.x = cfg.y = 6;
+    recordFocus(0);
+    CGSize floors[WINDOWS];
+    for (int i = 0; i < n; i++) {
+        CFStringRef title = readAttr(wins[i].ax, kAXTitleAttribute);
+        assert(title);
+        int slot = CFEqual(title, CFSTR("Editor"))          ? 0
+                   : CFEqual(title, CFSTR("Documentation")) ? 1
+                   : CFEqual(title, CFSTR("Terminal"))      ? 2
+                                                            : 3;
+        floors[i] = reviewMinimum[slot];
+        CFRelease(title);
+    }
+    const CGSize workAreas[] = {{1280, 720}, {1440, 840}};
+    for (int k = 0; k < 2; k++) {
+        CGRect area = {displays[0].origin, workAreas[k]};
+        cfg.right = displays[0].size.width - area.size.width;
+        cfg.bottom = displays[0].size.height - area.size.height;
+        assert(cfg.right >= 0 && cfg.bottom >= 0);
+        for (int side = 0; side < MasterCount; side++) {
+            setMasterLayout(current, side);
+            pump();
+            int learned = 0;
+            for (int j = 0; j < n; j++) {
+                CGRect actual;
+                assert(frame(wins[j].ax, &actual));
+                assert(actual.size.width >= floors[j].width && actual.size.height >= floors[j].height);
+                assert(CGRectContainsRect(area, actual));
+                assert(CGRectEqualToRect(actual, wins[j].last));
+                learned += wins[j].minimum.height > 0 || wins[j].minimum.width > 0;
+            }
+            assert(learned);
+            int writes = positions + sizes;
+            layout();
+            assert(writes == positions + sizes);
+        }
+        printf("%d AX windows %.0fx%.0f all orientations settled, minimums respected, no repeat writes\n", n,
+               area.size.width, area.size.height);
+    }
+    restore();
+    exit(0);
+}
+
+static void recordMaster(void) {
+    CGRect area = displays[0];
+    char region[96];
+    snprintf(region, sizeof region, "-R%.0f,%.0f,%.0f,%.0f", area.origin.x, area.origin.y, area.size.width,
+             area.size.height);
+    char *args[] = {"/usr/sbin/screencapture", "-x", "-V12", region, "build/master-demo.mov", NULL};
+    pid_t capture;
+    assert(bindMode(&cfg, "main"));
+    setMasterLayout(current, MasterLeft);
+    pump();
+    assert(!posix_spawn(&capture, args[0], NULL, NULL, args, environ));
+    pump();
+    layoutOpen(current, false);
+    pump();
+    pump();
+    for (int i = 0; i < MasterCount; i++) {
+        layoutHandleKey(kVK_Space, 0, false);
+        pump();
+    }
+    layoutHide();
+    for (int i = 0; i < MasterCount; i++) {
+        assert(defaultAvailable[3]);
+        checkBinding(KEYS + 3);
+        assert(masterOrientation(current) == (i + 1) % MasterCount);
+        pump();
+        pump();
+    }
+    command("focus right");
+    pump();
+    int next = selected();
+    assert(next > 0);
+    assert(defaultAvailable[4]);
+    checkBinding(KEYS + 4);
+    assert(wins[next].masterRank == 1);
+    pump();
+    int status;
+    assert(waitpid(capture, &status, 0) == capture && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+}
+
+// Deliver the drag callbacks around an actual AX move, leaving the user's pointer alone.
+static void masterDrag(void) {
+    setMasterLayout(current, MasterLeft);
+    cfg.dragTiles = true;
+    pump();
+    Window *list[WINDOWS];
+    assert(masterOrder(list, selected()) == 4);
+    Window *from = list[1], *to = list[0];
+    CGRect src = from->last, dst = to->last;
+    CGPoint start = CGPointMake(CGRectGetMidX(src), src.origin.y + 15);
+    CGPoint end = CGPointMake(CGRectGetMidX(dst), CGRectGetMidY(dst));
+    tilePointer(kCGEventLeftMouseDown, start);
+    assert(position(from, CGPointMake(end.x - src.size.width / 2, end.y - 15)));
+    noteTileMotion(from);
+    tilePointer(kCGEventLeftMouseDragged, end);
+    assert(CGRectEqualToRect(drag.preview, dst));
+    tilePointer(kCGEventLeftMouseUp, end);
+    pump();
+    CGRect actual;
+    assert(from->masterRank == 1 && to->masterRank == 2);
+    assert(frame(from->ax, &actual) && CGRectEqualToRect(actual, dst));
+    assert(frame(to->ax, &actual) && CGRectEqualToRect(actual, src));
+    puts("AX drag callback swap and settled frames passed");
+}
+static void benchmarkMaster(void) {
+    if (getenv("ORBIT_MASTER_WINDOWS"))
+        masterOverflow();
+    assert(displayCount == 1 && n == 4);
+    cfg.x = cfg.y = 6;
+    recordFocus(0);
+    for (int pass = 0; pass < 2; pass++) {
+        setWorkspaceLayout(current, pass ? LayoutMaster : LayoutTiling);
+        pump();
+        double elapsed[samples];
+        struct rusage before, after;
+        for (int j = -warmup; j < samples; j++) {
+            if (!j)
+                getrusage(RUSAGE_SELF, &before);
+            uint64_t start = now();
+            command(j % 2 ? "resize smart -12" : "resize smart +12");
+            CGRect actual;
+            assert(frame(wins[0].ax, &actual));
+            assert(fabs(actual.size.width - wins[0].last.size.width) <= 1);
+            if (j >= 0)
+                elapsed[j] = (now() - start) / 1e6;
+        }
+        getrusage(RUSAGE_SELF, &after);
+        qsort(elapsed, samples, sizeof *elapsed, compare);
+        printf("%s %d resizes CPU %.2f ms peak RSS %.2f MiB AX p50 %.3f p95 %.3f ms\n", pass ? "Master" : "Tiling",
+               samples, cpu(after) - cpu(before), after.ru_maxrss / 1048576., elapsed[samples / 2 - 1],
+               elapsed[samples * 95 / 100 - 1]);
+    }
+    const char *names[] = {"left", "right", "top", "bottom", "centered"};
+    for (int side = 0; side < MasterCount; side++) {
+        setMasterLayout(current, side);
+        captureMaster(names[side]);
+    }
+    setMasterLayout(current, MasterLeft);
+    layoutOpen(current, false);
+    captureMaster("picker");
+    layoutHide();
+    if (getenv("ORBIT_MASTER_MOVIE"))
+        recordMaster();
+    masterDrag();
+    restore();
+    exit(0);
+}
 static void benchmark(pid_t pid) {
     validateFixture(pid);
     assert(startRecovery(stop));
@@ -371,7 +531,7 @@ static void benchmark(pid_t pid) {
     // Stay clear of the bottom edge where AppKit can trim a point from the frame.
     cfg.bottom = 2;
     menu();
-    if (!getenv("ORBIT_SCROLL_LATENCY"))
+    if (!getenv("ORBIT_SCROLL_LATENCY") && !getenv("ORBIT_MASTER_REVIEW"))
         profileFixture(pid);
     observe(pid);
     pump();
@@ -382,6 +542,8 @@ static void benchmark(pid_t pid) {
         exit(2);
     }
     assert(n == fixtureCount() && cfg.count == 4);
+    if (getenv("ORBIT_MASTER_REVIEW"))
+        benchmarkMaster();
     if (getenv("ORBIT_SCROLL_LATENCY")) {
         recordFocus(0);
         if (getenv("ORBIT_SCROLL_WINDOWS"))

@@ -3,7 +3,10 @@
 
 void (*scrollMap)(const ScrollItem *, int);
 bool (*scrollMotion)(void);
-int scrollMode(void) { return displayCount == 1 && !manualPlacement() ? spaces[current].stripMode : 0; }
+int scrollMode(void) {
+    int mode = spaces[current].stripMode;
+    return displayCount == 1 && !tilingPaused && (mode == LayoutSmart || mode == LayoutCenter) ? mode : 0;
+}
 
 static struct {
     Workspace *owner;
@@ -257,24 +260,29 @@ void setWorkspaceLayout(int ws, int mode) {
     if (displayCount != 1 || tilingPaused || ws < 0 || ws >= cfg.n || mode < 0 || mode >= LayoutCount)
         return;
     Workspace *s = &spaces[ws];
+    if (mode != s->stripMode && ws == current) {
+        cancelTileDrag();
+        endResize();
+    }
     if (mode != s->stripMode && (mode == LayoutManual || s->stripMode == LayoutManual)) {
-        if (ws == current) {
-            cancelTileDrag();
-            endResize();
-        }
         for (int i = 0; i < n; i++) {
             Window *w = &wins[i];
             if (w->desktop != activeDesktop || w->ws != ws)
                 continue;
             w->checkFrame = false;
             w->manualPrevious = CGRectZero;
+            if (mode == LayoutMaster && !w->floating) {
+                w->manualFrame = w->last;
+                if (!w->hidden && !w->minimized)
+                    frame(w->ax, &w->manualFrame);
+            }
             // Free movement bypasses the placement cache. Force the first automatic write.
             if (mode != LayoutManual && !w->hidden && (!w->floating || w->full))
                 w->last = CGRectZero;
         }
     }
     s->stripMode = mode;
-    if (mode && strip.owner == s)
+    if ((mode == LayoutSmart || mode == LayoutCenter) && strip.owner == s)
         s->anchor = 0;
     if (ws == current)
         layout();
@@ -284,7 +292,7 @@ static bool stripCommand(const char *cmd) {
     Workspace *s = &spaces[current];
     if (!strncmp(cmd, "scroll ", 7) && strncmp(cmd, "scroll width ", 13)) {
         if (displayCount == 1) {
-            bool disable = !strcmp(cmd, "scroll off") || (!strcmp(cmd, "scroll toggle") && s->stripMode);
+            bool disable = !strcmp(cmd, "scroll off") || (!strcmp(cmd, "scroll toggle") && scrollMode());
             setWorkspaceLayout(current, disable ? 0 : !strcmp(cmd, "scroll center") ? 2 : 1);
         }
         return true;
