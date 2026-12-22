@@ -41,7 +41,7 @@ static inline void uiDivider(id view, CGRect frame) {
     MSG(void, box, "release");
 }
 
-static inline id indicatorImageAtSize(double side) {
+static inline id orbitMarkImage(double side, bool purple) {
     // Render at the destination size so AppKit caches the mark at the display's backing scale.
     return ((id (*)(id, SEL, CGSize, BOOL, BOOL (^)(CGRect)))objc_msgSend)(
         (id)CLS("NSImage"), sel_registerName("imageWithSize:flipped:drawingHandler:"), CGSizeMake(side, side), NO,
@@ -52,15 +52,13 @@ static inline id indicatorImageAtSize(double side) {
           CGContextSaveGState(ctx);
           CGContextScaleCTM(ctx, scale, scale);
           CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
-          const CGFloat fills[][8] = {
-#ifdef ORBIT_LOCAL
-              {.48, .18, .98, 1, .85, .64, 1, 1},
-#else
-              {.28, .70, 1, 1, .65, .89, 1, 1},
-#endif
+          const CGFloat purpleFill[8] = {.48, .18, .98, 1, .85, .64, 1, 1};
+          const CGFloat blueFill[8] = {.28, .70, 1, 1, .65, .89, 1, 1};
+          const CGFloat grayTiles[][8] = {
               {.79, .81, .85, 1, 1, 1, 1, 1},
               {.69, .71, .75, 1, .90, .91, .94, 1},
           };
+          const CGFloat *fills[3] = {purple ? purpleFill : blueFill, grayTiles[0], grayTiles[1]};
           CGRect tiles[] = {CGRectMake(.25, 1.25, 5.5, 11.5), CGRectMake(7.25, 7.75, 5.5, 5),
                             CGRectMake(7.25, 1.25, 5.5, 5)};
           for (int i = 0; i < 3; i++) {
@@ -83,6 +81,14 @@ static inline id indicatorImageAtSize(double side) {
           CGContextRestoreGState(ctx);
           return YES;
         });
+}
+
+static inline id indicatorImageAtSize(double side) {
+#ifdef ORBIT_LOCAL
+    return orbitMarkImage(side, true);
+#else
+    return orbitMarkImage(side, false);
+#endif
 }
 
 static inline id indicatorImage(void) { return indicatorImageAtSize(14.); }
