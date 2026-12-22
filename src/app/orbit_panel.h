@@ -46,11 +46,7 @@ static void layoutOrbitPanel(OrbitPanel p, double listH) {
     ONE(void, p.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, SwW - 24, 15));
 }
 
-static OrbitPanel makeOrbitPanel(Class viewCls, id target, SEL closeAction, const char *placeholder,
-                                 const char *hintText) {
-    OrbitPanel p;
-    double initH = SwHeaderH + SwRowH + 8 + SwFootH;
-    CGRect frame = CGRectMake(0, 0, SwW, initH);
+static OrbitPanel makeOrbitSurface(CGRect frame) {
     Class panelCls = CLS("OrbitSwitcherPanel");
     if (!panelCls) {
         panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitSwitcherPanel", 0);
@@ -75,6 +71,16 @@ static OrbitPanel makeOrbitPanel(Class viewCls, id target, SEL closeAction, cons
     ONE(void, GET(fx, "layer"), "setBorderWidth:", double, 0.5);
     ONE(void, panel, "setContentView:", id, fx);
 
+    MSG(void, fx, "release");
+    return (OrbitPanel){.panel = panel, .fxView = fx};
+}
+
+static OrbitPanel makeOrbitPanel(Class viewCls, id target, SEL closeAction, const char *placeholder,
+                                 const char *hintText) {
+    double initH = SwHeaderH + SwRowH + 8 + SwFootH;
+    CGRect frame = CGRectMake(0, 0, SwW, initH);
+    OrbitPanel p = makeOrbitSurface(frame);
+    id fx = p.fxView;
     id iconView = ONE(id, CLS("NSImageView"), "imageViewWithImage:", id, indicatorImage());
     ONE(void, iconView, "setImageScaling:", long, 3);
     ONE(void, fx, "addSubview:", id, iconView);
@@ -130,10 +136,7 @@ static OrbitPanel makeOrbitPanel(Class viewCls, id target, SEL closeAction, cons
     MSG(void, pipe, "release");
     MSG(void, listView, "release");
     MSG(void, search, "release");
-    MSG(void, fx, "release");
 
-    p.panel = panel;
-    p.fxView = fx;
     p.searchIcon = iconView;
     p.headerPipe = pipe;
     p.searchField = search;

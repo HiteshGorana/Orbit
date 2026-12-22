@@ -119,3 +119,9 @@ void scrollPan(double delta);
 int scrollRepeatLimit(const char *cmd);
 void scrollRepeat(const char *cmd, int repeat);
 int scrollMode(void);
+// Stored workspace layout values. Keep the original three session IDs stable.
+enum { LayoutTiling, LayoutSmart, LayoutCenter, LayoutManual, LayoutCount };
+bool manualPlacement(void);
+extern void (*manualKeysChanged)(void);
+int workspaceLayout(int ws);
+void setWorkspaceLayout(int ws, int mode);

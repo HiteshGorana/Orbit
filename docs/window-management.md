@@ -4,10 +4,19 @@
 
 ## Scroll layout
 
-On one display with automatic tiling enabled, open the Workspace Switcher with **⌥ Space**.
-Browse to the workspace, then click **Scroll** or press **⌘ S** to cycle through Smart, Center and Off.
-Changes apply immediately to the workspace being previewed. Escape returns to the starting workspace.
-Off restores the workspace’s tiling tree. Connecting another display suspends Scroll.
+Choose **Window Layout…** in the Orbit menu or press **⌃ ⌥ Space** for the active workspace.
+In Workspace Switcher, press **⌘ S** for the highlighted result, even when filtering by app.
+Browse with Left, Right, Tab or Shift-Tab. Blue marks the saved layout. An underline
+marks a different keyboard choice. Return or a click applies the choice.
+Escape cancels. Both return to the Switcher when opened there. Clicking outside dismisses the panel.
+
+**Manual** lets apps place windows freely on this workspace. Move, overlap and resize windows
+or use [manual snapping](#manual-tiling). Orbit remembers the layout choice across restarts.
+**Tiling** restores the workspace’s tiling tree. Layout changes require one display and automatic
+tiling. Pausing tiling or connecting another display suspends Scroll and keeps the saved preference.
+
+To change the default shortcut, add `ctrl-alt-w = 'window-layout'` under `[mode.main.binding]`.
+Existing bindings take precedence. Orbit skips the default when VoiceOver is enabled at registration.
 
 Smart moves the strip just enough to reveal the focused window. Center aligns its midpoint with
 the available area. New windows enter after the previous focus. Existing windows keep their widths.
@@ -71,7 +80,7 @@ The focused-window accent border is off by default (`focus-border-width = 0`). S
 
 ## Manual tiling
 
-Click the workspace label in the menu bar and choose **Pause Tiling**. The icon dims. Automatic tiling pauses across all workspaces and native desktops. New windows open without rearranging their neighbours. Drag windows normally or hold **Control + Option (⌃⌥)** and press a key below. Only the focused managed window moves. Windows can overlap.
+Choose **Manual** in Window Layout for one workspace. For a global pause, click the workspace label in the menu bar and choose **Pause Tiling**. The icon dims. Automatic tiling pauses across all workspaces and native desktops. New windows open without rearranging their neighbours. Drag windows normally or hold **Control + Option (⌃⌥)** and press a key below. Only the focused managed window moves. Windows can overlap.
 
 | Key with ⌃⌥ | Action |
 | --- | --- |
@@ -87,13 +96,13 @@ Click the workspace label in the menu bar and choose **Pause Tiling**. The icon 
 
 Orbit uses the display containing the largest part of the window and leaves space for the menu bar and Dock. Each size step changes width and height by 10% of the visible display dimensions, keeping the window centered around its current position where possible. Apps can enforce their own size limits.
 
-While paused, manual shortcuts temporarily override matching configured bindings. For example, ⌃⌥← and ⌃⌥→ place windows even if you normally use them to switch workspaces. Resuming restores the configured bindings. You can still switch workspaces, move windows between them, change modes and reload the configuration. Automatic layout commands and undo/redo are inactive while paused.
+In Manual or while paused, manual shortcuts temporarily override matching configured bindings. For example, ⌃⌥← and ⌃⌥→ place windows even if you normally use them to switch workspaces. Resuming restores the configured bindings. You can still switch workspaces, move windows between them, change modes and reload the configuration. Automatic layout commands and undo/redo are inactive while paused.
 
 **Restore** works once per window. For example, drag a window into position, press ⌃⌥← to give it the left half, then press ⌃⌥⌫ to return it to the position and size you chose.
 
 Switching away and back while paused restores each window’s manual position and size. If you resume and pause again elsewhere, windows on workspaces you haven’t revisited keep their saved frames.
 
-Choose **Resume Tiling** to reapply the saved tile proportions and tile any new eligible windows. This clears each window’s manual restore history. Pausing from the menu lasts until restart. If you disabled automatic tiling during setup, Orbit starts paused until you choose **Resume Tiling**.
+**Resume Tiling** leaves Manual workspaces in Manual. On automatic workspaces, choose **Resume Tiling** to reapply the saved tile proportions and tile any new eligible windows. This clears each window’s manual restore history. Pausing from the menu lasts until restart. If you disabled automatic tiling during setup, Orbit starts paused until you choose **Resume Tiling**.
 
 ## Undo and redo
 

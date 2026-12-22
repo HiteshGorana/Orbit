@@ -198,6 +198,7 @@ static void sessionTests(void) {
     group->weight = 3;
     wins[1].leaf->weight = 2;
     recordFocus(1);
+    spaces[0].stripMode = LayoutManual;
     spaces[1].stripMode = 2;
     spaces[1].offset = 55;
     wins[1].stripWidth = 456;
@@ -248,6 +249,7 @@ static void sessionTests(void) {
     assert(!consumeStartupSession());
     assert(current == 1 && selected() == 3 && wins[5].ws == 0);
     assert(wins[0].ws == 1 && !wins[0].leaf && wins[1].ws == 0 && wins[1].floating);
+    assert(workspaceLayout(0) == LayoutManual && !manualPlacement());
     assert(spaces[1].stripMode == 2 && spaces[1].offset == 55 && wins[3].stripWidth == 456 && wins[3].rank == 2);
     spaces[1].stripMode = 0;
     Node *root = &spaces[1].root;
@@ -259,6 +261,14 @@ static void sessionTests(void) {
     while (n)
         drop(n - 1);
     nw = current = 0;
+    memset(spaces, 0, sizeof spaces);
+    // An unvisited target can be configured through the picker before any app opens there.
+    setWorkspaceLayout(1, LayoutManual);
+    CFDataRef empty = saveSession();
+    memset(spaces, 0, sizeof spaces);
+    assert(!applySession(empty)); // No window identities or focus to replay.
+    assert(workspaceLayout(1) == LayoutManual && !manualPlacement() && !spaces[1].initialized);
+    CFRelease(empty);
     memset(spaces, 0, sizeof spaces);
     memset(&cfg, 0, sizeof cfg);
     puts("Workspace restart, identity and nested proportions verified");
@@ -1069,6 +1079,28 @@ static void pauseTests(void) {
     addWindow();
     addWindow();
     layout();
+    recordFocus(0);
+    Node *preserved = wins[0].leaf;
+    CGRect initial = wins[0].last;
+    setWorkspaceLayout(0, LayoutManual);
+    assert(manualPlacement() && !tilingPaused && !scrollMode());
+    int freeWrites = writes;
+    command("resize width +50");
+    layout();
+    assert(writes == freeWrites && wins[0].leaf == preserved);
+    sampleWindow = manualFocus = wins[0].ax;
+    sampleFrame = CGRectMake(65, 45, 320, 240);
+    manualTile(ManualLeft);
+    assert(writes > freeWrites);
+    manualFocus = sampleWindow = NULL;
+    switchTo(1);
+    assert(!manualPlacement());
+    switchTo(0);
+    setTilingPaused(true);
+    setTilingPaused(false);
+    assert(manualPlacement() && !tilingPaused);
+    setWorkspaceLayout(0, LayoutTiling);
+    assert(!manualPlacement() && wins[0].leaf == preserved && CGRectEqualToRect(initial, wins[0].last));
     recordFocus(0);
     command("resize width +30");
     CGRect tiled = wins[0].last;

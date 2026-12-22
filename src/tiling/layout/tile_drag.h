@@ -98,7 +98,7 @@ static void commitTileDrag(Window *w, CGRect actual, CGPoint point) {
 }
 void tilePointer(CGEventType type, CGPoint point) {
     if (type == kCGEventLeftMouseDragged) {
-        if (!drag.active || !drag.token || tilingPaused || checksSuspended || (!cfg.dragTiles && !scrollMode()))
+        if (!drag.active || !drag.token || manualPlacement() || checksSuspended || (!cfg.dragTiles && !scrollMode()))
             return;
         int i = windowForToken(drag.token);
         if (i < 0 || !draggable(&wins[i]))
@@ -119,7 +119,7 @@ void tilePointer(CGEventType type, CGPoint point) {
     drag.active = false;
     if (active && drag.token)
         refreshFocusBorder();
-    if ((!cfg.dragTiles && !scrollMode()) || tilingPaused || checksSuspended)
+    if ((!cfg.dragTiles && !scrollMode()) || manualPlacement() || checksSuspended)
         return;
     if (type == kCGEventLeftMouseDown) {
         drag.preview = CGRectZero;

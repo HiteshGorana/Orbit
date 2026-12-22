@@ -61,7 +61,7 @@ CFDataRef saveSession(void) {
     if (!data)
         return NULL;
     for (int ws = 0; ws < cfg.n; ws++) {
-        if (!spaces[ws].initialized && ws != current) {
+        if (!spaces[ws].initialized && !spaces[ws].stripMode && ws != current) {
             int i = 0;
             while (i < n && (wins[i].desktop != activeDesktop || wins[i].ws != ws))
                 i++;
@@ -78,7 +78,7 @@ CFDataRef saveSession(void) {
 
 static int resolveSpace(const char *name);
 static bool applySession(CFDataRef data) {
-    if (!data || CFGetTypeID(data) != CFDataGetTypeID() || !n || spaces[current].initialized)
+    if (!data || CFGetTypeID(data) != CFDataGetTypeID() || spaces[current].initialized)
         return false;
     CFIndex bytes = CFDataGetLength(data);
     if (!bytes || bytes % sizeof(SessionEntry) || (size_t)bytes > (4 * WINDOWS + SPACES) * sizeof(SessionEntry))
@@ -126,6 +126,17 @@ static bool applySession(CFDataRef data) {
         e->index = index;
     }
     if (!any) {
+        // With no surviving windows restore preferences only, never stale trees or focus.
+        for (int k = 0; k < count; k++) {
+            SessionEntry *e = &entries[k];
+            if (e->depth || e->stripMode <= LayoutTiling || e->stripMode >= LayoutCount)
+                continue;
+            int index = space(&cfg, e->name);
+            if (index < 0 && e->dynamic && cfg.n < SPACES)
+                index = resolveSpace(e->name);
+            if (index >= 0)
+                spaces[index].stripMode = e->stripMode;
+        }
         free(entries);
         return false;
     }
@@ -144,7 +155,7 @@ static bool applySession(CFDataRef data) {
                 current = ws;
             s->initialized = e->initialized;
             s->screen = e->screen < SPACES ? e->screen : 0;
-            if (e->stripMode >= 0 && e->stripMode <= 2) {
+            if (e->stripMode >= 0 && e->stripMode < LayoutCount) {
                 s->stripMode = e->stripMode;
                 s->offset = e->offset;
                 if (!isfinite(s->offset) || fabs(s->offset) > INT32_MAX)

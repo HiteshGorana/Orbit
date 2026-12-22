@@ -28,7 +28,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `crop-test`, `text-test`, `toolbar-test`, `readout-test` | Focused editor geometry, text, controls and readout |
 | `export-test`, `drawing-test`, `scroll-test` | Image encoding, drawing and synthetic stitching |
 | `capture-test` | Graphical session, synthetic images and capture worker lifecycle |
-| `overview-test` | Foreground workspace UI, Application Rules picker, inline editor and keyboard navigation, focus border, drop preview and Scratchpad autosave with a temporary home and substituted shortcut registration |
+| `overview-test` | Foreground workspace UI, Window Layout handoff and confirmation, Application Rules picker, inline editor and keyboard navigation, focus border, drop preview and Scratchpad autosave with a temporary home and substituted shortcut registration |
 | `clipboard-test` | Foreground clipboard panel and private pasteboard |
 | `verify` | Runs `test`, Python report checks, then capture, overview, clipboard and onboarding suites serially |
 | `check` | Non-graphical lint, style, docs, guards, coverage and resource budgets |

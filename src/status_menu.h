@@ -240,11 +240,11 @@ static void updateToolKeys(void) {
                                           [kVK_ANSI_Grave] = "`"};
     for (int i = 0; i < BuiltinCount; i++) {
         const Binding *b = *builtinKeys[i].ref ? builtinKeys[i].binding : NULL;
-        if (!b && builtinKeys[i].binding == &promptsBinding)
+        if (!b && (builtinKeys[i].binding == &promptsBinding || builtinKeys[i].binding == &layoutBinding))
             for (int j = 0; j < cfg.count && !b; j++)
                 if (refs[j])
                     for (int k = 0; k < cfg.binds[j].count; k++)
-                        if (!strcmp(cfg.binds[j].cmd[k], "prompt-manager"))
+                        if (!strcmp(cfg.binds[j].cmd[k], builtinKeys[i].binding->cmd[0]))
                             b = &cfg.binds[j];
         const char *key = b ? bindingKeyName(b->key) : NULL;
         if (key && key[1] && b->key < sizeof special / sizeof *special)
@@ -360,6 +360,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("undoExpansion:"), (IMP)expansionUndo, "v@:@");
     class_addMethod(cls, sel_registerName("prompts:"), (IMP)promptsAction, "v@:@");
     class_addMethod(cls, sel_registerName("saveSelectionPrompt:"), (IMP)saveSelectionPromptAction, "v@:@");
+    class_addMethod(cls, sel_registerName("windowLayout:"), (IMP)layoutPickerAction, "v@:@");
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
@@ -400,6 +401,7 @@ static void menu(void) {
     ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, menu, "setDelegate:", id, target);
     menuTool(menu, target, "Workspace Switcher", "switcher:", &switcherBinding);
+    menuTool(menu, target, "Window Layout…", "windowLayout:", &layoutBinding);
     menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
     id rules = GET(CLS("NSMenu"), "new");
     ONE(void, rules, "setDelegate:", id, target);

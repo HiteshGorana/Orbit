@@ -30,7 +30,9 @@ enum {
     KeySlots = ManualBase + ManualCount + 1
 };
 static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey, promptsKey;
-static EventHotKeyRef createRuleKey, snippetKey;
+static EventHotKeyRef createRuleKey, snippetKey, layoutKey;
+static const Binding layoutBinding = {
+    .key = kVK_Space, .mods = controlKey | optionKey, .count = 1, .cmd = {"window-layout"}};
 static const Binding snippetBinding = {
     .key = kVK_ANSI_S, .mods = controlKey | optionKey, .count = 1, .cmd = {"Text Expander"}};
 static const Binding createRuleBinding = {
@@ -53,6 +55,7 @@ static const struct {
     {&clipboardBinding, &clipboardKey, "Clipboard shortcut unavailable. Use the menu bar.\n"},
     {&scratchpadBinding, &scratchpadKey, "Scratchpad shortcut unavailable. Use the menu bar.\n"},
     {&switcherBinding, &switcherKey, "Workspace switcher shortcut unavailable. Use the menu bar.\n"},
+    {&layoutBinding, &layoutKey, "Window Layout shortcut unavailable. Use the menu bar.\n"},
     {&createRuleBinding, &createRuleKey, "Create rule shortcut unavailable. Use the menu bar.\n"},
     {&snippetBinding, &snippetKey, "Text Expander shortcut unavailable. Use the menu bar.\n"},
     {&promptsBinding, &promptsKey, "Prompt Manager shortcut unavailable. Use the menu bar.\n"},
@@ -94,7 +97,7 @@ static void clearKeysFrom(int first) {
 // Reuse the existing Carbon registration when a configured key has a manual action.
 static unsigned manualIDs[ShiftPlus + 1];
 static ManualAction manualForID(unsigned key) {
-    if (tilingPaused && boundMode[0] && key < KeySlots)
+    if (manualPlacement() && boundMode[0] && key < KeySlots)
         for (unsigned k = 0; k <= ShiftPlus; k++)
             if (manualIDs[k] == key)
                 return k == ShiftPlus ? ManualGrow : (ManualAction)k;
@@ -106,7 +109,7 @@ static void bindManualKeys(const Config *config) {
         manualIDs[k] = KeySlots;
         shortcutFailures[ManualBase + k].error = noErr;
     }
-    if (!tilingPaused || !boundMode[0])
+    if (!manualPlacement() || !boundMode[0])
         return;
     for (int k = 0; k <= ShiftPlus; k++) {
         unsigned code = manualKeys[k == ShiftPlus ? ManualGrow : k].key;
@@ -142,9 +145,9 @@ static bool bindMode(const Config *config, const char *name) {
             continue;
         for (int k = 0; k < BuiltinCount; k++) {
             usedBuiltin[k] |= b->key == builtinKeys[k].binding->key && b->mods == builtinKeys[k].binding->mods;
-            if (builtinKeys[k].binding == &promptsBinding)
+            if (builtinKeys[k].binding == &promptsBinding || builtinKeys[k].binding == &layoutBinding)
                 for (int j = 0; j < b->count; j++)
-                    usedBuiltin[k] |= !strcmp(b->cmd[j], "prompt-manager");
+                    usedBuiltin[k] |= !strcmp(b->cmd[j], builtinKeys[k].binding->cmd[0]);
         }
         OSStatus err = registerShortcut(i, b->key, b->mods);
         if (err) {
@@ -179,6 +182,9 @@ static bool bindMode(const Config *config, const char *name) {
         // Explicit bindings take precedence over built-in shortcuts.
         for (int k = 0; k < BuiltinCount; k++) {
             const Binding *b = builtinKeys[k].binding;
+            // Control-Option-Space is VoiceOver's activation gesture.
+            if (b == &layoutBinding && MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "isVoiceOverEnabled"))
+                continue;
             if (!usedBuiltin[k] && registerShortcut(KeySlots + k, b->key, b->mods))
                 fputs(builtinKeys[k].warn, stderr);
         }
@@ -188,6 +194,11 @@ static bool bindMode(const Config *config, const char *name) {
 static bool canRetryShortcuts(void) {
     return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !pm.suspendedKeys &&
            !rulesVisible() && !captureRunning();
+}
+
+static void refreshManualKeys(void) {
+    if (canRetryShortcuts())
+        bindManualKeys(&cfg);
 }
 
 static void retryShortcuts(id self, SEL action, id sender) {
@@ -277,6 +288,7 @@ static id actionTitle(const char *cmd) {
                  {"swap --wrap-around dfs-next", "Swap with next"},
                  {"swap --wrap-around dfs-prev", "Swap with previous window (wrap around)"},
                  {"split opposite", "Opposite split"},
+                 {"window-layout", "Window Layout"},
                  {"prompt-manager", "Prompt Manager"}};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!strcmp(cmd, names[i].cmd))
@@ -308,7 +320,7 @@ static id serviceExitTitle(const Binding *binding) {
         const char *cmd = binding->cmd[i];
         if (!strncmp(cmd, "mode ", 5) || !strcmp(cmd, "reload-config"))
             continue;
-        if (tilingPaused && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
+        if (manualPlacement() && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
             strncmp(cmd, "move-node-to-workspace ", 23))
             continue;
         if (!strcmp(cmd, "flatten-workspace-tree"))
@@ -328,6 +340,8 @@ static bool runBuiltin(const Binding *binding) {
         toggleClipboard();
     else if (binding == &switcherBinding)
         toggleSwitcher();
+    else if (binding && binding->count == 1 && !strcmp(binding->cmd[0], "window-layout"))
+        toggleLayoutPicker();
     else if (binding == &scratchpadBinding)
         scratchpadAction(NULL, NULL, NULL);
     else if (binding == &createRuleBinding)

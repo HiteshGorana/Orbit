@@ -37,7 +37,7 @@ static bool learnMinimum(Window *w, CGSize size) {
 static void verifyFrames(void) {
     bool changed = false;
     checkPending = false;
-    if (tilingPaused || checksSuspended)
+    if (manualPlacement() || checksSuspended)
         return;
     bool pressed = CGEventSourceButtonState(kCGEventSourceStateCombinedSessionState, kCGMouseButtonLeft);
     for (int i = 0; i < n; i++) {
@@ -119,7 +119,7 @@ static void verifyFrames(void) {
     }
 }
 static void checkLater(Window *w) {
-    if (tilingPaused || checksSuspended)
+    if (manualPlacement() || checksSuspended)
         return;
     if (w->desktop != activeDesktop || w->hidden || w->ws != current || w->minimized || (w->floating && !w->full))
         return;

@@ -230,6 +230,13 @@ types to the selector, especially for structures. `shared/ui.h` supplies the
 adaptive glass, labels, dividers and transitions used across native surfaces.
 Keep view construction in feature code and reuse shared styling primitives.
 
+`app/workspace_switcher.h` shares keyboard suspension, dismissal observers and focus restoration
+with the independent `app/layout_picker.h` panel. Only one panel is visible. The picker holds
+a workspace index and an uncommitted choice. The strip engine owns the persisted mode and only
+lays out the current workspace when applying a change. Manual uses workspace mode 3.
+The placement pass skips automatic writes for Manual or global pause and preserves the tree.
+Changes in effective manual placement notify the shortcut owner to refresh snapping bindings.
+
 `status_menu.h` connects menu actions to feature owners. Pomodoro's deadline
 and timer live in `pomodoro.h`. Its popover and menu bar display consume the
 same countdown, so a workspace indicator refresh need not advance the clock.

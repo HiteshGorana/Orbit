@@ -22,7 +22,7 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
         else if (code == kVK_ANSI_V || code == kVK_ANSI_N)
             assert(mods == (controlKey | optionKey));
         else if (code == kVK_Space)
-            assert(mods == optionKey);
+            assert(mods == optionKey || mods == (controlKey | optionKey));
         else {
             assert((mods & (controlKey | optionKey)) == (controlKey | optionKey));
             if (rejectManualKeys)
@@ -683,13 +683,20 @@ int main(void) {
     assert(MSG(long, windowMap.glass, "material") == UIPopover);
     displayCount = screens(displays);
     if (displayCount == 1) {
-        switcherEnsurePanel();
-        assert(switcherHandleKey(kVK_ANSI_S, 1UL << 20, false) && scrollMode() == 1);
+        cfg.n = 2;
+        setWorkspaceLayout(current, 1);
         checkScrollQueue();
-        ONE(void, swScroll, "performClick:", id, NULL);
-        assert(scrollMode() == 2);
-        ONE(void, swScroll, "performClick:", id, NULL);
-        assert(!scrollMode());
+        setWorkspaceLayout(1, 2);
+        assert(scrollMode() == 1 && workspaceLayout(1) == 2);
+        displayCount = 2;
+        setWorkspaceLayout(1, 0);
+        assert(!scrollMode() && workspaceLayout(1) == 2);
+        displayCount = 1;
+        tilingPaused = true;
+        setWorkspaceLayout(current, 0);
+        tilingPaused = false;
+        assert(scrollMode() == 1);
+        cfg.n = 0;
         memset(spaces, 0, sizeof spaces);
     }
     if (getenv("ORBIT_MAP_CAPTURE")) {
@@ -810,7 +817,7 @@ int main(void) {
     MSG(void, positions, "update");
     assert(
         ONE(BOOL, GET(ONE(id, positions, "itemAtIndex:", long, 0), "title"), "isEqualToString:", id, STR("Top Left")));
-    assert(menuActionIndex(entries, "toggleTiling:") == 1);
+    assert(menuActionIndex(entries, "toggleTiling:") == 2);
     assert(ONE(BOOL, GET(entries, "font"), "isEqual:", id, GET(positions, "font")));
     assert(MSG(double, entries, "minimumWidth") == 0 && MSG(double, positions, "minimumWidth") == 0);
     assert(MSG(BOOL, entries, "showsStateColumn") && MSG(BOOL, positions, "showsStateColumn"));
@@ -823,32 +830,32 @@ int main(void) {
     assert(ONE(id, entries, "itemAtIndex:", long, last - 2) == settings);
     assert(menuActionIndex(options, "welcome:") >= 0);
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
-    id rules = GET(ONE(id, entries, "itemAtIndex:", long, 2), "submenu");
+    id rules = GET(ONE(id, entries, "itemAtIndex:", long, 3), "submenu");
     assert(menuActionIndex(rules, "showRules:") == 0 && menuActionIndex(rules, "quickRule:") == 1);
     assert(MSG(BOOL, undoItem, "isHidden") && MSG(BOOL, selectionItem, "isHidden"));
     assert(GET(shortcutWarning, "menu") == options);
-    const char *group1[] = {"switcher:", "toggleTiling:"};
-    for (long i = 0; i < 2; ++i)
+    const char *group1[] = {"switcher:", "windowLayout:", "toggleTiling:"};
+    for (long i = 0; i < 3; ++i)
         assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, i), "action") == sel_registerName(group1[i]));
     assert(
         ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
     assert(MSG(unsigned long, ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalentModifierMask") == (1UL << 19));
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 3), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 4), "isSeparatorItem"));
     const char *tools[] = {"capture:", "clipboard:",           "snippets:",   "undoExpansion:",
                            "prompts:", "saveSelectionPrompt:", "scratchpad:", "openPomodoro:"};
     const char *keys[] = {"x", "v", "s", "", "p", "", "n", ""};
     const unsigned long masks[] = {(1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
     for (long i = 0; i < 8; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 4 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 5 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 12), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 13);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 14);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 15), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 13), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 14);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 15);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 16), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
@@ -899,6 +906,27 @@ int main(void) {
         strlcpy(sw.query, "d", sizeof sw.query);
         switcherRebuildFilter(false);
         assert(sw.filteredCount == 1 && sw.emptyCount == 0 && sw.rows[sw.filtered[0]].ws == 2);
+        if (displayCount == 1) {
+            assert(switcherHandleKey(kVK_ANSI_S, 1UL << 20, false));
+            assert(layoutPicker.visible && layoutPicker.ws == 2 && !MSG(BOOL, sw.chrome.panel, "isVisible"));
+            assert(layoutHandleKey(kVK_Tab, 1UL << 17, false) && layoutPicker.selected == LayoutManual);
+            assert(!workspaceLayout(2));
+            assert(layoutHandleKey(kVK_LeftArrow, 0, false) && layoutPicker.selected == LayoutCenter);
+            assert(layoutHandleKey(kVK_Escape, 0, false) && !layoutPicker.visible && !workspaceLayout(2));
+            assert(sw.visible && sw.selected == 0 && !strcmp(sw.query, "d"));
+            toggleLayoutPicker();
+            assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+            assert(workspaceLayout(2) == 1 && sw.visible);
+            toggleLayoutPicker();
+            ONE(void, layoutPicker.options[2], "performClick:", id, NULL);
+            assert(workspaceLayout(2) == 2 && !layoutPicker.visible);
+            toggleLayoutPicker();
+            ONE(void, layoutPicker.options[LayoutManual], "performClick:", id, NULL);
+            assert(workspaceLayout(2) == LayoutManual && !tilingPaused);
+            toggleLayoutPicker();
+            ONE(void, layoutPicker.options[0], "performClick:", id, NULL);
+            assert(!workspaceLayout(2));
+        }
         assert(switcherHandleKey(kVK_Escape, 0, false) && sw.visible && !sw.query[0] && switcherItemCount() == 3);
         assert(switcherHandleKey(kVK_Escape, 0, false) && !sw.visible && !sw.suspendedKeys);
         assert(current == 0 && previous == 2 && !strcmp(boundMode, "main")); // Esc restores starting workspace.
@@ -932,6 +960,19 @@ int main(void) {
     assert(refs[1] && mainRegistrations == beforeRetry);
     updateShortcutWarning(GET(entries, "delegate"));
     assert(MSG(BOOL, shortcutWarning, "isHidden"));
+    Binding original = cfg.binds[0];
+    cfg.binds[0] =
+        (Binding){.mode = "main", .key = kVK_Space, .mods = controlKey | optionKey, .count = 1, .cmd = {"workspace 1"}};
+    assert(bindMode(&cfg, "main") && refs[0] && !layoutKey);
+    cfg.binds[0].key = kVK_ANSI_W;
+    strlcpy(cfg.binds[0].cmd[0], "window-layout", sizeof cfg.binds[0].cmd[0]);
+    assert(valid(&cfg, "window-layout") && bindMode(&cfg, "main") && !layoutKey);
+    updateToolKeys();
+    id layoutEntry = ONE(id, entries, "itemAtIndex:", long, 1);
+    assert(ONE(BOOL, GET(layoutEntry, "keyEquivalent"), "isEqualToString:", id, STR("w")));
+    assert(runBuiltin(&cfg.binds[0]) && layoutPicker.visible && layoutPicker.ws == current);
+    assert(layoutHandleKey(kVK_Escape, 0, false) && !sw.visible && !sw.suspendedKeys);
+    cfg.binds[0] = original;
     rejectedSlot = KeySlots + 3;
     assert(bindMode(&cfg, "main") && !switcherKey);
     updateToolKeys();

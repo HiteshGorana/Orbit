@@ -46,6 +46,8 @@ static Window wins[WINDOWS];
 static int n, previous = -1;
 int current;
 bool tilingPaused;
+void (*manualKeysChanged)(void);
+bool manualPlacement(void) { return tilingPaused || spaces[current].stripMode == LayoutManual; }
 static CGRect displays[SPACES];
 static int displayCount;
 static CFTypeRef readAttr(AXUIElementRef e, CFStringRef key) {
@@ -137,7 +139,7 @@ static void refreshFocusBorder(void) {
     int i = selected();
     if (cfg.borderWidth && managedFocus && !checksSuspended && i >= 0 && !wins[i].hidden && !wins[i].full) {
         Window *w = &wins[i];
-        if (tilingPaused || w->floating)
+        if (manualPlacement() || w->floating)
             frame(w->ax, &bounds);
         else
             bounds = w->last;
@@ -196,7 +198,7 @@ void refresh(void) {
     bool parkedFocus = false;
     int i = focusedIndex();
     managedFocus = i >= 0 && wins[i].desktop == activeDesktop && wins[i].ws == current && !wins[i].minimized;
-    if (resumed && spaces[current].stripMode && spaces[current].focus && screens(displays) == 1)
+    if (resumed && !manualPlacement() && spaces[current].stripMode && spaces[current].focus && screens(displays) == 1)
         parkedFocus = true;
     else if (managedFocus) {
         // A delayed AX focus notification can still name the previous key window.
@@ -541,7 +543,7 @@ static void executeCommand(const char *cmd) {
 }
 
 void command(const char *cmd) {
-    if (tilingPaused && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
+    if (manualPlacement() && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
         strncmp(cmd, "move-node-to-workspace ", 23) && strncmp(cmd, "mode ", 5) && strcmp(cmd, "reload-config"))
         return;
     if (!valid(&cfg, cmd))

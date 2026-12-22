@@ -12,7 +12,9 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 
 | Action | Shortcut |
 | --- | --- |
-| Cycle Scroll Smart / Center / Off in the Switcher on one display | `⌘ S` |
+| Window Layout for the current workspace | `⌃ ⌥ Space` |
+| Window Layout for the highlighted Switcher result | `⌘ S` |
+| Browse layouts, apply or cancel | `←` / `→` or `Tab` / `⇧ Tab`, `Return`, `Esc` |
 | Pan the [Scroll layout](docs/window-management.md#scroll-layout) | `⌥` + horizontal scroll |
 | Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
@@ -97,9 +99,9 @@ Press `⌥ ⇧ ;` to enter service mode, then press one action (each returns to 
 | Close other windows | `Delete` |
 | Join left / down / up / right | `⌥ ⇧ H / J / K / L` |
 
-## Manual Tiling (when Paused)
+## Manual Tiling
 
-Available while **Pause Tiling** is active in the menu bar (non-conflicting bindings only):
+Available in **Manual** on the current workspace or while **Pause Tiling** is active in the menu bar (non-conflicting bindings only):
 
 | Action | Shortcut |
 | --- | --- |

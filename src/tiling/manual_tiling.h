@@ -64,7 +64,7 @@ static void applyManualTile(Window *w, ManualAction action) {
 }
 
 void manualTile(ManualAction action) {
-    if (!tilingPaused || (unsigned)action >= ManualCount)
+    if (!manualPlacement() || (unsigned)action >= ManualCount)
         return;
     // Focus notifications may still be queued. Never fall back to an unrelated window.
     int i = focusedIndex();

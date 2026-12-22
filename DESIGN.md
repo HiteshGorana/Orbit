@@ -80,7 +80,7 @@ Switcher opens centered on the pointer's screen, shifted up by .06 × visible he
 
 Both lists start 4 below the top. Content height is row height × clamped count + 8,
 plus any Switcher chip bar. Hit testing uses the full row. The highlight insets are
-8 horizontally and 2 vertically, radius 6.5. Use `orbitPanelFill` and `orbitPanelBlue`
+8 horizontally and 2 vertically, radius 8 for Switcher and 6.5 for Clipboard. Use `orbitPanelFill` and `orbitPanelBlue`
 where available. Hover never changes geometry or commits the item.
 
 | Priority, highest first | Switcher | Clipboard |
@@ -104,25 +104,36 @@ width cap of badge width − 8.
 
 | Role | Font | Foreground | Fill |
 | --- | --- | --- | --- |
-| Current workspace | 12 / .45 digits | Blue | Blue .22 |
+| Selected badge | 12 / .45 digits | White | Blue |
 | Occupied | 12 / .35 digits | Ink .88 | Ink .09 |
-| Empty | 12 / .25 digits | Ink .38 | Ink .04 |
-| App summary / empty fallback | 12 / −.05 | Ink .72 / .34 | — |
-| Current tag | 9.5 / .25 | Blue | — |
-| Count and Empty heading | 10.5 / 0 digits | Ink .42 | — |
+| Empty | 12 / .25 digits | Ink .76 | Ink .085 |
+| App summary / empty fallback | 12 / −.05 | Ink .95 / .66 | — |
+| Current tag | 11 / .25 | Blue | — |
+| Empty heading | 10.5 / 0 digits | Ink .68 | — |
 | Extra app count | 10 / .25 digits | Ink .65 | Ink .10 |
 
 - Row badges start at x 16, height 24, radius 6. Use the largest filtered compact
   label measured with occupied attributes, ceil its width, add 12 and clamp to 28–76.
   The current workspace is the origin workspace, independent of the selected result.
-- Leave 12 after the badge. Draw up to 6 real 22 × 22 app icons at stride 26.
+- Leave 12 after the badge. Draw up to 6 real 20 × 20 app icons at stride 24.
   The overflow pill is 18 high, radius 5, width ceil(text width) + 10, followed by 6.
-  Reserve 18 at right or tag/count width + 26. Draw the summary only with more than
+  Reserve 18 at right or tag width + 26. Draw the summary only with more than
   40 left, after a further 6 inset.
-- With no query, empty workspace chips start at x 60, wrap at W − 14 and use
-  max(26, ceil(empty label width) + 14), height 24, radius 6, gap 6 on both axes,
-  vertical padding 7 per side. Heading x 16. Divider inset 12, height 1, ink .07.
-  Selected uses current styling, hover uses occupied fill with empty text.
+- With no query, use one 38 point Empty row. Start at x 60 with 28–76 × 24 badges,
+  radius 6 and gap 6. Scroll overflowing badges as whole items. Heading x 16.
+- Use ink .72 for the search placeholder and centered 11 point footer. Show Keep,
+  Move Window and Back, or only Clear Search when no results match.
+
+### Window Layout
+
+Use [layout_picker.h](src/app/layout_picker.h) for a 392 × 64 graphite glass toolbar with
+radius 16. Allow up to 64 extra points for names and truncate at the tail. Place the 24 point
+mark and 18 point semibold name left of a 30 point divider. Manual, Tiling, Smart and Center
+use 72 × 50 buttons with 4 point gaps and radius 10. Draw diagrams with 1 point strokes
+above 11 point medium labels. Keep the saved layout blue, underline a different keyboard
+choice and use ink .09 for hover.
+Hide the Switcher during handoff and preserve its query and selection. Only a click or Return
+commits. Disable changes while tiling is paused or multiple displays are attached.
 
 ### Scroll window map
 
@@ -132,7 +143,6 @@ side and 54 per window, compressed to fit. Center 24 point application icons in 
 Use 40% opacity for off-screen windows and a rounded 18 × 2 ink underline at y 5 for focus.
 Keep icon backgrounds clear. Hide with fewer than two tiles. After one idle second, fade out
 over 150 ms. The focus underline reveals over 120 ms. Skip motion under Reduce Motion.
-The Switcher footer offers a borderless Scroll mode button on a single display.
 
 ## Clipboard Manager
 

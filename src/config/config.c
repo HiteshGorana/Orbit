@@ -53,6 +53,7 @@ bool valid(const Config *c, const char *cmd) {
                            "close-all-windows-but-current",
                            "reload-config",
                            "prompt-manager",
+                           "window-layout",
                            NULL};
     for (int i = 0; fixed[i]; i++)
         if (!strcmp(cmd, fixed[i]))
@@ -266,7 +267,8 @@ static bool parse(toml_table_t *t, Config *c) {
     }
     for (int i = 0; i < c->count; i++)
         for (int j = 0; j < c->binds[i].count; j++)
-            if (!valid(c, c->binds[i].cmd[j])) {
+            if (!valid(c, c->binds[i].cmd[j]) ||
+                (c->binds[i].count != 1 && !strcmp(c->binds[i].cmd[j], "window-layout"))) {
                 fprintf(stderr, "Unsupported command: %s\n", c->binds[i].cmd[j]);
                 return false;
             }

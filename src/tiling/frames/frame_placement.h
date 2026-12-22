@@ -1,7 +1,7 @@
 #pragma once
 
 static bool place(Window *w, CGRect r) {
-    if (!tilingPaused && (!w->floating || w->full) && w->clampedHeight && r.size.height == w->clampedHeight &&
+    if (!manualPlacement() && (!w->floating || w->full) && w->clampedHeight && r.size.height == w->clampedHeight &&
         r.origin.y == w->clampedY)
         r.size.height--;
     bool resize = !CGSizeEqualToSize(w->last.size, r.size);
@@ -37,7 +37,7 @@ static bool place(Window *w, CGRect r) {
 static void park(Window *w, CGPoint corner) {
     if (w->hidden && !w->repark && CGPointEqualToPoint(w->parked, corner))
         return;
-    if (!w->hidden && (tilingPaused || (w->floating && !w->full))) {
+    if (!w->hidden && (tilingPaused || spaces[w->ws].stripMode == LayoutManual || (w->floating && !w->full))) {
         CGRect actual;
         if (frame(w->ax, &actual)) {
             w->last = actual;

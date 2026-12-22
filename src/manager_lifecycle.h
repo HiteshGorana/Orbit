@@ -215,6 +215,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
             return 2;
         }
     }
+    manualKeysChanged = refreshManualKeys;
     tilingPaused = choices ? !choices->automatic : ONE(BOOL, preferences, "boolForKey:", id, STR("StartPaused"));
     EventTypeSpec spec[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};
     if (InstallApplicationEventHandler(hotkey, 2, spec, NULL, NULL)) {
@@ -275,6 +276,8 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       dismissHUD();
       if (sessionLocked)
           return;
+      if (layoutPicker.visible)
+          switcherClosePanel(false);
       desktopChanged();
       restoreServiceHUD();
     });

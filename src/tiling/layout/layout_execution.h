@@ -19,6 +19,13 @@ static CGRect reachableFrame(CGRect saved, CGRect fallback) {
 }
 
 static void layoutWithResizes(const char **remaining, int count) {
+    static bool wasManual;
+    bool manual = manualPlacement();
+    if (manual != wasManual) {
+        wasManual = manual;
+        if (manualKeysChanged)
+            manualKeysChanged();
+    }
     displayCount = screens(displays);
     if (displayCount != 1 || !scrollMode())
         stripStop();
@@ -50,7 +57,7 @@ static void layoutWithResizes(const char **remaining, int count) {
         Window *w = &wins[i];
         if (w->desktop != activeDesktop || w->minimized || w->ws != current)
             continue;
-        if (tilingPaused) {
+        if (manual) {
             // Switching workspaces still parks windows. Restore their manual frames on return.
             if (w->hidden) {
                 CGRect saved = CGRectIsEmpty(w->last) ? w->original : w->last;
@@ -74,7 +81,7 @@ static void layoutWithResizes(const char **remaining, int count) {
             constrained |= w->minimum.width > 0 || w->minimum.height > 0;
         }
     }
-    if (!tilingPaused) {
+    if (!manual) {
         normalize(&s->root, cfg.flatten);
         prepare(&s->root, focused);
         if (scrollMode())
@@ -126,6 +133,8 @@ void setTilingPaused(bool paused) {
     endResize();
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
+        if (desktops[w->desktop].workspaces[w->ws].stripMode == LayoutManual)
+            continue;
         w->checkFrame = false;
         w->manualPrevious = CGRectZero;
         // A parked window still needs its saved frame if we pause again before returning.
@@ -136,7 +145,7 @@ void setTilingPaused(bool paused) {
         layout();
 }
 void runResizes(const char **commands, int count) {
-    if (tilingPaused)
+    if (manualPlacement())
         return;
     int i = selected();
     if (i < 0 || !count)

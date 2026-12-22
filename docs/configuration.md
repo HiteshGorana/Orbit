@@ -157,7 +157,8 @@ Turning off the HUD dims **HUD Position** and keeps your selection for next time
 
 Press **⌥ Space** or choose **Workspace Switcher** in the menu bar to open a centered list of workspaces with open apps (plus the current workspace), showing their app icons and names, with empty workspaces collapsed into a compact chip strip at the bottom. A custom binding for this shortcut takes precedence.
 
-- Type to filter by workspace name or app name.
+- Type to filter by workspace name or app name. Scroll over the Empty row to reach additional badges.
+- Press **⌘ S** to choose a [window layout](window-management.md#scroll-layout) for the highlighted result. Escape in the picker returns to the same search and selection.
 - Press **↑** / **↓**, **⌃ P** / **⌃ N**, **Tab** / **⇧ Tab**, or **←** / **→** (when search is empty) to browse workspaces live without closing the switcher (opens on your current workspace). When Screen Recording access is enabled and Reduce Motion is off, Orbit slides a quick snapshot of the outgoing screen left or right during the transition; otherwise it switches immediately.
 - Press **Return** or click a row to keep that workspace and close, or **⇧ Return** / **⇧ Click** to move your starting window there and follow it.
 - Press **1**–**9** (when search is empty) or **⌘ 1**–**9** to jump directly to a workspace.

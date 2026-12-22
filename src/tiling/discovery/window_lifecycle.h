@@ -22,7 +22,7 @@ static void event(AXObserverRef obs, AXUIElementRef ax, CFStringRef name, void *
         if (i >= 0) {
             noteTileMotion(&wins[i]);
             checkLater(&wins[i]);
-            if (cfg.borderWidth && (tilingPaused || wins[i].floating) && i == selected())
+            if (cfg.borderWidth && (manualPlacement() || wins[i].floating) && i == selected())
                 refreshFocusBorder();
         }
         return;
