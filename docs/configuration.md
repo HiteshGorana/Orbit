@@ -168,7 +168,9 @@ Press **⌥ Space** or choose **Workspace Switcher** in the menu bar to open a c
 
 Press **⌃ ⌥ N** or choose **Scratchpad** in the menu bar to open a floating plain-text note. A custom binding for this shortcut takes precedence. Drag the top edge to move the panel. Click the note icon or press the shortcut to refocus the note. When the note has focus, the same shortcut or **Esc** hides it.
 
-The footer shows word and character counts. Use **•••** for [**Save as Snippet**](text-expander.md), **Copy All**, **Clear Note** or **Hide Scratchpad**. Standard editing shortcuts work, including **⌘ Z** and **⇧ ⌘ Z** for undo and redo.
+The panel is resizable (default 640 × 400 pt) and supports light and dark appearances. Content, window size, position, cursor position and scroll position persist across sessions. Changes save automatically with a subtle fading **Saved** indicator in the bottom-right corner and flush on dismissal.
+
+Use **Expand** in the header to toggle between the saved size and a larger view without losing focus or editing state. Use **•••** for **Copy All**, **Keep on Top** or **Clear Scratchpad** (with confirmation). Standard editing shortcuts work, including **⌘ Z** and **⇧ ⌘ Z** for undo and redo.
 
 Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.txt` after half a second of inactivity and when the panel closes. If an autosave fails within the size limit, Orbit retries once after one second. If the error persists, copy the note before quitting. The file is plain text. If the footer reports that the note exceeds 256 KiB, shorten it before quitting. The last saved version stays on disk.
 

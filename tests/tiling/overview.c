@@ -440,6 +440,31 @@ static long menuActionIndex(id menu, const char *action) {
     return -1;
 }
 
+static void captureScratchView(id panel, const char *name, bool dark) {
+    const char *dir = getenv("ORBIT_SCRATCH_CAPTURE");
+    if (!dir || !*dir)
+        return;
+    id ap = ONE(id, CLS("NSAppearance"), "appearanceNamed:", id,
+                STR(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+    ONE(void, panel, "setAppearance:", id, ap);
+    id view = GET(panel, "contentView");
+    ONE(void, view, "setAppearance:", id, ap);
+    MSG(void, view, "display");
+    waitForDisplay(.05);
+    CGRect bounds = rect(view, "bounds");
+    id rep = ONE(id, view, "bitmapImageRepForCachingDisplayInRect:", CGRect, bounds);
+    assert(rep);
+    ((void (*)(id, SEL, CGRect, id))objc_msgSend)(view, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"),
+                                                  bounds, rep);
+    id data = ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(
+        rep, sel_registerName("representationUsingType:properties:"), 4, MSG(id, CLS("NSDictionary"), "dictionary"));
+    assert(data);
+    char out[512];
+    snprintf(out, sizeof out, "%s/%s_%s.png", dir, name, dark ? "dark" : "light");
+    assert(
+        ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out), YES));
+}
+
 static void checkScratchpad(id entries) {
     char home[] = "/tmp/orbit-scratchpad.XXXXXX";
     assert(mkdtemp(home));
@@ -451,6 +476,11 @@ static void checkScratchpad(id entries) {
     assert(!mkdir(library, 0700) && !mkdir(support, 0700) && !mkdir(folder, 0700));
     char *saved = strdup(getenv("HOME"));
     assert(saved && !setenv("HOME", home, 1));
+    id defs = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    const char *prefKeys[] = {"ScratchpadFrameX", "ScratchpadFrameY",  "ScratchpadFrameW",   "ScratchpadFrameH",
+                              "ScratchpadCursor", "ScratchpadScrollY", "ScratchpadKeepOnTop"};
+    for (size_t i = 0; i < sizeof prefKeys / sizeof *prefKeys; i++)
+        ONE(void, defs, "removeObjectForKey:", id, STR(prefKeys[i]));
     id file = STR(path);
     id note = STR("Plan for Friday");
     FILE *seed = fopen(path, "w");
@@ -470,13 +500,61 @@ static void checkScratchpad(id entries) {
     }
     id text = GET(panel, "firstResponder");
     assert(panel && scratchpadWidth() > 0 && ONE(BOOL, text, "isKindOfClass:", Class, CLS("NSTextView")));
+    assert(rect(panel, "frame").size.width == 640 && rect(panel, "frame").size.height == 400);
     assert(ONE(BOOL, GET(text, "string"), "isEqualToString:", id, note));
+    // Capture empty state.
+    ONE(void, text, "selectAll:", id, NULL);
+    ONE(void, text, "insertText:", id, STR(""));
+    captureScratchView(panel, "scratch_empty", true);
+    captureScratchView(panel, "scratch_empty", false);
+    // Capture populated state with realistic text and visible "Saved" indicator.
+    ONE(void, text, "selectAll:", id, NULL);
+    ONE(void, text, "insertText:", id,
+        STR("Quick notes for Friday\n\nCheck the new workspace shortcuts\nRecord a short demo for the release\nSend "
+            "the build to Maya"));
+    waitForDisplay(.65);
+    captureScratchView(panel, "scratch_populated", true);
+    captureScratchView(panel, "scratch_populated", false);
+    // Exercise Keep on Top toggle & Expand / Restore.
+    id delegate = GET(text, "delegate");
+    long topLevel = MSG(long, panel, "level");
+    ONE(void, delegate, "scratchpadKeepOnTop:", id, NULL);
+    assert(MSG(long, panel, "level") == CGWindowLevelForKey(kCGNormalWindowLevelKey));
+    ONE(void, delegate, "scratchpadKeepOnTop:", id, NULL);
+    assert(MSG(long, panel, "level") == topLevel);
+    ONE(void, delegate, "scratchpadExpand:", id, NULL);
+    waitForDisplay(.1);
+    assert(rect(panel, "frame").size.width > 640 && rect(panel, "frame").size.height > 400);
+    assert(GET(panel, "firstResponder") == text);
+    captureScratchView(panel, "scratch_expanded", true);
+    captureScratchView(panel, "scratch_expanded", false);
+    ONE(void, delegate, "scratchpadExpand:", id, NULL);
+    waitForDisplay(.1);
+    assert(rect(panel, "frame").size.width == 640 && rect(panel, "frame").size.height == 400);
+    // Restore original test flow assertions for autosave, retry, flush, cursor, clear.
     ONE(void, text, "selectAll:", id, NULL);
     ONE(void, text, "insertText:", id, STR("Draft"));
     ONE(void, text, "insertText:", id, STR(" 🎯"));
     waitForDisplay(.7);
     id data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
     assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯"), "dataUsingEncoding:", unsigned long, 4)));
+    // Verify the "Saved" indicator fades out cleanly after saving.
+    waitForDisplay(2.0);
+    id fxView = GET(panel, "contentView");
+    id subviews = GET(fxView, "subviews");
+    for (long i = 0; i < MSG(long, subviews, "count"); i++) {
+        id v = ONE(id, subviews, "objectAtIndex:", long, i);
+        if (ONE(BOOL, v, "isKindOfClass:", Class, CLS("NSTextField")) &&
+            ONE(BOOL, GET(v, "stringValue"), "isEqualToString:", id, STR("Saved"))) {
+            assert(MSG(double, v, "alphaValue") < 0.05);
+        }
+    }
+    // Verify manual resize persists across close/reopen.
+    CGRect resized = rect(panel, "frame");
+    resized.size.width = 720;
+    resized.size.height = 460;
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(panel, sel_registerName("setFrame:display:"), resized, YES);
+    waitForDisplay(.05);
     assert(!unlink(path) && !mkdir(path, 0700));
     ONE(void, text, "insertText:", id, STR("?"));
     waitForDisplay(.7);
@@ -485,6 +563,7 @@ static void checkScratchpad(id entries) {
     data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
     assert(ONE(BOOL, data, "isEqual:", id, ONE(id, STR("Draft 🎯?"), "dataUsingEncoding:", unsigned long, 4)));
     ONE(void, text, "insertText:", id, STR("!"));
+    ONE(void, text, "setSelectedRange:", CFRange, ((CFRange){3, 0}));
     scratchpadClose();
     assert(!scratchpadWidth() && !MSG(BOOL, panel, "isVisible"));
     data = ONE(id, CLS("NSData"), "dataWithContentsOfFile:", id, file);
@@ -492,6 +571,8 @@ static void checkScratchpad(id entries) {
     assert(runBuiltin(&scratchpadBinding));
     waitForDisplay(.1);
     assert(MSG(BOOL, panel, "isVisible"));
+    assert(MSG(CFRange, text, "selectedRange").location == 3);
+    assert(fabs(rect(panel, "frame").size.width - 720) < 1 && fabs(rect(panel, "frame").size.height - 460) < 1);
     id options = GET(ONE(id, entries, "itemWithTitle:", id, STR("Settings")), "submenu");
     long timerIndex = menuActionIndex(options, "pomodoro:");
     ONE(void, options, "performActionForItemAtIndex:", long, timerIndex);
@@ -501,11 +582,13 @@ static void checkScratchpad(id entries) {
     assert(CGRectGetMaxX(timerRect(button)) <= rect(button, "bounds").size.width - scratchpadWidth() + .01);
     ONE(void, options, "performActionForItemAtIndex:", long, timerIndex);
     assert(!countdown[0] && scratchpadVisible());
-    ONE(void, GET(text, "delegate"), "scratchpadClear:", id, NULL);
+    ONE(void, delegate, "scratchpadClear:", id, NULL);
     assert(!MSG(unsigned long, GET(text, "string"), "length"));
     struct stat info;
     assert(!stat(path, &info) && !info.st_size);
     scratchpadClose();
+    for (size_t i = 0; i < sizeof prefKeys / sizeof *prefKeys; i++)
+        ONE(void, defs, "removeObjectForKey:", id, STR(prefKeys[i]));
     assert(!setenv("HOME", saved, 1));
     free(saved);
     assert(!unlink(path) && !rmdir(folder) && !rmdir(support) && !rmdir(library) && !rmdir(home));
@@ -535,14 +618,13 @@ static void captureRulesView(const char *name, bool dark) {
     assert(rep);
     ((void (*)(id, SEL, CGRect, id))objc_msgSend)(view, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"),
                                                   bounds, rep);
-    id data =
-        ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(rep, sel_registerName("representationUsingType:properties:"),
-                                                           4, MSG(id, CLS("NSDictionary"), "dictionary"));
+    id data = ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(
+        rep, sel_registerName("representationUsingType:properties:"), 4, MSG(id, CLS("NSDictionary"), "dictionary"));
     assert(data);
     char out[512];
     snprintf(out, sizeof out, "%s/%s_%s.png", dir, name, dark ? "dark" : "light");
-    assert(((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out),
-                                                       YES));
+    assert(
+        ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out), YES));
 }
 
 static void checkRuleEditor(id entries) {

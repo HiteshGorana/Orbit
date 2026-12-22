@@ -1,17 +1,22 @@
 #include "scratchpad/scratchpad.h"
+#include "scratchpad/scratch_note.h"
 #include "shared/ui.h"
 #include <Carbon/Carbon.h>
 #include <dispatch/dispatch.h>
-#include "scratchpad/scratch_note.h"
+#include <math.h>
+#include <objc/message.h>
 #include <unistd.h>
 
 enum {
-    ScratchW = 396,
-    ScratchH = 276,
-    ScratchPadX = 18,
-    ScratchTopPad = 32,
-    ScratchBottomPad = 28,
-    ScratchSaveDelayMs = 500
+    ScratchW = 640,
+    ScratchH = 400,
+    ScratchMinW = 360,
+    ScratchMinH = 220,
+    ScratchHeaderH = 42,
+    ScratchPadX = 20,
+    ScratchPadY = 20,
+    ScratchSaveDelayMs = 500,
+    ScratchSavedHoldMs = 1500
 };
 
 static struct {
@@ -19,8 +24,17 @@ static struct {
     void (*refresh)(void);
     double width;
     id panel;
+    id fxView;
+    id logoView;
+    id headerPipe;
+    id titleLabel;
+    id moreBtn;
+    id expandBtn;
+    id closeBtn;
+    id headerSep;
+    id scrollView;
     id textView;
-    id countLabel;
+    id savedLabel;
     id clickMonitor;
     id prevApp;
     id keyMonitor;
@@ -29,7 +43,12 @@ static struct {
     bool loaded;
     bool dirty;
     bool userMoved;
+    bool expanded;
+    bool keepOnTop;
+    bool saveError;
+    CGRect normalFrame;
     dispatch_source_t saveTimer;
+    dispatch_source_t fadeTimer;
     bool retryAllowed;
 } scratch;
 
@@ -37,6 +56,10 @@ static void scratchFlush(bool retry);
 static void scratchClose(bool restoreApp);
 static void scratchOpen(void);
 static void scratchToggle(void);
+static void scratchRefreshColors(void);
+static void scratchLayout(void);
+static void scratchSaveState(void);
+static void scratchRestoreState(void);
 
 static BOOL scratchCanBecomeKey(id self, SEL cmd) {
     (void)self;
@@ -50,15 +73,133 @@ static BOOL scratchCanBecomeMain(id self, SEL cmd) {
     return YES;
 }
 
-static void scratchUpdateCounts(void) {
-    ONE(void, scratch.countLabel, "setStringValue:", id, scratchNoteCounts(GET(scratch.textView, "string")));
+static void scratchAppearanceChanged(id self, SEL cmd) {
+    struct objc_super sup = {self, class_getSuperclass(object_getClass(self))};
+    ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&sup, cmd);
+    scratchRefreshColors();
 }
 
-static void scratchCheckLinks(void) {
-    if (!scratch.textView)
+static id scratchSymbol(const char *name, const char *desc, double size, double weight) {
+    id img = ((id (*)(id, SEL, id, id))objc_msgSend)(
+        (id)CLS("NSImage"), sel_registerName("imageWithSystemSymbolName:accessibilityDescription:"), STR(name),
+        STR(desc));
+    if (!img)
+        return NULL;
+    id cfg = ((id (*)(id, SEL, double, double))objc_msgSend)(
+        (id)CLS("NSImageSymbolConfiguration"), sel_registerName("configurationWithPointSize:weight:"), size, weight);
+    img = ONE(id, img, "imageWithSymbolConfiguration:", id, cfg);
+    ONE(void, img, "setTemplate:", BOOL, YES);
+    return img;
+}
+
+static void scratchCancelFade(void) {
+    if (scratch.fadeTimer) {
+        dispatch_source_cancel(scratch.fadeTimer);
+        dispatch_release(scratch.fadeTimer);
+        scratch.fadeTimer = NULL;
+    }
+}
+
+static void scratchShowSaved(const char *msg, bool isError) {
+    if (!scratch.savedLabel)
         return;
-    if (ONE(BOOL, scratch.textView, "respondsToSelector:", SEL, sel_registerName("checkTextInDocument:")))
-        ONE(void, scratch.textView, "checkTextInDocument:", id, NULL);
+    scratchCancelFade();
+    scratch.saveError = isError;
+    ONE(void, scratch.savedLabel, "setStringValue:", id, STR(msg));
+    ONE(void, scratch.savedLabel, "setTextColor:", id,
+        isError ? GET(CLS("NSColor"), "systemOrangeColor") : uiInkColor(0.40));
+    ONE(void, scratch.savedLabel, "setAlphaValue:", double, 1.0);
+    ONE(void, scratch.savedLabel, "setHidden:", BOOL, NO);
+    if (isError || !scratch.visible)
+        return;
+    scratch.fadeTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
+    if (!scratch.fadeTimer)
+        return;
+    dispatch_source_set_event_handler(scratch.fadeTimer, ^{
+      scratchCancelFade();
+      if (!scratch.savedLabel || scratch.saveError)
+          return;
+      if (!uiMotionEnabled()) {
+          ONE(void, scratch.savedLabel, "setAlphaValue:", double, 0.0);
+          return;
+      }
+      ((void (*)(id, SEL, void (^)(id), void (^)(void)))objc_msgSend)(
+          (id)CLS("NSAnimationContext"), sel_registerName("runAnimationGroup:completionHandler:"),
+          ^(id ctx) {
+            ONE(void, ctx, "setDuration:", double, 0.35);
+            ONE(void, GET(scratch.savedLabel, "animator"), "setAlphaValue:", double, 0.0);
+          },
+          NULL);
+    });
+    dispatch_source_set_timer(scratch.fadeTimer, dispatch_time(DISPATCH_TIME_NOW, ScratchSavedHoldMs * NSEC_PER_MSEC),
+                              DISPATCH_TIME_FOREVER, 0);
+    dispatch_resume(scratch.fadeTimer);
+}
+
+static void scratchRefreshColors(void) {
+    if (!scratch.panel || !scratch.fxView)
+        return;
+    id appearance = GET(scratch.panel, "effectiveAppearance");
+    void (^apply)(void) = ^{
+      ONE(void, GET(scratch.fxView, "layer"), "setBorderColor:", CGColorRef,
+          MSG(CGColorRef, uiInkColor(0.10), "CGColor"));
+      ONE(void, GET(scratch.headerSep, "layer"), "setBackgroundColor:", CGColorRef,
+          MSG(CGColorRef, uiInkColor(0.07), "CGColor"));
+      ONE(void, GET(scratch.headerPipe, "layer"), "setBackgroundColor:", CGColorRef,
+          MSG(CGColorRef, uiInkColor(0.14), "CGColor"));
+      ONE(void, scratch.titleLabel, "setTextColor:", id, uiInkColor(0.92));
+      ONE(void, scratch.moreBtn, "setContentTintColor:", id, uiInkColor(0.55));
+      ONE(void, scratch.expandBtn, "setContentTintColor:", id, uiInkColor(0.55));
+      ONE(void, scratch.closeBtn, "setContentTintColor:", id, uiInkColor(0.55));
+      if (!scratch.saveError)
+          ONE(void, scratch.savedLabel, "setTextColor:", id, uiInkColor(0.40));
+      if (scratch.textView)
+          ONE(void, scratch.textView, "setTextColor:", id, uiInkColor(0.92));
+    };
+    if (appearance)
+        ONE(void, appearance, "performAsCurrentDrawingAppearance:", void (^)(void), apply);
+    else
+        apply();
+}
+
+static void scratchApplyLevel(void) {
+    if (!scratch.panel)
+        return;
+    long level = scratch.keepOnTop ? CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey)
+                                   : CGWindowLevelForKey(kCGNormalWindowLevelKey);
+    ONE(void, scratch.panel, "setLevel:", long, level);
+}
+
+static void scratchUpdateExpandButton(void) {
+    if (!scratch.expandBtn)
+        return;
+    const char *sym = scratch.expanded ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right";
+    const char *tip = scratch.expanded ? "Restore size" : "Expand";
+    id img = scratchSymbol(sym, tip, 11.5, 0.25);
+    if (img)
+        ONE(void, scratch.expandBtn, "setImage:", id, img);
+    ONE(void, scratch.expandBtn, "setToolTip:", id, STR(tip));
+    ONE(void, scratch.expandBtn, "setAccessibilityLabel:", id, STR(tip));
+}
+
+static void scratchLayout(void) {
+    if (!scratch.fxView)
+        return;
+    CGRect bounds = rect(scratch.fxView, "bounds");
+    double w = bounds.size.width;
+    double h = bounds.size.height;
+    double hy = h - ScratchHeaderH;
+
+    ONE(void, scratch.logoView, "setFrame:", CGRect, CGRectMake(14, hy + 12, 18, 18));
+    ONE(void, scratch.headerPipe, "setFrame:", CGRect, CGRectMake(40, hy + 13, 1, 16));
+    ONE(void, scratch.titleLabel, "setFrame:", CGRect, CGRectMake(50, hy + 11, fmax(40, w - 156), 20));
+    ONE(void, scratch.closeBtn, "setFrame:", CGRect, CGRectMake(w - 34, hy + 10, 22, 22));
+    ONE(void, scratch.expandBtn, "setFrame:", CGRect, CGRectMake(w - 64, hy + 10, 22, 22));
+    ONE(void, scratch.moreBtn, "setFrame:", CGRect, CGRectMake(w - 94, hy + 10, 24, 22));
+    ONE(void, scratch.headerSep, "setFrame:", CGRect, CGRectMake(0, hy, w, 1));
+    ONE(void, scratch.scrollView, "setFrame:", CGRect, CGRectMake(0, 0, w, fmax(0, hy)));
+    ONE(void, scratch.savedLabel, "setFrame:", CGRect,
+        CGRectMake(fmax(ScratchPadX, w - ScratchPadX - 180), 12, 180, 16));
 }
 
 static bool scratchArmSave(unsigned delayMs, bool retry) {
@@ -88,11 +229,10 @@ static void scratchFlush(bool retry) {
     id ns = GET(scratch.textView, "string");
     if (scratchNoteSave(getenv("HOME"), ns)) {
         scratch.dirty = false;
-        scratchUpdateCounts();
+        scratchShowSaved("Saved", false);
     } else {
         bool oversized = ONE(unsigned long, ns, "lengthOfBytesUsingEncoding:", unsigned long, 4) > ScratchMaxBytes;
-        ONE(void, scratch.countLabel, "setStringValue:", id,
-            STR(oversized ? "Not saved · 256 KB limit" : "Couldn’t save note"));
+        scratchShowSaved(oversized ? "Not saved · 256 KB limit" : "Couldn’t save note", true);
         if (retry && !oversized)
             scratchArmSave(1000, false);
     }
@@ -112,9 +252,104 @@ static bool scratchLoad(void) {
     if (!str)
         return false;
     ONE(void, scratch.textView, "setString:", id, str);
-    scratchUpdateCounts();
     scratch.loaded = true;
     return true;
+}
+
+static void scratchSaveState(void) {
+    id defs = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    if (!defs)
+        return;
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(defs, sel_registerName("setBool:forKey:"), scratch.keepOnTop,
+                                                STR("ScratchpadKeepOnTop"));
+    if (scratch.panel) {
+        CGRect f = scratch.expanded && scratch.normalFrame.size.width >= ScratchMinW ? scratch.normalFrame
+                                                                                     : rect(scratch.panel, "frame");
+        if (f.size.width >= ScratchMinW && f.size.height >= ScratchMinH) {
+            ((void (*)(id, SEL, double, id))objc_msgSend)(defs, sel_registerName("setDouble:forKey:"), f.origin.x,
+                                                          STR("ScratchpadFrameX"));
+            ((void (*)(id, SEL, double, id))objc_msgSend)(defs, sel_registerName("setDouble:forKey:"), f.origin.y,
+                                                          STR("ScratchpadFrameY"));
+            ((void (*)(id, SEL, double, id))objc_msgSend)(defs, sel_registerName("setDouble:forKey:"), f.size.width,
+                                                          STR("ScratchpadFrameW"));
+            ((void (*)(id, SEL, double, id))objc_msgSend)(defs, sel_registerName("setDouble:forKey:"), f.size.height,
+                                                          STR("ScratchpadFrameH"));
+        }
+    }
+    if (scratch.textView) {
+        CFRange sel = MSG(CFRange, scratch.textView, "selectedRange");
+        ((void (*)(id, SEL, long, id))objc_msgSend)(defs, sel_registerName("setInteger:forKey:"), (long)sel.location,
+                                                    STR("ScratchpadCursor"));
+    }
+    if (scratch.scrollView) {
+        id clip = GET(scratch.scrollView, "contentView");
+        CGRect vis = rect(clip, "documentVisibleRect");
+        ((void (*)(id, SEL, double, id))objc_msgSend)(defs, sel_registerName("setDouble:forKey:"), vis.origin.y,
+                                                      STR("ScratchpadScrollY"));
+    }
+}
+
+static bool scratchFrameOnAnyScreen(CGRect f) {
+    id screens = GET(CLS("NSScreen"), "screens");
+    long n = MSG(long, screens, "count");
+    for (long i = 0; i < n; i++) {
+        CGRect sf = rect(ONE(id, screens, "objectAtIndex:", long, i), "visibleFrame");
+        if (CGRectIntersectsRect(sf, f))
+            return true;
+    }
+    return false;
+}
+
+static void scratchRestoreState(void) {
+    id defs = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    if (!defs)
+        return;
+    if (ONE(id, defs, "objectForKey:", id, STR("ScratchpadKeepOnTop")))
+        scratch.keepOnTop = ONE(BOOL, defs, "boolForKey:", id, STR("ScratchpadKeepOnTop"));
+    else
+        scratch.keepOnTop = true;
+    scratchApplyLevel();
+
+    double w = ONE(double, defs, "doubleForKey:", id, STR("ScratchpadFrameW"));
+    double h = ONE(double, defs, "doubleForKey:", id, STR("ScratchpadFrameH"));
+    if (w >= ScratchMinW && h >= ScratchMinH && !scratch.userMoved) {
+        double x = ONE(double, defs, "doubleForKey:", id, STR("ScratchpadFrameX"));
+        double y = ONE(double, defs, "doubleForKey:", id, STR("ScratchpadFrameY"));
+        CGRect saved = CGRectMake(round(x), round(y), round(w), round(h));
+        if (scratchFrameOnAnyScreen(saved)) {
+            ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(scratch.panel, sel_registerName("setFrame:display:"), saved,
+                                                            NO);
+            scratch.userMoved = true;
+        }
+    }
+}
+
+static void scratchRestoreCursorAndScroll(void) {
+    id defs = GET(CLS("NSUserDefaults"), "standardUserDefaults");
+    if (!defs || !scratch.textView)
+        return;
+    unsigned long len = MSG(unsigned long, GET(scratch.textView, "string"), "length");
+    long cursor = ONE(long, defs, "integerForKey:", id, STR("ScratchpadCursor"));
+    if (cursor < 0)
+        cursor = 0;
+    if ((unsigned long)cursor > len)
+        cursor = (long)len;
+    ONE(void, scratch.textView, "setSelectedRange:", CFRange, ((CFRange){cursor, 0}));
+
+    if (scratch.scrollView) {
+        double sy = ONE(double, defs, "doubleForKey:", id, STR("ScratchpadScrollY"));
+        if (sy > 0) {
+            id lm = GET(scratch.textView, "layoutManager");
+            id tc = GET(scratch.textView, "textContainer");
+            ONE(void, lm, "ensureLayoutForTextContainer:", id, tc);
+            CGRect docFrame = rect(scratch.textView, "frame");
+            id clip = GET(scratch.scrollView, "contentView");
+            CGRect vis = rect(clip, "bounds");
+            double maxY = fmax(0, docFrame.size.height - vis.size.height);
+            ONE(void, clip, "scrollToPoint:", CGPoint, CGPointMake(0, fmin(sy, maxY)));
+            ONE(void, scratch.scrollView, "reflectScrolledClipView:", id, clip);
+        }
+    }
 }
 
 bool scratchpadVisible(void) { return scratch.visible; }
@@ -122,15 +357,9 @@ bool scratchpadVisible(void) { return scratch.visible; }
 double scratchpadWidth(void) { return scratch.width; }
 
 void scratchpadAppendIcon(id title, id divider) {
-    id img = ((id (*)(id, SEL, id, id))objc_msgSend)(
-        (id)CLS("NSImage"), sel_registerName("imageWithSystemSymbolName:accessibilityDescription:"), STR("note.text"),
-        STR("Scratchpad"));
+    id img = scratchSymbol("note.text", "Scratchpad", 12.5, 0.26);
     id symbol = NULL;
     if (img) {
-        id config = ((id (*)(id, SEL, double, double))objc_msgSend)(
-            (id)CLS("NSImageSymbolConfiguration"), sel_registerName("configurationWithPointSize:weight:"), 12.5, 0.26);
-        img = ONE(id, img, "imageWithSymbolConfiguration:", id, config);
-        ONE(void, img, "setTemplate:", BOOL, YES);
         id attachment = GET(CLS("NSTextAttachment"), "new");
         ONE(void, attachment, "setImage:", id, img);
         CGSize size = MSG(CGSize, img, "size");
@@ -187,7 +416,6 @@ static void scratchTextDidChange(id self, SEL cmd, id note) {
     (void)note;
     if (!scratch.loaded)
         return;
-    scratchUpdateCounts();
     scratchScheduleSave();
 }
 
@@ -204,27 +432,16 @@ static void scratchMenuCopy(id self, SEL cmd, id sender) {
                                               STR("public.utf8-plain-text"));
 }
 
-static void (*scratchSnippet)(const char *);
-void scratchpadSetSnippetHandler(void (*handler)(const char *)) { scratchSnippet = handler; }
-
-static void scratchSaveSnippet(id self, SEL cmd, id sender) {
+static void scratchMenuKeepOnTop(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
     (void)sender;
-    if (!scratchSnippet || !scratch.textView)
-        return;
-    id text = GET(scratch.textView, "string");
-    CFRange selection = MSG(CFRange, scratch.textView, "selectedRange");
-    if (selection.length)
-        text = ONE(id, text, "substringWithRange:", CFRange, selection);
-    const char *utf8 = MSG(const char *, text, "UTF8String");
-    char *copy = utf8 ? strdup(utf8) : NULL;
-    if (copy && *copy) {
-        scratchClose(false);
-        scratchSnippet(copy);
-    }
-    free(copy);
+    scratch.keepOnTop = !scratch.keepOnTop;
+    scratchApplyLevel();
+    scratchSaveState();
 }
+
+void scratchpadSetSnippetHandler(void (*handler)(const char *)) { (void)handler; }
 
 static void scratchMenuClear(id self, SEL cmd, id sender) {
     (void)self;
@@ -234,9 +451,43 @@ static void scratchMenuClear(id self, SEL cmd, id sender) {
         return;
     ONE(void, scratch.textView, "selectAll:", id, NULL);
     ONE(void, scratch.textView, "delete:", id, NULL);
-    scratchUpdateCounts();
     scratch.dirty = true;
     scratchFlush(false);
+}
+
+static void scratchMenuClearConfirm(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    (void)sender;
+    if (!scratch.loaded || !scratch.textView)
+        return;
+    if (!MSG(unsigned long, GET(scratch.textView, "string"), "length"))
+        return;
+    id alert = GET(CLS("NSAlert"), "new");
+    ONE(void, alert, "setMessageText:", id, STR("Clear Scratchpad?"));
+    ONE(void, alert, "setInformativeText:", id,
+        STR("This removes all text from your scratchpad. You can undo with ⌘Z."));
+    ONE(void, alert, "addButtonWithTitle:", id, STR("Clear"));
+    ONE(void, alert, "addButtonWithTitle:", id, STR("Cancel"));
+    ONE(void, alert, "setAlertStyle:", long, 2); // NSAlertStyleCritical / Warning
+    if (scratch.panel && scratch.visible) {
+        ONE(void, GET(alert, "window"), "setAppearance:", id, GET(scratch.panel, "effectiveAppearance"));
+        ((void (*)(id, SEL, id, void (^)(long)))objc_msgSend)(
+            alert, sel_registerName("beginSheetModalForWindow:completionHandler:"), scratch.panel, ^(long resp) {
+              if (resp == 1000)
+                  scratchMenuClear(NULL, NULL, NULL);
+              if (scratch.panel && scratch.visible) {
+                  ONE(void, scratch.panel, "makeKeyAndOrderFront:", id, NULL);
+                  ONE(BOOL, scratch.panel, "makeFirstResponder:", id, scratch.textView);
+              }
+              MSG(void, alert, "release");
+            });
+        return;
+    }
+    long resp = MSG(long, alert, "runModal");
+    MSG(void, alert, "release");
+    if (resp == 1000)
+        scratchMenuClear(NULL, NULL, NULL);
 }
 
 static void scratchMenuHide(id self, SEL cmd, id sender) {
@@ -246,32 +497,70 @@ static void scratchMenuHide(id self, SEL cmd, id sender) {
     scratchClose(true);
 }
 
+static void scratchExpandClick(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    (void)sender;
+    if (!scratch.panel)
+        return;
+    CGRect target;
+    if (!scratch.expanded) {
+        scratch.normalFrame = rect(scratch.panel, "frame");
+        id screen = GET(scratch.panel, "screen");
+        if (!screen)
+            screen = GET(CLS("NSScreen"), "mainScreen");
+        CGRect sf = rect(screen, "visibleFrame");
+        double ew = round(fmin(sf.size.width - 64, 1080));
+        double eh = round(fmin(sf.size.height - 64, 780));
+        double ex = round(sf.origin.x + (sf.size.width - ew) * 0.5);
+        double ey = round(sf.origin.y + (sf.size.height - eh) * 0.5);
+        target = CGRectMake(ex, ey, ew, eh);
+        scratch.expanded = true;
+    } else {
+        target = scratch.normalFrame;
+        if (target.size.width < ScratchMinW || target.size.height < ScratchMinH)
+            target = CGRectMake(target.origin.x, target.origin.y, ScratchW, ScratchH);
+        scratch.expanded = false;
+    }
+    scratchUpdateExpandButton();
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(scratch.panel, sel_registerName("setFrame:display:"), target, YES);
+    scratchLayout();
+    if (scratch.textView)
+        ONE(BOOL, scratch.panel, "makeFirstResponder:", id, scratch.textView);
+}
+
+static id scratchBuildMenu(void) {
+    id m = GET(CLS("NSMenu"), "new");
+    ONE(void, m, "setAutoenablesItems:", BOOL, NO);
+    bool hasText = scratch.textView && MSG(unsigned long, GET(scratch.textView, "string"), "length") > 0;
+
+    id copyItem =
+        ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(m, sel_registerName("addItemWithTitle:action:keyEquivalent:"),
+                                                     STR("Copy All"), sel_registerName("scratchpadCopy:"), STR(""));
+    ONE(void, copyItem, "setTarget:", id, scratch.target);
+    ONE(void, copyItem, "setEnabled:", BOOL, hasText);
+
+    id topItem = ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(
+        m, sel_registerName("addItemWithTitle:action:keyEquivalent:"), STR("Keep on Top"),
+        sel_registerName("scratchpadKeepOnTop:"), STR(""));
+    ONE(void, topItem, "setTarget:", id, scratch.target);
+    ONE(void, topItem, "setState:", long, scratch.keepOnTop ? 1 : 0);
+
+    ONE(void, m, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+
+    id clearItem = ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(
+        m, sel_registerName("addItemWithTitle:action:keyEquivalent:"), STR("Clear Scratchpad"),
+        sel_registerName("scratchpadClearConfirm:"), STR(""));
+    ONE(void, clearItem, "setTarget:", id, scratch.target);
+    ONE(void, clearItem, "setEnabled:", BOOL, hasText);
+
+    return m;
+}
+
 static void scratchMoreClick(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
-    id m = GET(CLS("NSMenu"), "new");
-    ONE(void, m, "setAutoenablesItems:", BOOL, NO);
-    const struct {
-        const char *title, *sel;
-    } items[] = {
-        {"Save as Snippet…", "scratchSaveSnippet:"}, {"Copy All", "scratchpadCopy:"},
-        {"Clear Note", "scratchpadClear:"},          {NULL, NULL},
-        {"Hide Scratchpad", "scratchpadHide:"},
-    };
-    for (size_t i = 0; i < sizeof items / sizeof *items; i++) {
-        if (!items[i].title) {
-            ONE(void, m, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-            continue;
-        }
-        id e =
-            ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(m, sel_registerName("addItemWithTitle:action:keyEquivalent:"),
-                                                         STR(items[i].title), sel_registerName(items[i].sel), STR(""));
-        ONE(void, e, "setTarget:", id, scratch.target);
-        if (i == 0) {
-            bool hasText = scratch.textView && MSG(unsigned long, GET(scratch.textView, "string"), "length") > 0;
-            ONE(void, e, "setEnabled:", BOOL, hasText);
-        }
-    }
+    id m = scratchBuildMenu();
     CGRect b = rect(sender, "bounds");
     ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(m,
                                                        sel_registerName("popUpMenuPositioningItem:atLocation:inView:"),
@@ -287,6 +576,25 @@ static void scratchWindowMoved(id self, SEL cmd, id note) {
         scratch.userMoved = true;
 }
 
+static void scratchWindowResized(id self, SEL cmd, id note) {
+    (void)self;
+    (void)cmd;
+    (void)note;
+    scratchLayout();
+}
+
+static id scratchHeaderButton(id parent, const char *sym, const char *tip, double size, double weight, SEL action) {
+    id img = scratchSymbol(sym, tip, size, weight);
+    id btn = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
+        (id)CLS("NSButton"), sel_registerName("buttonWithImage:target:action:"), img, scratch.target, action);
+    ONE(void, btn, "setBordered:", BOOL, NO);
+    ONE(void, btn, "setBezelStyle:", long, 0);
+    ONE(void, btn, "setToolTip:", id, STR(tip));
+    ONE(void, btn, "setAccessibilityLabel:", id, STR(tip));
+    ONE(void, parent, "addSubview:", id, btn);
+    return btn;
+}
+
 static void scratchBuildPanel(void) {
     if (scratch.panel)
         return;
@@ -296,11 +604,14 @@ static void scratchBuildPanel(void) {
         delCls = objc_allocateClassPair(CLS("NSObject"), "OrbitScratchpadDelegate", 0);
         class_addMethod(delCls, sel_registerName("textDidChange:"), (IMP)scratchTextDidChange, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadMore:"), (IMP)scratchMoreClick, "v@:@");
-        class_addMethod(delCls, sel_registerName("scratchSaveSnippet:"), (IMP)scratchSaveSnippet, "v@:@");
+        class_addMethod(delCls, sel_registerName("scratchpadExpand:"), (IMP)scratchExpandClick, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadCopy:"), (IMP)scratchMenuCopy, "v@:@");
+        class_addMethod(delCls, sel_registerName("scratchpadKeepOnTop:"), (IMP)scratchMenuKeepOnTop, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadClear:"), (IMP)scratchMenuClear, "v@:@");
+        class_addMethod(delCls, sel_registerName("scratchpadClearConfirm:"), (IMP)scratchMenuClearConfirm, "v@:@");
         class_addMethod(delCls, sel_registerName("scratchpadHide:"), (IMP)scratchMenuHide, "v@:@");
         class_addMethod(delCls, sel_registerName("windowDidMove:"), (IMP)scratchWindowMoved, "v@:@");
+        class_addMethod(delCls, sel_registerName("windowDidResize:"), (IMP)scratchWindowResized, "v@:@");
         objc_registerClassPair(delCls);
     }
     scratch.target = GET((id)delCls, "new");
@@ -313,51 +624,70 @@ static void scratchBuildPanel(void) {
         objc_registerClassPair(panelCls);
     }
 
+    Class fxCls = CLS("OrbitScratchpadGlass");
+    if (!fxCls) {
+        fxCls = objc_allocateClassPair(CLS("NSVisualEffectView"), "OrbitScratchpadGlass", 0);
+        class_addMethod(fxCls, sel_registerName("viewDidChangeEffectiveAppearance"), (IMP)scratchAppearanceChanged,
+                        "v@:");
+        objc_registerClassPair(fxCls);
+    }
+
     CGRect frame = CGRectMake(0, 0, ScratchW, ScratchH);
+    unsigned long style = (1UL << 7) | (1UL << 3); // nonactivating borderless panel + resizable
     id panel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
-        GET((id)panelCls, "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, 1UL << 7,
-        2, NO); // borderless, nonactivating, buffered
+        GET((id)panelCls, "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, style, 2,
+        NO);
     ONE(void, panel, "setAnimationBehavior:", long, 2);
     ONE(void, panel, "setHidesOnDeactivate:", BOOL, NO);
     ONE(void, panel, "setHasShadow:", BOOL, YES);
     ONE(void, panel, "setOpaque:", BOOL, NO);
     ONE(void, panel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
-    ONE(void, panel, "setLevel:", long, CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey));
     ONE(void, panel, "setCollectionBehavior:", unsigned long, 1 | (1 << 8));
     ONE(void, panel, "setBecomesKeyOnlyIfNeeded:", BOOL, NO);
     ONE(void, panel, "setMovableByWindowBackground:", BOOL, YES);
-    ONE(void, panel, "setAppearance:", id,
-        ONE(id, CLS("NSAppearance"), "appearanceNamed:", id, STR("NSAppearanceNameDarkAqua")));
+    ONE(void, panel, "setMinSize:", CGSize, CGSizeMake(ScratchMinW, ScratchMinH));
     ONE(void, panel, "setDelegate:", id, scratch.target);
 
-    id fx = newGlassView(frame, UIHud, BehindWindow, 12);
+    id fx = ONE(id, GET((id)fxCls, "alloc"), "initWithFrame:", CGRect, frame);
+    ONE(void, fx, "setMaterial:", long, UIPopover);
+    ONE(void, fx, "setBlendingMode:", long, BehindWindow);
+    ONE(void, fx, "setState:", long, 1);
+    ONE(void, fx, "setWantsLayer:", BOOL, YES);
     id layer = GET(fx, "layer");
-    ONE(void, layer, "setBorderWidth:", double, 0.75);
-    id border = uiInkColor(0.18);
-    ONE(void, GET(panel, "effectiveAppearance"), "performAsCurrentDrawingAppearance:", void (^)(void), ^{
-      ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, border, "CGColor"));
-    });
+    ONE(void, layer, "setCornerRadius:", double, 14.);
+    ONE(void, layer, "setMasksToBounds:", BOOL, YES);
+    ONE(void, layer, "setBorderWidth:", double, 0.5);
     ONE(void, panel, "setContentView:", id, fx);
     MSG(void, fx, "release");
 
-    // Subtle "..." menu button in top-right corner.
-    id more = ONE(id, GET(CLS("NSButton"), "alloc"), "initWithFrame:", CGRect,
-                  CGRectMake(ScratchW - 34, ScratchH - 28, 24, 18));
-    ONE(void, more, "setBordered:", BOOL, NO);
-    ONE(void, more, "setTitle:", id, STR("•••"));
-    ONE(void, more, "setFont:", id,
-        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
-                                                        11., 0.23));
-    ONE(void, more, "setContentTintColor:", id, uiInkColor(0.55));
-    ONE(void, more, "setToolTip:", id, STR("Scratchpad options"));
-    ONE(void, more, "setAccessibilityLabel:", id, STR("Scratchpad options"));
-    ONE(void, more, "setTarget:", id, scratch.target);
-    ONE(void, more, "setAction:", SEL, sel_registerName("scratchpadMore:"));
-    ONE(void, fx, "addSubview:", id, more);
-    MSG(void, more, "release");
+    // Header: Orbit logo, vertical divider, title, right-aligned More / Expand / Close, hairline separator.
+    id logo = ONE(id, CLS("NSImageView"), "imageViewWithImage:", id, indicatorImage());
+    ONE(void, logo, "setImageScaling:", long, 3);
+    ONE(void, fx, "addSubview:", id, logo);
 
-    // Scrollable plain-text NSTextView with generous breathing room.
-    CGRect svFrame = CGRectMake(0, ScratchBottomPad, ScratchW, ScratchH - ScratchTopPad - ScratchBottomPad);
+    id pipe = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(40, 13, 1, 16));
+    ONE(void, pipe, "setWantsLayer:", BOOL, YES);
+    ONE(void, fx, "addSubview:", id, pipe);
+    MSG(void, pipe, "release");
+
+    id title = panelLabel(fx, STR("Scratchpad"), CGRectMake(50, ScratchH - ScratchHeaderH + 11, 200, 20),
+                          uiInkColor(0.92), 13.5);
+    ONE(void, title, "setFont:", id,
+        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
+                                                        13.5, 0.0));
+
+    id moreBtn = scratchHeaderButton(fx, "ellipsis", "More options", 13., 0.25, sel_registerName("scratchpadMore:"));
+    id expandBtn = scratchHeaderButton(fx, "arrow.up.left.and.arrow.down.right", "Expand", 11.5, 0.25,
+                                       sel_registerName("scratchpadExpand:"));
+    id closeBtn = scratchHeaderButton(fx, "xmark", "Close (Esc)", 11., 0.25, sel_registerName("scratchpadHide:"));
+
+    id hSep = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, ScratchW, 1));
+    ONE(void, hSep, "setWantsLayer:", BOOL, YES);
+    ONE(void, fx, "addSubview:", id, hSep);
+    MSG(void, hSep, "release");
+
+    // Scrollable borderless plain-text editor (no permanent footer).
+    CGRect svFrame = CGRectMake(0, 0, ScratchW, ScratchH - ScratchHeaderH);
     id sv = ONE(id, GET(CLS("NSScrollView"), "alloc"), "initWithFrame:", CGRect, svFrame);
     ONE(void, sv, "setHasVerticalScroller:", BOOL, YES);
     ONE(void, sv, "setAutohidesScrollers:", BOOL, YES);
@@ -375,75 +705,82 @@ static void scratchBuildPanel(void) {
     ONE(void, tv, "setAutomaticQuoteSubstitutionEnabled:", BOOL, NO);
     ONE(void, tv, "setAutomaticDashSubstitutionEnabled:", BOOL, NO);
     ONE(void, tv, "setAutomaticTextReplacementEnabled:", BOOL, NO);
-    ONE(void, tv, "setAutomaticLinkDetectionEnabled:", BOOL, YES);
-    ONE(void, tv, "setAutomaticDataDetectionEnabled:", BOOL, YES);
-    id ink = ONE(id, GET(CLS("NSColor"), "whiteColor"), "colorWithAlphaComponent:", double, 0.92);
-    id font = ((id (*)(id, SEL, double, double))objc_msgSend)(
-        (id)CLS("NSFont"), sel_registerName("monospacedSystemFontOfSize:weight:"), 13.5, 0.);
+    ONE(void, tv, "setAutomaticLinkDetectionEnabled:", BOOL, NO);
+    ONE(void, tv, "setAutomaticDataDetectionEnabled:", BOOL, NO);
+
+    id ink = uiInkColor(0.92);
+    id font = ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"),
+                                                              sel_registerName("systemFontOfSize:weight:"), 15.0, 0.0);
+    id para = GET(CLS("NSMutableParagraphStyle"), "new");
+    ONE(void, para, "setLineSpacing:", double, 5.0);
+
     ONE(void, tv, "setTextColor:", id, ink);
     ONE(void, tv, "setInsertionPointColor:", id, GET(CLS("NSColor"), "systemBlueColor"));
     ONE(void, tv, "setFont:", id, font);
-    extern id const NSFontAttributeName, NSForegroundColorAttributeName;
-    id keys[] = {NSFontAttributeName, NSForegroundColorAttributeName};
-    id vals[] = {font, ink};
+    ONE(void, tv, "setDefaultParagraphStyle:", id, para);
+
+    extern id const NSFontAttributeName, NSForegroundColorAttributeName, NSParagraphStyleAttributeName;
+    id keys[] = {NSFontAttributeName, NSForegroundColorAttributeName, NSParagraphStyleAttributeName};
+    id vals[] = {font, ink, para};
     id attrs = ((id (*)(id, SEL, const id *, const id *, unsigned long))objc_msgSend)(
-        (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"), vals, keys, 2);
+        (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"), vals, keys, 3);
     ONE(void, tv, "setTypingAttributes:", id, attrs);
-    ONE(void, tv, "setTextContainerInset:", CGSize, CGSizeMake(ScratchPadX, 4));
+    MSG(void, para, "release");
+
+    ONE(void, tv, "setTextContainerInset:", CGSize, CGSizeMake(ScratchPadX, ScratchPadY));
+    id container = GET(tv, "textContainer");
+    ONE(void, container, "setLineFragmentPadding:", double, 0.0);
+    ONE(void, container, "setWidthTracksTextView:", BOOL, YES);
     ONE(void, tv, "setVerticallyResizable:", BOOL, YES);
     ONE(void, tv, "setHorizontallyResizable:", BOOL, NO);
-    id container = GET(tv, "textContainer");
-    ONE(void, container, "setWidthTracksTextView:", BOOL, YES);
+    ONE(void, tv, "setAutoresizingMask:", unsigned long, 1UL << 1); // NSViewWidthSizable
     ONE(void, tv, "setDelegate:", id, scratch.target);
     ONE(void, sv, "setDocumentView:", id, tv);
     ONE(void, fx, "addSubview:", id, sv);
     MSG(void, tv, "release");
     MSG(void, sv, "release");
 
-    // Subtle word & character count in bottom-right.
-    id count = ONE(id, CLS("NSTextField"), "labelWithString:", id, STR(""));
-    ONE(void, count, "setFrame:", CGRect, CGRectMake(ScratchPadX, 8, ScratchW - ScratchPadX * 2, 16));
-    ONE(void, count, "setAlignment:", long, 2); // right
-    ONE(void, count, "setFont:", id,
-        ((id (*)(id, SEL, double, double))objc_msgSend)(
-            (id)CLS("NSFont"), sel_registerName("monospacedDigitSystemFontOfSize:weight:"), 10.5, 0.));
-    ONE(void, count, "setTextColor:", id, uiInkColor(0.42));
-    ONE(void, fx, "addSubview:", id, count);
+    // Subtle fading "Saved" indicator in bottom-right corner.
+    id saved =
+        panelLabel(fx, STR("Saved"), CGRectMake(ScratchW - ScratchPadX - 180, 12, 180, 16), uiInkColor(0.40), 11.0);
+    ONE(void, saved, "setAlignment:", long, 2);
+    ONE(void, saved, "setAlphaValue:", double, 0.0);
+    ONE(void, saved, "setWantsLayer:", BOOL, YES);
 
     scratch.panel = panel;
+    scratch.fxView = fx;
+    scratch.logoView = logo;
+    scratch.headerPipe = pipe;
+    scratch.titleLabel = title;
+    scratch.moreBtn = moreBtn;
+    scratch.expandBtn = expandBtn;
+    scratch.closeBtn = closeBtn;
+    scratch.headerSep = hSep;
+    scratch.scrollView = sv;
     scratch.textView = tv;
-    scratch.countLabel = count;
+    scratch.savedLabel = saved;
+    scratch.keepOnTop = true;
+
+    scratchRestoreState();
+    scratchLayout();
+    scratchRefreshColors();
 }
 
 static void scratchPositionPanel(void) {
     if (!scratch.panel || scratch.userMoved)
         return;
     id screen = GET(CLS("NSScreen"), "mainScreen");
-    if (scratch.width) {
-        id btn = scratch.button;
-        id win = GET(btn, "window");
-        if (win) {
-            id s = GET(win, "screen");
-            if (s)
-                screen = s;
-            CGRect sf = rect(screen, "visibleFrame");
-            CGRect bf = rect(win, "frame");
-            double anchorX = CGRectGetMaxX(bf) - scratch.width * 0.5;
-            double x = round(anchorX - ScratchW / 2.0);
-            if (x + ScratchW > CGRectGetMaxX(sf) - 10)
-                x = CGRectGetMaxX(sf) - ScratchW - 10;
-            if (x < CGRectGetMinX(sf) + 10)
-                x = CGRectGetMinX(sf) + 10;
-            double y = CGRectGetMinY(bf) - ScratchH - 8;
-            if (y < CGRectGetMinY(sf) + 10)
-                y = CGRectGetMaxY(sf) - ScratchH - 12;
-            ONE(void, scratch.panel, "setFrameOrigin:", CGPoint, CGPointMake(x, y));
-            return;
-        }
+    id btn = scratch.button;
+    id win = btn ? GET(btn, "window") : NULL;
+    if (win) {
+        id s = GET(win, "screen");
+        if (s)
+            screen = s;
     }
     CGRect sf = rect(screen, "visibleFrame");
-    double x = round(CGRectGetMaxX(sf) - ScratchW - 24);
-    double y = round(CGRectGetMaxY(sf) - ScratchH - 24);
+    CGRect pf = rect(scratch.panel, "frame");
+    double x = round(sf.origin.x + (sf.size.width - pf.size.width) * 0.5);
+    double y = round(sf.origin.y + (sf.size.height - pf.size.height) * 0.56);
     ONE(void, scratch.panel, "setFrameOrigin:", CGPoint, CGPointMake(x, y));
 }
 
@@ -514,7 +851,7 @@ static void scratchOpen(void) {
     bool loaded = scratchLoad();
     ONE(void, scratch.textView, "setEditable:", BOOL, loaded);
     if (!loaded)
-        ONE(void, scratch.countLabel, "setStringValue:", id, STR("Couldn’t open note"));
+        scratchShowSaved("Couldn’t open note", true);
     if (!scratch.visible) {
         if (!scratch.prevApp) {
             id front = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
@@ -527,15 +864,21 @@ static void scratchOpen(void) {
         scratchEnsureStatusItem();
         scratchPositionPanel();
         scratchInstallKeyMonitor();
+        scratchRefreshColors();
     }
     ONE(void, GET(CLS("NSApplication"), "sharedApplication"), "activateIgnoringOtherApps:", BOOL, YES);
     ONE(void, scratch.panel, "makeKeyAndOrderFront:", id, NULL);
     ONE(BOOL, scratch.panel, "makeFirstResponder:", id, scratch.textView);
-    scratchCheckLinks();
+    if (loaded)
+        scratchRestoreCursorAndScroll();
 }
 
 static void scratchClose(bool restoreApp) {
+    scratchCancelFade();
     scratchFlush(false);
+    scratchSaveState();
+    if (scratch.savedLabel && !scratch.saveError)
+        ONE(void, scratch.savedLabel, "setAlphaValue:", double, 0.0);
     if (!scratch.visible)
         return;
     scratch.visible = false;

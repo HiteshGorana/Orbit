@@ -15,7 +15,7 @@ Save with **⌘ S**. In a supported text field, type `:sig` to replace it. The m
   Enabled triggers must be unambiguous across the library, even for different app scopes.
 - Search by name, trigger, folder or content. Use Tab for a full preview, Return to insert,
   or ⌘ C to copy. See [all shortcuts](../SHORTCUTS.md).
-- In Clipboard History use **⌘ ⇧ S** on a text row. In Scratchpad choose **Save as Snippet**
+- In Clipboard History use **⌘ ⇧ S** on a text row.
   for the selection or the entire note. To assign a trigger to a prompt, edit it with **⌘ E**.
 
 ## Prompt Manager
