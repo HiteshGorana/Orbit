@@ -179,3 +179,33 @@ static void orbitWorkspaceBadge(CGRect pill, id color, const char *label, id bAt
                             pill.size.width - 8 < bsz.width ? pill.size.width - 8 : bsz.width + 2, bsz.height + 1),
                  bAttrs, false);
 }
+
+static id orbitFilterButton(id parent, id target, SEL action) {
+    id chip = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
+        (id)CLS("NSButton"), sel_registerName("buttonWithTitle:target:action:"), STR(""), target, action);
+
+    ONE(void, chip, "setBordered:", BOOL, NO);
+    ONE(void, chip, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11.));
+    ONE(void, chip, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(chip, "layer"), "setCornerRadius:", double, 5.);
+    ONE(void, GET(chip, "cell"), "setLineBreakMode:", long, 5);
+    ONE(void, parent, "addSubview:", id, chip);
+    return chip;
+}
+static double orbitLayoutFilter(id chip, const char *name, double x, double y) {
+    char text[96];
+    snprintf(text, sizeof text, "%s  ×", name);
+    ONE(void, chip, "setTitle:", id, STR(text));
+    snprintf(text, sizeof text, "Remove %s filter", name);
+    ONE(void, chip, "setAccessibilityLabel:", id, STR(text));
+    ONE(void, chip, "setToolTip:", id, STR(text));
+    double width = fmin(130, ceil(MSG(CGSize, chip, "intrinsicContentSize").width) + 10);
+    ONE(void, chip, "setFrame:", CGRect, CGRectMake(x, y + 1, width, 20));
+    ONE(void, chip, "setHidden:", BOOL, NO);
+    return x + width + 5;
+}
+static void orbitLayoutSearch(id field, double x, double y, double right) {
+    // Borderless NSTextField draws at the top of its frame. Center its native line beside the chips.
+    double height = ceil(MSG(CGSize, field, "intrinsicContentSize").height);
+    ONE(void, field, "setFrame:", CGRect, CGRectMake(x, y + (22 - height) / 2, right - x, height));
+}

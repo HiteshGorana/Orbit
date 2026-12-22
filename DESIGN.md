@@ -191,6 +191,19 @@ Use system 11.5. Count (12, 8, 86, 16) and Clear (300, 4, 54, 24) use ink .62.
 | Paste | (358, 4, 86, 24), radius 6, border 1 | White text, sRGB (.22, .37, .54, 1) fill, (.38, .56, .76, .25) border |
 | Paste hover / press | Unchanged frame | Hover (.27, .43, .62, 1), border (.45, .63, .82, .35). Press (.18, .31, .47, 1) with resting border |
 
+## Prompt Manager
+
+[Prompt Manager](src/prompts/panel.h) uses the shared Orbit panel at 640 points wide
+with a stable top anchor. The shared Text Expander keeps its 460 point width.
+Use the Switcher’s 40 point rows and 8 point selection radius. Folder badges use
+`orbitWorkspaceBadge`. The removable search chip uses `orbitFilterButton`,
+`orbitLayoutFilter` and `orbitLayoutSearch` with Clipboard Manager.
+Show the short preview strip for filtered results. Full preview, Fill Variables
+and the [editor](src/prompts/trigger_editor.h) replace the list inline.
+Keep the trigger and app rows under Advanced in Prompt Manager.
+Edit variable chips in a native popover. Keep the live preview visible below
+the scrolling input fields and reuse the editor chips for unresolved values.
+
 ## Screenshot Toolbar
 
 Use [toolbar.h](src/screenshots/toolbar/toolbar.h) for `tools`, `barOrder`, `toolbarFrame`,

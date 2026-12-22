@@ -43,16 +43,9 @@ static void clipLayoutFilters(double y) {
             continue;
         }
         if (!chip) {
-            chip = clip.chips[i] = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
-                (id)CLS("NSButton"), sel_registerName("buttonWithTitle:target:action:"), STR(""), clip.target,
-                sel_registerName("filterAction:"));
+            chip = clip.chips[i] =
+                orbitFilterButton(clipSurface.fxView, clip.target, sel_registerName("filterAction:"));
             ONE(void, chip, "setTag:", long, i);
-            ONE(void, chip, "setBordered:", BOOL, NO);
-            ONE(void, chip, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11.));
-            ONE(void, chip, "setWantsLayer:", BOOL, YES);
-            ONE(void, GET(chip, "layer"), "setCornerRadius:", double, 5.);
-            ONE(void, GET(chip, "cell"), "setLineBreakMode:", long, 5);
-            ONE(void, clipSurface.fxView, "addSubview:", id, chip);
         }
         if (!clip.filtersDirty) {
             CGRect frame = rect(chip, "frame");
@@ -65,21 +58,10 @@ static void clipLayoutFilters(double y) {
         const char *name = key == ClipTypeFilter  ? clipKindTag(clip.typeFilter - 1)
                            : key == ClipAppFilter ? clip.source
                                                   : "Pinned";
-        char text[96];
-        snprintf(text, sizeof text, "%s  ×", name);
-        ONE(void, chip, "setTitle:", id, STR(text));
-        snprintf(text, sizeof text, "Remove %s filter", name);
-        ONE(void, chip, "setAccessibilityLabel:", id, STR(text));
-        ONE(void, chip, "setToolTip:", id, STR(text));
-        double width = fmin(130, ceil(MSG(CGSize, chip, "intrinsicContentSize").width) + 10);
-        ONE(void, chip, "setFrame:", CGRect, CGRectMake(x, y + 1, width, 20));
-        ONE(void, chip, "setHidden:", BOOL, NO);
-        x += width + 5;
+        x = orbitLayoutFilter(chip, name, x, y);
     }
     if (clip.filtersDirty)
         clipStyleFilters();
     clip.filtersDirty = false;
-    // Borderless NSTextField draws at the top of its frame. Center its native line beside the chips.
-    double height = ceil(MSG(CGSize, clip.searchField, "intrinsicContentSize").height);
-    ONE(void, clip.searchField, "setFrame:", CGRect, CGRectMake(x, y + (22 - height) / 2, ClipW - 34 - x, height));
+    orbitLayoutSearch(clip.searchField, x, y, ClipW - 34);
 }

@@ -169,4 +169,7 @@ Override the default shortcut in `[mode.main.binding]` with `prompt-manager`.
 | Delete selected prompt or folder (inline confirm) | `⌘ Delete` |
 | Save prompt in editor | `⌘ S` |
 | Full preview (in library) / next field (in editor) | `Tab` |
+| Remove folder filter with empty search (Prompt Manager) | `Backspace` |
+| Next / previous input in Fill Variables (Prompt Manager) | `Tab` / `⇧ Tab` |
+| New line in a variable value | `⇧ Return` |
 | Back or dismiss | `Esc` |

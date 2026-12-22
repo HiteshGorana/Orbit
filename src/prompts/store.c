@@ -244,8 +244,8 @@ static const char *promptAnswer(const PromptAnswer *a, const char *name, size_t 
     return NULL;
 }
 
-char *promptsNextInput(const char *content, const PromptAnswer *answers) {
-    const char *p = content;
+char *promptsNextInput(const char **content, const PromptAnswer *answers) {
+    const char *p = *content;
     while (p && (p = strstr(p, "{{input"))) {
         p += 7;
         const char *end = strstr(p, "}}");
@@ -255,6 +255,7 @@ char *promptsNextInput(const char *content, const PromptAnswer *answers) {
             if (*p == ':')
                 p++;
             size_t n = (size_t)(end - p);
+            *content = end + 2;
             if (!promptAnswer(answers, p, n))
                 return strndup(p, n);
             p = end + 2;
@@ -264,7 +265,7 @@ char *promptsNextInput(const char *content, const PromptAnswer *answers) {
 }
 
 bool promptsNeedsInput(const char *content) {
-    char *name = promptsNextInput(content, NULL);
+    char *name = promptsNextInput(&content, NULL);
     if (!name)
         return false;
     free(name);
@@ -310,6 +311,8 @@ char *promptsResolve(const char *content, const PromptVars *vars, size_t *outLen
                             const char *answer =
                                 promptAnswer(vars->answers, nameLen > 6 ? name + 6 : "", nameLen > 6 ? nameLen - 6 : 0);
                             rep = answer ? answer : vars->input ? vars->input : "";
+                            if (!*rep && vars->placeholder)
+                                vars->placeholder(b.data, b.len, name, nameLen);
                         }
                     }
                     bufAppendStr(&b, rep);

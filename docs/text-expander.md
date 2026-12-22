@@ -18,6 +18,28 @@ Save with **⌘ S**. In a supported text field, type `:sig` to replace it. The m
 - In Clipboard History use **⌘ ⇧ S** on a text row. In Scratchpad choose **Save as Snippet**
   for the selection or the entire note. To assign a trigger to a prompt, edit it with **⌘ E**.
 
+## Prompt Manager
+
+Open **Prompt Manager** with **⌃ ⌥ P**. Click a folder badge to narrow the library, then
+type to search inside it. Click the chip or press Backspace with an empty search to remove it.
+When nothing matches, Return starts a prompt with the search text as its title in the selected folder.
+
+Use **+** for a new prompt. The **•••** menu and right-click offer Rename, Move to Folder,
+pinning and other actions. Tab previews the selection. Escape returns to the same results.
+The editor saves a draft automatically. Use **Advanced** for triggers and app restrictions.
+Press **⌘ S** to save, or Escape to choose whether to keep or discard changes.
+
+In Prompt Manager, an input can include a default, for example `{{input:Language|Swift}}`.
+Click a chip to change its type, edit an input’s name or default, or remove it.
+Choose **Done** to apply changes. A prompt needs a title and body with non-whitespace
+content to save. Incomplete edits still save as drafts.
+
+**Fill Variables** shows one field per distinct input token. Repeat the same token
+to reuse a value. Tab and Shift-Tab move between fields. Scroll for longer forms.
+Unfilled inputs appear as chips in the live preview. Return focuses a missing value
+or inserts the prompt when every input has a value.
+Shift-Return adds a line break. Escape cancels the form.
+
 ## Templates
 
 Use **Insert variable** or type a token. Date and tomorrow use the local calendar.

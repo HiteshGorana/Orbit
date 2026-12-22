@@ -688,15 +688,20 @@ static void pmRuleLayout(double height) {
     double titleMidY = height - 24;
     MSG(void, pm.editorTitle, "sizeToFit");
     double th = ceil(rect(pm.editorTitle, "frame").size.height);
-    ONE(void, pm.editorTitle, "setFrame:", CGRect, CGRectMake(16, round(titleMidY - th * 0.5), 290, th));
-    ONE(void, pm.editorFolderBtn, "setFrame:", CGRect, CGRectMake(PmW - 16 - 130, round(titleMidY - 11), 130, 22));
+    ONE(void, pm.editorTitle, "setFrame:", CGRect, CGRectMake(16, round(titleMidY - th * 0.5), pmWidth() - 170, th));
+    ONE(void, pm.editorFolderBtn, "setFrame:", CGRect,
+        CGRectMake(pmWidth() - 16 - 130, round(titleMidY - 11), 130, 22));
 
+    bool collapsed = !pm.snippets && !pm.advanced;
+    id controls[] = {pm.ruleLabels[0], pm.ruleLabels[1], pm.chipWrap, pm.appsBtn};
+    for (size_t i = 0; i < sizeof controls / sizeof *controls; i++)
+        ONE(void, controls[i], "setHidden:", BOOL, collapsed);
     // Triggers row
     double trigMidY = titleMidY - 30;
     MSG(void, pm.ruleLabels[0], "sizeToFit");
     double lh = ceil(rect(pm.ruleLabels[0], "frame").size.height);
     ONE(void, pm.ruleLabels[0], "setFrame:", CGRect, CGRectMake(16, round(trigMidY - lh * 0.5), 62, lh));
-    ONE(void, pm.chipWrap, "setFrame:", CGRect, CGRectMake(82, round(trigMidY - 12), PmW - 98, 24));
+    ONE(void, pm.chipWrap, "setFrame:", CGRect, CGRectMake(82, round(trigMidY - 12), pmWidth() - 98, 24));
     pmLayoutChipStrip();
 
     // Apps row + right-aligned Advanced toggle
@@ -705,10 +710,11 @@ static void pmRuleLayout(double height) {
     ONE(void, pm.ruleLabels[1], "setFrame:", CGRect, CGRectMake(16, round(appsMidY - lh * 0.5), 62, lh));
     ONE(void, pm.appsBtn, "setFrameOrigin:", CGPoint, CGPointMake(82, 0));
     pmCenterY(pm.appsBtn, appsMidY, 22);
-    ONE(void, pm.advancedBtn, "setFrame:", CGRect, CGRectMake(PmW - 16 - 86, round(appsMidY - 11), 86, 22));
+    ONE(void, pm.advancedBtn, "setFrame:", CGRect,
+        CGRectMake(pmWidth() - 16 - 86, collapsed ? 9 : round(appsMidY - 11), 86, 22));
     ONE(void, pm.advancedBtn, "setTitle:", id, STR(pm.advanced ? "Advanced ⌄" : "Advanced ›"));
 
-    double sepY = appsMidY - 22;
+    double sepY = collapsed ? height - 44 : appsMidY - 22;
     if (pm.advanced) {
         double exMidY = appsMidY - 28;
         ONE(void, pm.ruleLabels[2], "setFrame:", CGRect, CGRectMake(16, round(exMidY - lh * 0.5), 62, lh));
@@ -725,12 +731,13 @@ static void pmRuleLayout(double height) {
         ONE(void, pm.options[i], "setHidden:", BOOL, !pm.advanced);
 
     if (pm.editorSep)
-        ONE(void, pm.editorSep, "setFrame:", CGRect, CGRectMake(16, round(sepY), PmW - 32, 1));
+        ONE(void, pm.editorSep, "setFrame:", CGRect, CGRectMake(16, round(sepY), pmWidth() - 32, 1));
     if (pm.editorScroll) {
         double scrollH = fmax(60, round(sepY) - 46);
-        ONE(void, pm.editorScroll, "setFrame:", CGRect, CGRectMake(12, 36, PmW - 24, scrollH));
+        ONE(void, pm.editorScroll, "setFrame:", CGRect, CGRectMake(12, 36, pmWidth() - 24, scrollH));
         if (pm.editorPlaceholder)
-            ONE(void, pm.editorPlaceholder, "setFrame:", CGRect, CGRectMake(8, scrollH - 22, PmW - 44, 18));
+            ONE(void, pm.editorPlaceholder, "setFrame:", CGRect,
+                CGRectMake(8, pm.snippets ? scrollH - 22 : 6, pmWidth() - 44, 18));
     }
 }
 

@@ -92,6 +92,8 @@ typedef struct {
     const char *input;
     const char *tomorrow;
     size_t *cursor;
+    // Preview only. Report missing inputs without parsing user-provided values as templates.
+    void (*placeholder)(const char *output, size_t length, const char *token, size_t tokenLength);
 } PromptVars;
 
 typedef enum {
@@ -109,7 +111,7 @@ void promptsDraftFree(PromptDraft *d);
 int promptsVarCount(void);
 const PromptVar *promptsVarAt(int index);
 const PromptVar *promptsVarFind(const char *name, size_t len);
-char *promptsNextInput(const char *content, const PromptAnswer *answers);
+char *promptsNextInput(const char **content, const PromptAnswer *answers);
 bool promptsNeedsInput(const char *content);
 char *promptsResolve(const char *content, const PromptVars *vars, size_t *outLen);
 void promptsFormatDateTime(time_t now, char *dateOut, size_t dateSize, char *timeOut, size_t timeSize);

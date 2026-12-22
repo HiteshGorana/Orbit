@@ -1,16 +1,16 @@
 #pragma once
 
 enum {
-    PmW = 460,
-    PmHeaderH = 42,
-    PmRowH = 34,
+    PmPromptWidth = 640,
+    PmHeaderH = SwHeaderH,
+    PmSnippetRowH = 34,
     PmVisibleRows = 6,
     PmPreviewStripH = 58,
     PmFullPreviewH = 220,
     PmEditorBodyH = 248,
     PmFoldersBodyH = 236,
     PmInputBodyH = 148,
-    PmFootH = 28,
+    PmFootH = SwFootH,
     PmEditorFootH = 38,
     PmMaxQuery = 128,
 };
@@ -29,7 +29,18 @@ typedef enum {
 } PmPage;
 
 typedef struct {
+    PromptAnswer answer;
+    id field, label;
+} PmInputRow;
+
+static id pmAnswerField(PromptAnswer *answer) { return ((PmInputRow *)answer)->field; }
+
+typedef struct {
     PromptStore store;
+    id variableType, variablePopover, variableName, variableDefault;
+    id formScroll, formDocument;
+    int inputCount;
+    size_t previewOffset;
     PromptDraft draft;
     bool loaded;
     bool visible;
@@ -43,12 +54,17 @@ typedef struct {
     int hoverRow;
     bool hoverDots;
     char query[PmMaxQuery];
+    char filterId[PromptIdLen], filterName[PromptFolderNameMax];
+    id filterBtn, moreBtn, backBtn, resolvedScroll, resolvedText, inputSep;
+    PmPage inputOrigin;
+
+    double previewHeight;
 
     // Inline confirmation states (no modal windows)
     int deletingIndex;       // >= 0 when confirming prompt delete in library
     int deletingFolderIndex; // >= 0 when confirming folder delete
     bool confirmingLeave;    // true when leaving editor with unsaved changes
-    bool snippets, advanced;
+    bool snippets, advanced, styledSnippets, styled;
     id ruleFields[3], ruleLabels[3], options[4], advancedBtn;
     id chipWrap, chipBtns[16], chipAddBtn, chipEditBox, chipEditField;
     int chipCount, chipEditIndex, chipFocusIndex;
@@ -83,8 +99,8 @@ typedef struct {
     char capturedApp[128];
 
     // Pending {{input}} resolution
-    PromptAnswer *answers;
-    char *inputName;
+    PromptAnswer *answers, *currentAnswer;
+
     int pendingIndex;
     bool pendingCopyOnly;
     char pendingTitle[PromptTitleMax];
@@ -120,6 +136,9 @@ typedef struct {
 static PromptUI pm = {
     .hoverRow = -1, .deletingIndex = -1, .deletingFolderIndex = -1, .renamingFolderIndex = -1, .pendingIndex = -1};
 
+static double pmRowHeight(void) { return pm.snippets ? PmSnippetRowH : SwRowH; }
+static double pmWidth(void) { return pm.snippets ? SwW : PmPromptWidth; }
+static bool pmStripVisible(void) { return pm.matchCount && (pm.snippets || pm.filterId[0] || pm.query[0]); }
 static char kPmVarAssocKey;
 static char kPmVarAttrName[] = "OrbitPromptVar";
 static void pmUpdateAdaptiveEditorHeight(void);
@@ -291,7 +310,7 @@ static void pmRebuildAttrs(void) {
     }
     pm.titleAttrs = clipAttrsRetained(12.5, -0.05, uiInkColor(0.90), false);
     pm.titleSelAttrs = clipAttrsRetained(12.5, 0.15, uiInkColor(0.96), false);
-    pm.folderAttrs = clipAttrsRetained(11., 0., uiInkColor(0.48), false);
+    pm.folderAttrs = clipAttrsRetained(11., 0., uiInkColor(pm.snippets ? .48 : .8), false);
     pm.emptyAttrs = clipAttrsRetained(12.5, -0.05, uiInkColor(0.55), false);
     pm.createAttrs = clipAttrsRetained(12.0, 0.15, GET(CLS("NSColor"), "whiteColor"), false);
     pm.previewAttrs = clipAttrsRetained(12., -0.05, uiInkColor(0.76), false);
@@ -398,23 +417,27 @@ static void pmRefreshLayerColors(void) {
           ONE(void, pm.foldersBackBtn, "setContentTintColor:", id, uiInkColor(0.62));
       if (pm.fullPreviewMeta)
           ONE(void, pm.fullPreviewMeta, "setTextColor:", id, uiInkColor(0.50));
+      ONE(void, GET(pm.inputSep, "layer"), "setBackgroundColor:", CGColorRef, sep);
+      ONE(void, GET(pm.filterBtn, "layer"), "setBackgroundColor:", CGColorRef,
+          MSG(CGColorRef, orbitPanelBlue(.24), "CGColor"));
       if (pm.inputLabel)
           ONE(void, pm.inputLabel, "setTextColor:", id, uiInkColor(0.65));
       if (pm.inputText)
           ONE(void, pm.inputText, "setTextColor:", id, uiInkColor(0.92));
       if (pm.hintLabel)
-          ONE(void, pm.hintLabel, "setTextColor:", id, uiInkColor(0.45));
+          ONE(void, pm.hintLabel, "setTextColor:", id, uiInkColor(pm.snippets ? .45 : .72));
       if (pm.inputScroll) {
           id box = GET(pm.inputScroll, "superview");
           if (box && box != pm.inputWrap) {
-              ONE(void, GET(box, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.18), "CGColor"));
+              ONE(void, GET(box, "layer"), "setBorderColor:", CGColorRef,
+                  MSG(CGColorRef, pm.snippets ? uiInkColor(.18) : GET(CLS("NSColor"), "systemBlueColor"), "CGColor"));
               ONE(void, GET(box, "layer"), "setBackgroundColor:", CGColorRef,
                   MSG(CGColorRef,
                       ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16),
                       "CGColor"));
           }
       }
-      if (pm.editorText) {
+      if (pm.editorText && pm.page == PmPageEditor) {
           ONE(void, pm.editorText, "setTextColor:", id, uiInkColor(0.92));
           char *cur = pmSerializeEditorText();
           if (cur) {
@@ -463,7 +486,7 @@ static void pmRefreshLayerColors(void) {
         ONE(void, pm.inputWrap, "setNeedsDisplay:", BOOL, YES);
     if (pm.listView)
         ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
-    if (pm.previewStrip)
+    if (pm.previewStrip && pmStripVisible())
         ONE(void, pm.previewStrip, "setNeedsDisplay:", BOOL, YES);
 }
 
@@ -473,6 +496,12 @@ static void pmSetHint(const char *text, bool isError) {
         ONE(void, pm.editorStatus, "setTextColor:", id,
             isError ? GET(CLS("NSColor"), "systemOrangeColor") : GET(CLS("NSColor"), "secondaryLabelColor"));
         return;
+    }
+    if (!pm.snippets) {
+        if (text == pmLibraryHint)
+            text = "↵ Insert                              Tab Preview                              ⌘E Edit";
+        if (text == pmPreviewHint)
+            text = "↵ Insert                     ⌘E Edit                     Esc Back";
     }
     if (!pm.hintLabel)
         return;
@@ -582,12 +611,22 @@ static id pmMakeFlatButton(CGRect frame, const char *title, const char *action, 
 }
 
 static id pmMakeHairline(void) {
-    id v = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, PmW, 1));
+    id v = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, pmWidth(), 1));
     ONE(void, v, "setWantsLayer:", BOOL, YES);
     return v;
 }
 
 // --- Inline Variable Token Attachment Cell ---
+static void pmInputLabel(const char *name, char *label, size_t size) {
+    size_t n = promptsUtf8Trim(name, strcspn(name, "|"), size - 1);
+    if (!n) {
+        strlcpy(label, "Input", size);
+        return;
+    }
+    memcpy(label, name, n);
+    label[n] = 0;
+}
+
 static id pmCellLabel(id cell) {
     id name = objc_getAssociatedObject(cell, &kPmVarAssocKey);
     if (!name)
@@ -597,7 +636,10 @@ static id pmCellLabel(id cell) {
         return STR("Variable");
     if (!strncmp(n, "input:", 6) && n[6]) {
         char buf[80];
-        snprintf(buf, sizeof buf, "Input: %s", n + 6);
+        if (pm.snippets)
+            snprintf(buf, sizeof buf, "Input: %.*s", (int)promptsUtf8Trim(n + 6, strlen(n + 6), sizeof buf - 8), n + 6);
+        else
+            pmInputLabel(n + 6, buf, sizeof buf);
         return STR(buf);
     }
     const PromptVar *v = promptsVarFind(n, strlen(n));
@@ -718,13 +760,10 @@ static id pmBuildAttributedWithTokens(const char *text, double fontSize, id text
             bool isNamedInput = vlen > 6 && !memcmp(vstart, "input:", 6);
             const PromptVar *v = isNamedInput ? promptsVarFind("input", 5) : promptsVarFind(vstart, vlen);
             if (v) {
-                char vname[80];
-                if (isNamedInput && vlen < sizeof vname) {
-                    memcpy(vname, vstart, vlen);
-                    vname[vlen] = '\0';
-                } else
-                    strlcpy(vname, v->name, sizeof vname);
-                ONE(void, out, "appendAttributedString:", id, pmMakeVarAttachment(vname, fontSize, textColor));
+                char *named = isNamedInput ? strndup(vstart, vlen) : NULL;
+                ONE(void, out, "appendAttributedString:", id,
+                    pmMakeVarAttachment(named ? named : v->name, fontSize, textColor));
+                free(named);
                 p = close + 2;
                 continue;
             }
@@ -755,11 +794,12 @@ static char *pmSerializeAttributed(id astr) {
             (PmRange){i, len - i});
         if (varName) {
             const char *vn = MSG(const char *, varName, "UTF8String");
-            if (vn && promptsVarFind(vn, strlen(vn))) {
-                char tok[64];
-                snprintf(tok, sizeof tok, "{{%s}}", vn);
-                for (unsigned long k = 0; k < eff.length; k++)
-                    ONE(void, out, "appendString:", id, STR(tok));
+            if (vn && (promptsVarFind(vn, strlen(vn)) || !strncmp(vn, "input:", 6))) {
+                for (unsigned long k = 0; k < eff.length; k++) {
+                    ONE(void, out, "appendString:", id, STR("{{"));
+                    ONE(void, out, "appendString:", id, varName);
+                    ONE(void, out, "appendString:", id, STR("}}"));
+                }
             }
             i = eff.location + eff.length;
         } else {
@@ -798,7 +838,7 @@ static void pmApplyTokensToEditorIfNeeded(void) {
     if (!raw)
         return;
     // Scan for any known {{var}} literal outside attachments.
-    bool found = false;
+    bool found = strstr(raw, "{{input:") != NULL;
     for (int i = 0; i < promptsVarCount(); i++) {
         if (strstr(raw, promptsVarAt(i)->token)) {
             found = true;
@@ -839,6 +879,28 @@ static void pmApplyTokensToEditorIfNeeded(void) {
                 delta -= (long)(r.length - 1);
         }
     }
+    for (;;) {
+        id str = GET(storage, "string");
+        const char *start = strstr(MSG(const char *, str, "UTF8String"), "{{input:");
+        const char *end = start ? strstr(start + 8, "}}") : NULL;
+        if (!end || end == start + 8)
+            break;
+        char *token = strndup(start, end + 2 - start);
+        if (!token)
+            break;
+        PmRange range = ONE(PmRange, str, "rangeOfString:", id, STR(token));
+        if (range.location < curSel.location && curSel.location < range.location + range.length) {
+            free(token);
+            break;
+        }
+        token[end - start] = 0;
+        id pill = pmMakeVarAttachment(token + 2, 13, uiInkColor(.92));
+        free(token);
+        ((void (*)(id, SEL, PmRange, id))objc_msgSend)(
+            storage, sel_registerName("replaceCharactersInRange:withAttributedString:"), range, pill);
+        if (range.location < curSel.location)
+            delta -= (long)range.length - 1;
+    }
     long nextLoc = (long)curSel.location + delta;
     if (nextLoc < 0)
         nextLoc = 0;
@@ -868,6 +930,8 @@ static void pmInsertVariableToken(const char *varName) {
         storage, sel_registerName("replaceCharactersInRange:withAttributedString:"), curSel, pill);
     ONE(void, pm.editorText, "setSelectedRange:", PmRange, ((PmRange){curSel.location + 1, 0}));
     ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.editorText);
+    ONE(void, pm.editorPlaceholder, "setHidden:", BOOL, YES);
+    pmUpdateAdaptiveEditorHeight();
     pmSetEditorDraftState();
 }
 
@@ -908,6 +972,15 @@ static void pmSyncScroller(void) {
 
 static void pmRebuildFilter(const char *keepId) {
     pm.matchCount = promptsFilter(&pm.store, pm.query, pm.matches, PromptMaxItems);
+    if (pm.filterId[0] && !promptsFolderName(&pm.store, pm.filterId)[0])
+        pm.filterId[0] = 0;
+    if (pm.filterId[0]) {
+        int count = 0;
+        for (int i = 0; i < pm.matchCount; i++)
+            if (!strcmp(pm.store.items[pm.matches[i].index].folderId, pm.filterId))
+                pm.matches[count++] = pm.matches[i];
+        pm.matchCount = count;
+    }
     int restored = -1;
     if (keepId && keepId[0]) {
         for (int i = 0; i < pm.matchCount; i++)
@@ -932,24 +1005,25 @@ static double pmListHeight(void) {
     if (pm.matchCount == 0)
         return 92.0;
     int rows = pm.matchCount < PmVisibleRows ? pm.matchCount : PmVisibleRows;
-    return rows * PmRowH + 8.0;
+    return rows * pmRowHeight() + 8.0;
 }
 
 static double pmBodyHeight(void) {
     switch (pm.page) {
     case PmPagePreview:
-        return PmFullPreviewH;
+        return pm.snippets || !pm.previewHeight ? PmFullPreviewH : pm.previewHeight;
     case PmPageEditor: {
-        double chromeH = pm.advanced ? 168.0 : 112.0;
-        double body = fmax(124.0, fmin(240.0, pm.editorContentH > 0 ? pm.editorContentH + 22.0 : 132.0));
+        double chromeH = pm.advanced ? 168.0 : pm.snippets ? 112.0 : 48.;
+        double body =
+            fmax(pm.snippets ? 124.0 : 162.0, fmin(240.0, pm.editorContentH > 0 ? pm.editorContentH + 22.0 : 132.0));
         return chromeH + body + 36.0;
     }
     case PmPageFolders:
         return PmFoldersBodyH;
     case PmPageInput:
-        return PmInputBodyH;
+        return pm.snippets ? PmInputBodyH : 112 + 72 * (pm.inputCount < 5 ? pm.inputCount : 5);
     default:
-        return pmListHeight() + (pm.matchCount > 0 ? PmPreviewStripH : 0);
+        return pmListHeight() + (pmStripVisible() ? PmPreviewStripH : 0);
     }
 }
 
@@ -974,10 +1048,11 @@ static void pmLayoutPanel(void) {
         if (y + h > CGRectGetMaxY(vis) - 8)
             y = CGRectGetMaxY(vis) - h - 8;
     }
-    CGRect f = CGRectMake(cur.origin.x, round(y), PmW, h);
-    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(pm.panel, sel_registerName("setFrame:display:"), f, YES);
+    CGRect f = CGRectMake(cur.origin.x, round(y), pmWidth(), h);
+    if (!CGRectEqualToRect(cur, f))
+        ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(pm.panel, sel_registerName("setFrame:display:"), f, pm.visible);
 
-    ONE(void, pm.fxView, "setFrame:", CGRect, CGRectMake(0, 0, PmW, h));
+    ONE(void, pm.fxView, "setFrame:", CGRect, CGRectMake(0, 0, pmWidth(), h));
     ONE(void, pm.searchIcon, "setFrame:", CGRect, CGRectMake(14, h - PmHeaderH + 12, 18, 18));
     ONE(void, pm.headerPipe, "setFrame:", CGRect, CGRectMake(40, h - PmHeaderH + 13, 1, 16));
 
@@ -985,19 +1060,46 @@ static void pmLayoutPanel(void) {
     ONE(void, pm.searchField, "setHidden:", BOOL, !isLib);
     ONE(void, pm.plusBtn, "setHidden:", BOOL, !isLib);
     ONE(void, pm.headerTitle, "setHidden:", BOOL, isLib);
-    ONE(void, pm.searchField, "setFrame:", CGRect, CGRectMake(48, h - PmHeaderH + 7, PmW - 118, 22));
-    if (pm.headerTitle) {
+    bool preview = !pm.snippets && pm.page == PmPagePreview;
+    ONE(void, pm.backBtn, "setHidden:", BOOL, !preview);
+    ONE(void, pm.backBtn, "setFrame:", CGRect, CGRectMake(46, h - 32, 22, 22));
+    ONE(void, pm.moreBtn, "setHidden:", BOOL, !isLib || pm.snippets);
+    ONE(void, pm.moreBtn, "setFrame:", CGRect, CGRectMake(pmWidth() - 42, 2, 30, 24));
+    if (pm.filterBtn)
+        ONE(void, pm.filterBtn, "setHidden:", BOOL, !isLib || !pm.filterId[0]);
+    if (pm.snippets)
+        ONE(void, pm.searchField, "setFrame:", CGRect, CGRectMake(48, h - PmHeaderH + 7, pmWidth() - 118, 22));
+    else if (isLib) {
+        double x = 48;
+        if (pm.filterId[0]) {
+            if (!pm.filterBtn) {
+                pm.filterBtn = orbitFilterButton(pm.fxView, pm.target, sel_registerName("pmRemoveFilter:"));
+                ONE(void, GET(pm.filterBtn, "layer"), "setBackgroundColor:", CGColorRef,
+                    MSG(CGColorRef, orbitPanelBlue(.24), "CGColor"));
+            }
+            const char *name = promptsFolderName(&pm.store, pm.filterId);
+            if (strcmp(name, pm.filterName)) {
+                strlcpy(pm.filterName, name, sizeof pm.filterName);
+                x = orbitLayoutFilter(pm.filterBtn, name, x, h - 32);
+            } else {
+                ONE(void, pm.filterBtn, "setFrameOrigin:", CGPoint, CGPointMake(x, h - 31));
+                x = CGRectGetMaxX(rect(pm.filterBtn, "frame")) + 5;
+            }
+        }
+        orbitLayoutSearch(pm.searchField, x, h - 32, pmWidth() - 66);
+    }
+    if (!isLib && pm.headerTitle) {
         MSG(void, pm.headerTitle, "sizeToFit");
         double hh = ceil(rect(pm.headerTitle, "frame").size.height);
         ONE(void, pm.headerTitle, "setFrame:", CGRect,
-            CGRectMake(48, round(h - PmHeaderH * 0.5 - hh * 0.5), PmW - 86, hh));
+            CGRectMake(preview ? 70 : 48, round(h - PmHeaderH * 0.5 - hh * 0.5), pmWidth() - (preview ? 108 : 86), hh));
     }
-    ONE(void, pm.plusBtn, "setFrame:", CGRect, CGRectMake(PmW - 58, h - PmHeaderH + 10, 22, 22));
-    ONE(void, pm.closeBtn, "setFrame:", CGRect, CGRectMake(PmW - 32, h - PmHeaderH + 10, 22, 22));
-    ONE(void, pm.headerSep, "setFrame:", CGRect, CGRectMake(0, h - PmHeaderH, PmW, 1));
+    ONE(void, pm.plusBtn, "setFrame:", CGRect, CGRectMake(pmWidth() - 58, h - PmHeaderH + 10, 22, 22));
+    ONE(void, pm.closeBtn, "setFrame:", CGRect, CGRectMake(pmWidth() - 32, h - PmHeaderH + 10, 22, 22));
+    ONE(void, pm.headerSep, "setFrame:", CGRect, CGRectMake(0, h - PmHeaderH, pmWidth(), 1));
 
-    ONE(void, pm.footSep, "setFrame:", CGRect, CGRectMake(0, footH, PmW, 1));
-    ONE(void, pm.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, PmW - 24, 15));
+    ONE(void, pm.footSep, "setFrame:", CGRect, CGRectMake(0, footH, pmWidth(), 1));
+    ONE(void, pm.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, pmWidth() - 24, 15));
 
     ONE(void, pm.listWrap, "setHidden:", BOOL, !isLib);
     ONE(void, pm.fullPreviewWrap, "setHidden:", BOOL, pm.page != PmPagePreview);
@@ -1017,39 +1119,68 @@ static void pmLayoutPanel(void) {
 
     if (isLib) {
         double listH = pmListHeight();
-        bool showPrev = pm.matchCount > 0;
+        bool showPrev = pmStripVisible();
         double prevH = showPrev ? PmPreviewStripH : 0;
-        ONE(void, pm.listWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
-        ONE(void, pm.listView, "setFrame:", CGRect, CGRectMake(0, prevH, PmW, listH));
+        ONE(void, pm.listWrap, "setFrame:", CGRect, CGRectMake(0, footH, pmWidth(), bodyH));
+        ONE(void, pm.listView, "setFrame:", CGRect, CGRectMake(0, prevH, pmWidth(), listH));
         ONE(void, pm.previewStrip, "setHidden:", BOOL, !showPrev);
         if (showPrev)
-            ONE(void, pm.previewStrip, "setFrame:", CGRect, CGRectMake(0, 0, PmW, prevH));
+            ONE(void, pm.previewStrip, "setFrame:", CGRect, CGRectMake(0, 0, pmWidth(), prevH));
         double sw = ((double (*)(id, SEL, long, long))objc_msgSend)(
             (id)CLS("NSScroller"), sel_registerName("scrollerWidthForControlSize:scrollerStyle:"), 1, 0);
-        ONE(void, pm.scroller, "setFrame:", CGRect, CGRectMake(PmW - sw, 4, sw, fmax(40, listH - 8)));
+        ONE(void, pm.scroller, "setFrame:", CGRect, CGRectMake(pmWidth() - sw, 4, sw, fmax(40, listH - 8)));
         pmSyncScroller();
     } else if (pm.page == PmPagePreview) {
-        ONE(void, pm.fullPreviewWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
+        ONE(void, pm.fullPreviewWrap, "setFrame:", CGRect, CGRectMake(0, footH, pmWidth(), bodyH));
+        id box = GET(pm.fullPreviewScroll, "superview");
+        ONE(void, box, "setFrame:", CGRect, CGRectMake(10, 8, pmWidth() - 20, bodyH - 16));
+        ONE(void, GET(box, "layer"), "setBackgroundColor:", CGColorRef,
+            MSG(CGColorRef,
+                pm.snippets
+                    ? ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, .16)
+                    : GET(CLS("NSColor"), "clearColor"),
+                "CGColor"));
+        ONE(void, pm.fullPreviewMeta, "setHidden:", BOOL, !pm.snippets);
+        ONE(void, pm.fullPreviewScroll, "setFrame:", CGRect,
+            CGRectMake(6, 6, pmWidth() - 32, bodyH - (pm.snippets ? 52 : 28)));
+
     } else if (pm.page == PmPageEditor) {
-        ONE(void, pm.editorSaveBtn, "setTitle:", id, STR(pm.snippets ? "Save ⌘S" : "Save Prompt ⌘S"));
+        ONE(void, pm.editorSaveBtn, "setTitle:", id, STR("Save ⌘S"));
+
         ONE(void, pm.editorTitle, "setPlaceholderString:", id, STR(pm.snippets ? "Snippet name…" : "Prompt title…"));
         pmRuleLayout(bodyH);
-        ONE(void, pm.editorWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
-        double saveW = pm.snippets ? 86.0 : 112.0;
+        ONE(void, pm.editorWrap, "setFrame:", CGRect, CGRectMake(0, footH, pmWidth(), bodyH));
+        double saveW = 86.0;
         ONE(void, pm.editorCancelBtn, "setAlignment:", long, 0);
         ONE(void, pm.editorCancelBtn, "setFrame:", CGRect, CGRectMake(16, 7, 74, 24));
-        ONE(void, pm.editorSaveBtn, "setFrame:", CGRect, CGRectMake(PmW - 16 - saveW, 7, saveW, 24));
+        ONE(void, pm.editorSaveBtn, "setFrame:", CGRect, CGRectMake(pmWidth() - 16 - saveW, 7, saveW, 24));
         if (pm.confirmingLeave) {
             ONE(void, pm.editorCancelBtn, "setHidden:", BOOL, YES);
             ONE(void, pm.editorDiscardBtn, "setFrame:", CGRect, CGRectMake(16, 7, 68, 24));
             ONE(void, pm.editorKeepDraftBtn, "setFrame:", CGRect, CGRectMake(88, 7, 90, 24));
         }
     } else if (pm.page == PmPageFolders) {
-        ONE(void, pm.foldersWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
+        ONE(void, pm.foldersWrap, "setFrame:", CGRect, CGRectMake(0, footH, pmWidth(), bodyH));
+        ONE(void, pm.foldersField, "setFrameSize:", CGSize, CGSizeMake(pmWidth() - 134, 24));
+        ONE(void, pm.foldersAddBtn, "setFrameOrigin:", CGPoint, CGPointMake(pmWidth() - 114, bodyH - 38));
+        ONE(void, pm.foldersBackBtn, "setFrameOrigin:", CGPoint, CGPointMake(pmWidth() - 58, bodyH - 38));
+        ONE(void, pm.foldersScroll, "setFrameSize:", CGSize, CGSizeMake(pmWidth() - 24, bodyH - 56));
     } else if (pm.page == PmPageInput) {
-        ONE(void, pm.inputWrap, "setFrame:", CGRect, CGRectMake(0, footH, PmW, bodyH));
+        ONE(void, pm.inputWrap, "setFrame:", CGRect, CGRectMake(0, footH, pmWidth(), bodyH));
+        double formH = pm.snippets ? bodyH : bodyH - 100;
+        double docH = pm.snippets ? formH : 12 + 72 * pm.inputCount;
+        ONE(void, pm.formScroll, "setFrame:", CGRect, CGRectMake(0, bodyH - formH, pmWidth(), formH));
+        ONE(void, pm.formDocument, "setFrame:", CGRect, CGRectMake(0, 0, pmWidth(), docH));
+        ONE(void, pm.inputLabel, "setFrame:", CGRect, CGRectMake(16, docH - 30, pmWidth() - 32, 18));
+        double boxH = pm.snippets ? bodyH - 46 : 34;
+        id box = GET(pm.inputScroll, "superview");
+        ONE(void, box, "setFrame:", CGRect, CGRectMake(12, docH - 36 - boxH, pmWidth() - 24, boxH));
+        ONE(void, pm.inputScroll, "setFrame:", CGRect, CGRectMake(4, 4, pmWidth() - 32, boxH - 8));
+        ONE(void, pm.inputText, "setTextContainerInset:", CGSize, CGSizeMake(6, pm.snippets ? 6 : 4));
+        ONE(void, pm.resolvedScroll, "setHidden:", BOOL, pm.snippets);
+        ONE(void, pm.inputSep, "setHidden:", BOOL, pm.snippets);
         ONE(void, pm.inputCancelBtn, "setFrame:", CGRect, CGRectMake(14, 7, 80, 24));
-        ONE(void, pm.inputConfirmBtn, "setFrame:", CGRect, CGRectMake(PmW - 14 - 96, 7, 96, 24));
+        ONE(void, pm.inputConfirmBtn, "setFrame:", CGRect, CGRectMake(pmWidth() - 14 - 96, 7, 96, 24));
     }
 }
 
@@ -1097,11 +1228,13 @@ static void pmPreviewStripDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
     CGRect bounds = rect(self, "bounds");
-    // Top hairline divider separating list and two-line preview
-    MSG(void, uiInkColor(0.07), "setFill");
-    id line = ONE(id, CLS("NSBezierPath"), "bezierPathWithRect:", CGRect,
-                  CGRectMake(0, bounds.size.height - 1, bounds.size.width, 1));
-    MSG(void, line, "fill");
+    if (pm.snippets) {
+        // Top hairline divider separating list and two-line preview
+        MSG(void, uiInkColor(0.07), "setFill");
+        id line = ONE(id, CLS("NSBezierPath"), "bezierPathWithRect:", CGRect,
+                      CGRectMake(0, bounds.size.height - 1, bounds.size.width, 1));
+        MSG(void, line, "fill");
+    }
 
     int idx = pmSelectedStoreIndex();
     if (idx < 0 || idx >= pm.store.count)
@@ -1137,17 +1270,22 @@ static void pmPreviewStripDraw(id self, SEL cmd, CGRect dirty) {
 }
 
 static void pmUpdatePreviewStrip(void) {
-    if (pm.previewStrip)
+    if (pm.previewStrip && pmStripVisible())
         ONE(void, pm.previewStrip, "setNeedsDisplay:", BOOL, YES);
     if (pm.page == PmPageLibrary && pm.deletingIndex < 0)
-        pmSetHint(pm.matchCount == 0 ? (pm.query[0] ? pmNoMatchHint : pmEmptyHint) : pmLibraryHint, false);
+        pmSetHint(pm.matchCount == 0 ? (pm.query[0] || pm.filterId[0] ? pmNoMatchHint : pmEmptyHint) : pmLibraryHint,
+                  false);
 }
 
 // --- Library List Drawing ---
 static CGRect pmDotsRect(double boundsW, double rowY) {
-    return CGRectMake(boundsW - 34, rowY + (PmRowH - 22) * 0.5, 24, 22);
+    return CGRectMake(boundsW - 34, rowY + (pmRowHeight() - 22) * 0.5, 24, 22);
 }
 
+static CGRect pmFolderBadge(const char *name, double width, double mid) {
+    double w = fmin(130, ceil(ONE(CGSize, STR(name), "sizeWithAttributes:", id, pm.folderAttrs).width) + 14);
+    return CGRectMake(width - 18 - w, mid - 10, w, 20);
+}
 static void pmListDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
@@ -1173,7 +1311,7 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
                      pm.snippets ? "No matching snippets for “%s”" : "No matching prompts for “%s”", qbuf);
             msg = nomatchMsg;
         } else {
-            msg = pm.snippets ? "No snippets yet" : "No prompts yet";
+            msg = pm.snippets ? "No snippets yet" : pm.filterId[0] ? "No prompts in this folder" : "No prompts yet";
             strlcpy(cta, pm.snippets ? "+ New Snippet ⌘N" : "+ New Prompt ⌘N", sizeof cta);
         }
         CGSize sz = ONE(CGSize, STR(msg), "sizeWithAttributes:", id, pm.emptyAttrs);
@@ -1204,7 +1342,10 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
     if (pm.matchCount > PmVisibleRows && pm.scroller)
         drawW -= rect(pm.scroller, "frame").size.width;
 
-    id focusBg = orbitPanelBlue(0.18);
+    id focusBg = orbitPanelBlue(!pm.snippets && MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"),
+                                                    "accessibilityDisplayShouldIncreaseContrast")
+                                    ? .32
+                                    : .18);
     id hoverBg = uiInkColor(0.045);
 
     for (int row = 0; row < PmVisibleRows; row++) {
@@ -1213,15 +1354,15 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
             break;
         const PromptMatch *m = &pm.matches[fi];
         const PromptItem *it = &pm.store.items[m->index];
-        double y = bounds.size.height - 4 - (row + 1) * PmRowH;
-        CGRect rr = CGRectMake(8, y + 2, drawW - 16, PmRowH - 4);
+        double y = bounds.size.height - 4 - (row + 1) * pmRowHeight();
+        CGRect rr = CGRectMake(8, y + 2, drawW - 16, pmRowHeight() - 4);
         bool isSel = (fi == pm.selected);
         bool isHover = (fi == pm.hoverRow);
         id bg = isSel ? focusBg : isHover ? hoverBg : NULL;
         if (bg)
-            orbitPanelFill(rr, bg, 6.5);
+            orbitPanelFill(rr, bg, pm.snippets ? 6.5 : 8);
 
-        double midY = y + PmRowH * 0.5;
+        double midY = y + pmRowHeight() * 0.5;
         // Prompt icon
         id sym = pm.snippets ? NULL : pmCachedIcon(it->icon, 13.0, isSel ? 0.94 : 0.76);
         if (sym) {
@@ -1233,7 +1374,7 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
 
         // Contextual actions (•••) ONLY on hover
         CGRect dots = pmDotsRect(drawW, y);
-        if (isHover) {
+        if (pm.snippets && isHover) {
             if (pm.hoverDots)
                 orbitPanelFill(dots, uiInkColor(0.10), 5.0);
             id ell = pmCachedIcon("ellipsis", 12.0, pm.hoverDots ? 0.96 : 0.78);
@@ -1247,9 +1388,13 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
         }
 
         // Align folder/pin/clock flush to right edge (W - 18) unless ••• is shown on hover.
-        double rightEdge = isHover ? (dots.origin.x - 8) : (drawW - 18);
+        double rightEdge = pm.snippets && isHover ? (dots.origin.x - 8) : (drawW - 18);
         const char *fname = promptsFolderName(&pm.store, it->folderId);
-        if (it->trigger.keys[0]) {
+        if (!pm.snippets && fname[0]) {
+            CGRect badge = pmFolderBadge(fname, drawW, midY);
+            orbitWorkspaceBadge(badge, uiInkColor(.10), fname, pm.folderAttrs);
+            rightEdge = badge.origin.x - 8;
+        } else if (it->trigger.keys[0]) {
             char badge[144];
             bool off = (it->trigger.flags & TriggerOff) != 0;
             snprintf(badge, sizeof badge, "%s%s", off ? "Off · " : "", it->trigger.keys);
@@ -1331,8 +1476,8 @@ static void pmListScroll(id self, SEL cmd, id event) {
         if ((MSG(unsigned long, event, "phase") & 1) || delta * pm.scrollRemainder < 0)
             pm.scrollRemainder = 0;
         pm.scrollRemainder += delta;
-        delta = trunc(pm.scrollRemainder / PmRowH);
-        pm.scrollRemainder -= delta * PmRowH;
+        delta = trunc(pm.scrollRemainder / pmRowHeight());
+        pm.scrollRemainder -= delta * pmRowHeight();
     } else {
         pm.scrollRemainder = 0;
         delta = copysign(fmax(1, round(fabs(delta))), delta);
@@ -1362,12 +1507,12 @@ static int pmHitRow(id self, CGPoint pt, bool *outOnDots) {
     double dy = bounds.size.height - 4 - pt.y;
     if (dy < 0)
         return -1;
-    int row = (int)(dy / PmRowH);
+    int row = (int)(dy / pmRowHeight());
     int fi = pm.scrollOffset + row;
     if (row >= 0 && row < PmVisibleRows && fi >= 0 && fi < pm.matchCount) {
         if (outOnDots) {
-            double y = bounds.size.height - 4 - (row + 1) * PmRowH;
-            *outOnDots = CGRectContainsPoint(pmDotsRect(drawW, y), pt);
+            double y = bounds.size.height - 4 - (row + 1) * pmRowHeight();
+            *outOnDots = pm.snippets && CGRectContainsPoint(pmDotsRect(drawW, y), pt);
         }
         return fi;
     }
@@ -1416,11 +1561,18 @@ static void pmListRightMouseDown(id self, SEL cmd, id event) {
     pmShowContextMenu(pm.matches[fi].index, pt);
 }
 
+static void pmFilterFolder(const char *folder) {
+    strlcpy(pm.filterId, folder, sizeof pm.filterId);
+    pm.selected = pm.scrollOffset = 0;
+    pm.scrollRemainder = 0;
+    pmRebuildFilter(NULL);
+    pmShowPage(PmPageLibrary);
+}
 static void pmListMouseDown(id self, SEL cmd, id event) {
     (void)cmd;
     if (pm.matchCount == 0) {
         // Empty / no-match CTA click opens editor
-        pmOpenEditorForNew(pm.query[0] ? pm.query : "", "", "",
+        pmOpenEditorForNew(pm.query[0] ? pm.query : "", "", pm.filterId,
                            pm.query[0] == '\0' && pm.draft.active && !pm.draft.targetId[0]);
         return;
     }
@@ -1436,7 +1588,14 @@ static void pmListMouseDown(id self, SEL cmd, id event) {
     pmUpdatePreviewStrip();
     ONE(void, self, "setNeedsDisplay:", BOOL, YES);
     int storeIdx = pm.matches[fi].index;
-    if (onDots) {
+    const PromptItem *item = &pm.store.items[storeIdx];
+    const char *folder = promptsFolderName(&pm.store, item->folderId);
+    double width =
+        rect(self, "bounds").size.width - (pm.matchCount > PmVisibleRows ? rect(pm.scroller, "frame").size.width : 0);
+    double mid = pmListHeight() - 4 - (fi - pm.scrollOffset + .5) * pmRowHeight();
+    if (!pm.snippets && folder[0] && CGRectContainsPoint(pmFolderBadge(folder, width, mid), pt)) {
+        pmFilterFolder(item->folderId);
+    } else if (onDots) {
         pmShowContextMenu(storeIdx, pt);
     } else {
         pmCommitPrompt(storeIdx, false, false);
@@ -1459,11 +1618,11 @@ static void pmFoldersListDraw(id self, SEL cmd, CGRect dirty) {
         return;
     }
     for (int i = 0; i < pm.store.folderCount; i++) {
-        double y = bounds.size.height - 4 - (i + 1) * PmRowH;
-        CGRect rr = CGRectMake(8, y + 2, bounds.size.width - 16, PmRowH - 4);
+        double y = bounds.size.height - 4 - (i + 1) * pmRowHeight();
+        CGRect rr = CGRectMake(8, y + 2, bounds.size.width - 16, pmRowHeight() - 4);
         if (i == pm.selectedFolderRow)
             orbitPanelFill(rr, orbitPanelBlue(0.18), 6.5);
-        double midY = y + PmRowH * 0.5;
+        double midY = y + pmRowHeight() * 0.5;
         id sym = pmCachedIcon("folder", 13.0, i == pm.selectedFolderRow ? 0.94 : 0.72);
         if (sym) {
             CGSize ssz = MSG(CGSize, sym, "size");
@@ -1492,8 +1651,8 @@ static void pmFoldersSyncFrame(void) {
     if (!pm.foldersList || !pm.foldersScroll)
         return;
     double minH = rect(pm.foldersScroll, "frame").size.height;
-    double h = fmax(minH, pm.store.folderCount * PmRowH + 8.0);
-    ONE(void, pm.foldersList, "setFrame:", CGRect, CGRectMake(0, 0, PmW - 24, h));
+    double h = fmax(minH, pm.store.folderCount * pmRowHeight() + 8.0);
+    ONE(void, pm.foldersList, "setFrame:", CGRect, CGRectMake(0, 0, pmWidth() - 24, h));
     ONE(void, pm.foldersList, "setNeedsDisplay:", BOOL, YES);
 }
 
@@ -1506,7 +1665,7 @@ static void pmFoldersListMouseDown(id self, SEL cmd, id event) {
     double dy = bounds.size.height - 4 - pt.y;
     if (dy < 0)
         return;
-    int row = (int)(dy / PmRowH);
+    int row = (int)(dy / pmRowHeight());
     if (row < 0 || row >= pm.store.folderCount)
         return;
     pm.selectedFolderRow = row;
@@ -1728,11 +1887,175 @@ static void expansionDates(char date[64], char tomorrow[64], char clock[16]) {
 #include "prompts/expansion.h"
 #include "prompts/trigger_editor.h"
 
+static id pmMakeTextViewInScroll(id parent, CGRect frame, bool editable, double fontSize, id *outScroll);
+
+static id pmNewInputField(double top, id *scroll) {
+    id box =
+        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(12, top - 70, pmWidth() - 24, 34));
+    ONE(void, box, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(box, "layer"), "setCornerRadius:", double, 8);
+    ONE(void, GET(box, "layer"), "setBackgroundColor:", CGColorRef,
+        MSG(CGColorRef, ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, .16),
+            "CGColor"));
+    ONE(void, pm.formDocument, "addSubview:", id, box);
+    MSG(void, box, "release");
+    id field = pmMakeTextViewInScroll(box, CGRectMake(4, 4, pmWidth() - 32, 26), true, 13, scroll);
+    ONE(void, field, "setTextContainerInset:", CGSize, CGSizeMake(6, 4));
+    ONE(void, field, "setDelegate:", id, pm.target);
+    return field;
+}
+
+static bool pmHasText(id string) {
+    id trimmed = ONE(id, string, "stringByTrimmingCharactersInSet:", id,
+                     GET(CLS("NSCharacterSet"), "whitespaceAndNewlineCharacterSet"));
+    return MSG(unsigned long, trimmed, "length") != 0;
+}
+
+static void pmHighlightInput(id field) {
+    for (PromptAnswer *a = pm.answers; a; a = a->next) {
+        id tv = pmAnswerField(a);
+        if (!tv)
+            continue;
+        bool focused = !pm.snippets && tv == field;
+        id box = GET(GET(tv, "enclosingScrollView"), "superview");
+        id layer = GET(box, "layer");
+        ONE(void, layer, "setBorderWidth:", double, focused ? 1.5 : .5);
+        ONE(void, layer, "setBorderColor:", CGColorRef,
+            MSG(CGColorRef, focused ? GET(CLS("NSColor"), "systemBlueColor") : uiInkColor(.18), "CGColor"));
+        if (focused) {
+            CGRect frame = rect(box, "frame");
+            frame.origin.y -= 14;
+            frame.size.height += 50;
+            ONE(BOOL, pm.formDocument, "scrollRectToVisible:", CGRect, frame);
+            pm.currentAnswer = a;
+        }
+    }
+}
+
+static void pmFocusAnswer(PromptAnswer *a) {
+    id field = pmAnswerField(a);
+    ONE(BOOL, pm.panel, "makeFirstResponder:", id, field);
+    pmHighlightInput(field);
+}
+
+static void pmPrepareForm(void) {
+    int i = 0;
+    for (PromptAnswer *a = pm.answers; a; a = a->next, i++) {
+        if (pm.snippets && a != pm.currentAnswer)
+            continue;
+        double top = 12 + 72 * (pm.inputCount - i);
+        char label[128];
+        if (pm.snippets)
+            snprintf(label, sizeof label,
+                     "Type value for %s (↵ insert, ⇧↵ newline):", a->name[0] ? a->name : "{{input}}");
+        else
+            pmInputLabel(a->name, label, sizeof label);
+        id field = pm.inputText;
+        if (i && !pm.snippets) {
+            ((PmInputRow *)a)->label = panelLabel(pm.formDocument, STR(label),
+                                                  CGRectMake(16, top - 30, pmWidth() - 32, 18), uiInkColor(.65), 11.5);
+            field = pmNewInputField(top, NULL);
+        } else
+            ONE(void, pm.inputLabel, "setStringValue:", id, STR(label));
+        ((PmInputRow *)a)->field = field;
+        ONE(void, field, "setAccessibilityLabel:", id, STR(label));
+        ONE(void, field, "setString:", id, STR(a->value));
+        ONE(void, field, "selectAll:", id, NULL);
+    }
+    ONE(void, pm.inputConfirmBtn, "setTitle:", id, STR(pm.pendingCopyOnly ? "Copy ↵" : "Insert ↵"));
+    ONE(void, pm.inputConfirmBtn, "setEnabled:", BOOL, YES);
+}
+
+static void pmAppendPreview(const char *output, size_t length) {
+    if (length <= pm.previewOffset)
+        return;
+    id string = ((id (*)(id, SEL, const char *, unsigned long, unsigned long))objc_msgSend)(
+        GET(CLS("NSString"), "alloc"), sel_registerName("initWithBytes:length:encoding:"), output + pm.previewOffset,
+        length - pm.previewOffset, 4);
+    if (string) {
+        id plain = ONE(id, GET(CLS("NSAttributedString"), "alloc"), "initWithString:", id, string);
+        ONE(void, GET(pm.resolvedText, "textStorage"), "appendAttributedString:", id, plain);
+        MSG(void, plain, "release");
+    }
+    MSG(void, string, "release");
+    pm.previewOffset = length;
+}
+
+static void pmPlaceholder(const char *output, size_t length, const char *token, size_t n) {
+    pmAppendPreview(output, length);
+    char *name = strndup(token, n);
+    if (name)
+        ONE(void, GET(pm.resolvedText, "textStorage"), "appendAttributedString:", id,
+            pmMakeVarAttachment(name, 13, uiInkColor(.92)));
+    free(name);
+}
+
+static char *pmResolve(const PromptItem *it, const PromptAnswer *answers, size_t *cursor, bool preview) {
+
+    char dateBuf[64], tomorrow[64], timeBuf[16];
+    expansionDates(dateBuf, tomorrow, timeBuf);
+    if (!it->trigger.keys[0] && !pm.snippets)
+        promptsFormatDateTime(time(NULL), dateBuf, sizeof dateBuf, timeBuf, sizeof timeBuf);
+    PromptVars vars = {
+        .selection = pm.capturedSelection ? pm.capturedSelection : "",
+        .clipboard = pm.capturedClipboard ? pm.capturedClipboard : "",
+        .date = dateBuf,
+        .tomorrow = tomorrow,
+        .cursor = cursor,
+        .time = timeBuf,
+        .app = pm.capturedApp,
+        .answers = answers,
+        .placeholder = preview ? pmPlaceholder : NULL,
+    };
+    return promptsResolve(it->content, &vars, NULL);
+}
+
+static void pmLivePreview(void) {
+    if (pm.snippets || !pm.currentAnswer || pm.pendingIndex < 0 || pm.pendingIndex >= pm.store.count)
+        return;
+    bool complete = true;
+    for (PromptAnswer *a = pm.answers; a; a = a->next) {
+        id value = GET(pmAnswerField(a), "string");
+        const char *v = pmHasText(value) ? MSG(const char *, value, "UTF8String") : "";
+        if (strcmp(a->value, v)) {
+            char *copy = strdup(v);
+            if (!copy) {
+                ONE(void, pm.inputConfirmBtn, "setEnabled:", BOOL, NO);
+                return;
+            }
+            free(a->value);
+            a->value = copy;
+        }
+        if (!*v)
+            complete = false;
+    }
+    size_t cursor = SIZE_MAX;
+    pm.previewOffset = 0;
+    id storage = GET(pm.resolvedText, "textStorage");
+    MSG(void, storage, "beginEditing");
+    ONE(void, pm.resolvedText, "setString:", id, STR(""));
+    char *text = pmResolve(&pm.store.items[pm.pendingIndex], pm.answers, &cursor, true);
+    if (text)
+        pmAppendPreview(text, strlen(text));
+    ONE(void, pm.resolvedText, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 13));
+    ONE(void, pm.resolvedText, "setTextColor:", id, uiInkColor(.92));
+    MSG(void, storage, "endEditing");
+    ONE(void, pm.inputConfirmBtn, "setEnabled:", BOOL, complete &&text);
+    pmStyleActionBtn(pm.inputConfirmBtn, false, false);
+    free(text);
+}
+
 static void pmClearAnswers(void) {
-    free(pm.inputName);
-    pm.inputName = NULL;
+    ONE(void, pm.resolvedText, "setString:", id, STR(""));
+    pm.currentAnswer = NULL;
+    pm.inputCount = 0;
     while (pm.answers) {
         PromptAnswer *a = pm.answers;
+        PmInputRow *row = (PmInputRow *)a;
+        if (row->label) {
+            MSG(void, row->label, "removeFromSuperview");
+            MSG(void, GET(GET(row->field, "enclosingScrollView"), "superview"), "removeFromSuperview");
+        }
         pm.answers = a->next;
         free(a->name);
         free(a->value);
@@ -1746,39 +2069,38 @@ static void pmCommitPrompt(int storeIndex, bool copyOnly, bool continuingInput) 
     if (storeIndex < 0 || storeIndex >= pm.store.count)
         return;
     const PromptItem *it = &pm.store.items[storeIndex];
-    if (!continuingInput)
+    if (!continuingInput) {
+        pm.inputOrigin = pm.page == PmPagePreview ? PmPagePreview : PmPageLibrary;
         pmClearAnswers();
-    pm.inputName = promptsNextInput(it->content, pm.answers);
-    if (pm.inputName) {
-        char ilabel[128];
-        if (pm.inputName[0])
-            snprintf(ilabel, sizeof ilabel, "Type value for %s (↵ insert, ⇧↵ newline):", pm.inputName);
-        else
-            strlcpy(ilabel, "Type value for {{input}} (↵ insert, ⇧↵ newline):", sizeof ilabel);
-        ONE(void, pm.inputLabel, "setStringValue:", id, STR(ilabel));
-        pm.pendingIndex = storeIndex;
-        pm.pendingCopyOnly = copyOnly;
-        strlcpy(pm.pendingTitle, it->title, sizeof pm.pendingTitle);
-        pmShowPage(PmPageInput);
-        return;
+        PromptAnswer **tail = &pm.answers;
+        char *name;
+        const char *remaining = it->content;
+        while ((name = promptsNextInput(&remaining, pm.answers))) {
+            const char *bar = pm.snippets ? NULL : strchr(name, '|');
+            PromptAnswer *answer = calloc(1, sizeof(PmInputRow));
+            pm.inputCount++;
+            if (!answer || !(answer->value = strdup(bar ? bar + 1 : ""))) {
+                free(name);
+                free(answer);
+                pmClearAnswers();
+                pmSetHint("Could not prepare prompt inputs.", true);
+                return;
+            }
+            answer->name = name;
+            *tail = answer;
+            tail = &answer->next;
+        }
+        if (pm.answers) {
+            pm.currentAnswer = pm.answers;
+            pm.pendingIndex = storeIndex;
+            pm.pendingCopyOnly = copyOnly;
+            strlcpy(pm.pendingTitle, it->title, sizeof pm.pendingTitle);
+            pmShowPage(PmPageInput);
+            return;
+        }
     }
     size_t cursor = SIZE_MAX;
-    char dateBuf[64], tomorrow[64], timeBuf[16];
-    expansionDates(dateBuf, tomorrow, timeBuf);
-    if (!it->trigger.keys[0] && !pm.snippets)
-        promptsFormatDateTime(time(NULL), dateBuf, sizeof dateBuf, timeBuf, sizeof timeBuf);
-    PromptVars vars = {
-        .selection = pm.capturedSelection ? pm.capturedSelection : "",
-        .clipboard = pm.capturedClipboard ? pm.capturedClipboard : "",
-        .date = dateBuf,
-        .tomorrow = tomorrow,
-        .cursor = &cursor,
-        .time = timeBuf,
-        .app = pm.capturedApp,
-        .answers = pm.answers,
-    };
-    size_t resolvedLen = 0;
-    char *resolved = promptsResolve(it->content, &vars, &resolvedLen);
+    char *resolved = pmResolve(it, pm.answers, &cursor, false);
     pmClearAnswers();
     if (!resolved) {
         pmSetHint("Could not resolve prompt variables.", true);
@@ -1808,6 +2130,35 @@ static void pmCommitPrompt(int storeIndex, bool copyOnly, bool continuingInput) 
     }
 }
 
+static void pmConfirmInput(void) {
+    PromptAnswer *a = pm.currentAnswer;
+    if (!a)
+        return;
+    if (pm.snippets) {
+        char *value = pmCopyNSString(GET(pm.inputText, "string"));
+        if (!value)
+            return;
+        free(a->value);
+        a->value = value;
+        if (a->next) {
+            pm.currentAnswer = a->next;
+            pmShowPage(PmPageInput);
+            return;
+        }
+    } else {
+        pmLivePreview();
+        if (!MSG(BOOL, pm.inputConfirmBtn, "isEnabled")) {
+            for (a = pm.answers; a; a = a->next)
+                if (!a->value[0]) {
+                    pmFocusAnswer(a);
+                    break;
+                }
+            return;
+        }
+    }
+    pmCommitPrompt(pm.pendingIndex, pm.pendingCopyOnly, true);
+}
+
 // --- Editor state helpers ---
 static void pmRefreshFolderButton(void) {
     if (!pm.editorFolderBtn)
@@ -1822,16 +2173,23 @@ static void pmRefreshFolderButton(void) {
     ONE(void, pm.editorFolderBtn, "setToolTip:", id, STR(fname[0] ? fname : "Choose folder"));
 }
 
+static id pmMissingEditorField(void) {
+    id title = GET(pm.editorTitle, "stringValue");
+    if (pm.snippets) {
+        const char *s = MSG(const char *, title, "UTF8String");
+        return s && s[strspn(s, " \t\r\n")] ? NULL : pm.editorTitle;
+    }
+    if (!pmHasText(title))
+        return pm.editorTitle;
+    return pmHasText(GET(pm.editorText, "string")) ? NULL : pm.editorText;
+}
+
 static void pmRefreshEditorSaveBtn(void) {
     if (!pm.editorSaveBtn || !pm.editorTitle)
         return;
-    id t = GET(pm.editorTitle, "stringValue");
-    const char *title = t ? MSG(const char *, t, "UTF8String") : "";
-    while (title && (*title == ' ' || *title == '\t' || *title == '\r' || *title == '\n'))
-        title++;
     TriggerRule rule;
     bool ruleOk = pmReadRule(&rule) && (!memcmp(&rule, &pm.originalRule, sizeof rule) || pmValidateRule(&rule));
-    bool ok = title && title[0] != '\0' && ruleOk;
+    bool ok = ruleOk && !pmMissingEditorField();
     ONE(void, pm.editorSaveBtn, "setEnabled:", BOOL, ok);
     pmStyleActionBtn(pm.editorSaveBtn, pm.saveBtnHover && ok, false);
 }
@@ -1968,6 +2326,15 @@ static void pmOpenEditorForIndex(int index, bool restoreDraft) {
 }
 
 static void pmSaveEditor(void) {
+    id missing = pmMissingEditorField();
+    if (missing) {
+        if (!pm.snippets)
+            pmSetEditorDraftState();
+        ONE(BOOL, pm.panel, "makeFirstResponder:", id, missing);
+        if (missing == pm.editorTitle)
+            pmSetHint("Title is required.", true);
+        return;
+    }
     TriggerRule rule;
     if (!pmReadRule(&rule) || (memcmp(&rule, &pm.originalRule, sizeof rule) && !pmValidateRule(&rule))) {
         pmSyncChipsFromField();
@@ -1987,7 +2354,7 @@ static void pmSaveEditor(void) {
         pmSetHint("Title is required.", true);
         return;
     }
-    if (!content || strlen(content) > PromptContentMax || (rule.keys[0] && !content[0])) {
+    if (!content || strlen(content) > PromptContentMax || ((!pm.snippets || rule.keys[0]) && !content[0])) {
         free(title);
         free(content);
         pmSetHint("Enter a replacement up to 16 KiB", true);
@@ -2079,6 +2446,13 @@ static void pmShowPage(PmPage page) {
             id storage = GET(pm.fullPreviewText, "textStorage");
             id astr = pmBuildAttributedWithTokens(it->content ? it->content : "", 12.5, uiInkColor(0.90));
             ((void (*)(id, SEL, id))objc_msgSend)(storage, sel_registerName("setAttributedString:"), astr);
+            if (!pm.snippets) {
+                id lm = GET(pm.fullPreviewText, "layoutManager"), tc = GET(pm.fullPreviewText, "textContainer");
+                ONE(void, pm.fullPreviewText, "setFrameSize:", CGSize, CGSizeMake(pmWidth() - 32, PmFullPreviewH));
+                ONE(void, lm, "ensureLayoutForTextContainer:", id, tc);
+                pm.previewHeight =
+                    fmin(360, fmax(168, ceil(ONE(CGRect, lm, "usedRectForTextContainer:", id, tc).size.height) + 48));
+            }
             pmSetHint(pmPreviewHint, false);
         }
     } else if (page == PmPageFolders) {
@@ -2089,23 +2463,28 @@ static void pmShowPage(PmPage page) {
             pm.selectedFolderRow = pm.store.folderCount > 0 ? pm.store.folderCount - 1 : 0;
         pmFoldersSyncFrame();
         pmSetHint(pmFoldersHint, false);
-        ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.foldersField);
     } else if (page == PmPageInput) {
         char title[192];
         snprintf(title, sizeof title, "Input — %s", pm.pendingTitle);
-        ONE(void, pm.headerTitle, "setStringValue:", id, STR(title));
-        ONE(void, pm.inputConfirmBtn, "setTitle:", id, STR(pm.pendingCopyOnly ? "Copy ↵" : "Insert ↵"));
-        id storage = GET(pm.inputText, "textStorage");
-        ((void (*)(id, SEL, id))objc_msgSend)(storage, sel_registerName("setAttributedString:"),
-                                              MSG(id, GET(CLS("NSAttributedString"), "new"), "autorelease"));
-        ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.inputText);
+        ONE(void, pm.headerTitle, "setStringValue:", id, STR(pm.snippets ? title : "Fill Variables"));
+        pmPrepareForm();
+        pmLivePreview();
     } else if (page == PmPageLibrary) {
-        pmSetHint(pm.matchCount == 0 ? (pm.query[0] ? pmNoMatchHint : pmEmptyHint) : pmLibraryHint, false);
         pmUpdatePreviewStrip();
-        if (pm.panel)
-            ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.searchField);
     }
     pmLayoutPanel();
+    if (pm.page == PmPageFolders)
+        ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.foldersField);
+    if (pm.page == PmPagePreview) {
+        ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.fullPreviewText);
+        ONE(void, pm.fullPreviewText, "scrollRangeToVisible:", PmRange, ((PmRange){0, 0}));
+    }
+    if (pm.page == PmPageLibrary && !GET(pm.searchField, "currentEditor"))
+        ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.searchField);
+    if (pm.page == PmPageInput) {
+        pmFocusAnswer(pm.currentAnswer);
+        ONE(void, pm.resolvedText, "scrollRangeToVisible:", PmRange, ((PmRange){0, 0}));
+    }
     if (pm.listView)
         ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
 }
@@ -2179,6 +2558,8 @@ static void pmShowContextMenu(int storeIndex, CGPoint viewPt) {
     pmAddMenuItem(menu, "Preview  Tab", "pmCtxPreview:", storeIndex, NULL);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     pmAddMenuItem(menu, "Edit  ⌘E", "pmCtxEdit:", storeIndex, NULL);
+    if (!pm.snippets)
+        pmAddMenuItem(menu, "Rename", "pmRename:", storeIndex, NULL);
     pmAddMenuItem(menu, "Duplicate  ⌘D", "pmCtxDuplicate:", storeIndex, NULL);
     pmAddMenuItem(menu, it->pinned ? "Unpin  ⌘P" : "Pin  ⌘P", "pmCtxPin:", storeIndex, NULL);
 
@@ -2199,6 +2580,11 @@ static void pmShowContextMenu(int storeIndex, CGPoint viewPt) {
     MSG(void, moveMenu, "release");
 
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    if (!pm.snippets) {
+        pmAddMenuItem(menu, "Manage Folders…", "pmOpenFolders:", 0, NULL);
+        pmAddMenuItem(menu, "Import Prompts…", "pmMenuImport:", 0, NULL);
+        pmAddMenuItem(menu, "Export All Prompts…", "pmMenuExportAll:", 0, NULL);
+    }
     pmAddMenuItem(menu, pm.snippets ? "Export Snippet…" : "Export Prompt…", "pmCtxExport:", storeIndex, NULL);
     pmAddMenuItem(menu, "Delete  ⌘⌫", "pmCtxDelete:", storeIndex, NULL);
     ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(
@@ -2320,10 +2706,114 @@ static void pmSubmitFolderField(void) {
     free(raw);
 }
 
+static void pmVariableTypeChanged(void) {
+    const PromptVar *selected = promptsVarAt(MSG(long, pm.variableType, "indexOfSelectedItem"));
+    bool input = selected && !strcmp(selected->name, "input");
+    ONE(void, pm.variableName, "setEnabled:", BOOL, input);
+    ONE(void, pm.variableDefault, "setEnabled:", BOOL, input);
+}
+
+static void pmOpenVariable(const char *token, CGRect rect) {
+    if (!pm.variablePopover) {
+        pm.variablePopover = GET(CLS("NSPopover"), "new");
+        ONE(void, pm.variablePopover, "setBehavior:", long, 1);
+        ONE(void, pm.variablePopover, "setAnimates:", BOOL, NO);
+        id controller = GET(CLS("NSViewController"), "new");
+        id view = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, 284, 152));
+        ONE(void, controller, "setView:", id, view);
+        ONE(void, pm.variablePopover, "setContentViewController:", id, controller);
+        MSG(void, controller, "release");
+        MSG(void, view, "release");
+        pm.variableType = GET(CLS("NSPopUpButton"), "new");
+        ONE(void, pm.variableType, "setFrame:", CGRect, CGRectMake(76, 112, 198, 28));
+        for (int i = 0; i < promptsVarCount(); i++)
+            ONE(void, pm.variableType, "addItemWithTitle:", id, STR(promptsVarAt(i)->label));
+        ONE(void, pm.variableType, "setTarget:", id, pm.target);
+        ONE(void, pm.variableType, "setAction:", SEL, sel_registerName("pmVariableType:"));
+        ONE(void, view, "addSubview:", id, pm.variableType);
+        MSG(void, pm.variableType, "release");
+        const char *labels[] = {"Variable", "Name", "Default"};
+        for (int i = 0; i < 3; i++) {
+            double y = 118 - 34 * i;
+            panelLabel(view, STR(labels[i]), CGRectMake(14, y, 62, 18), GET(CLS("NSColor"), "secondaryLabelColor"), 12);
+            if (!i)
+                continue;
+            id field = ONE(id, CLS("NSTextField"), "textFieldWithString:", id, STR(""));
+            ONE(void, field, "setFrame:", CGRect, CGRectMake(79, y - 2, 191, 23));
+            ONE(void, field, "setBezelStyle:", long, 1);
+            ONE(void, field, "setPlaceholderString:", id, STR(i == 1 ? "Input" : "Optional"));
+            ONE(void, field, "setAccessibilityLabel:", id, STR(labels[i]));
+            ONE(void, view, "addSubview:", id, field);
+            if (i == 1)
+                pm.variableName = field;
+            else
+                pm.variableDefault = field;
+        }
+        id done = pmMakePrimaryButton(CGRectMake(200, 10, 70, 25), "Done", "pmVariableDone:");
+        ONE(void, done, "setKeyEquivalent:", id, STR("\r"));
+        ONE(void, view, "addSubview:", id, done);
+        ONE(void, view, "addSubview:", id,
+            pmMakeFlatButton(CGRectMake(8, 10, 68, 25), "Remove", "pmVarRemove:", 12,
+                             GET(CLS("NSColor"), "systemRedColor")));
+    }
+    const char *name = !strncmp(token, "input:", 6) ? token + 6 : "";
+    const char *bar = strchr(name, '|');
+    for (int i = 0; i < promptsVarCount(); i++)
+        if (!strcmp(promptsVarAt(i)->name, *name ? "input" : token))
+            ONE(void, pm.variableType, "selectItemAtIndex:", long, i);
+    char *label = strndup(name, strcspn(name, "|"));
+    ONE(void, pm.variableName, "setStringValue:", id, STR(label ? label : ""));
+    free(label);
+    ONE(void, pm.variableDefault, "setStringValue:", id, STR(bar ? bar + 1 : ""));
+    pmVariableTypeChanged();
+    ((void (*)(id, SEL, CGRect, id, long))objc_msgSend)(
+        pm.variablePopover, sel_registerName("showRelativeToRect:ofView:preferredEdge:"), rect, pm.editorText, 3);
+    if (MSG(BOOL, pm.variableName, "isEnabled"))
+        ONE(void, pm.variableName, "selectText:", id, NULL);
+}
+
+static id pmVariableToken(void) {
+    const PromptVar *selected = promptsVarAt(MSG(long, pm.variableType, "indexOfSelectedItem"));
+    if (!selected)
+        return NULL;
+    const char *type = selected->name;
+    if (strcmp(type, "input"))
+        return STR(type);
+    id name = GET(pm.variableName, "stringValue"), value = GET(pm.variableDefault, "stringValue");
+    if (ONE(BOOL, name, "containsString:", id, STR("|")) || ONE(BOOL, name, "containsString:", id, STR("}")) ||
+        ONE(BOOL, value, "containsString:", id, STR("}"))) {
+        MSG(void, CLS("NSSound"), "beep");
+        return NULL;
+    }
+    if (!MSG(unsigned long, name, "length") && !MSG(unsigned long, value, "length"))
+        return STR("input");
+    id token = ONE(id, STR("input:"), "stringByAppendingString:", id, name);
+    if (MSG(unsigned long, value, "length")) {
+        token = ONE(id, token, "stringByAppendingString:", id, STR("|"));
+        token = ONE(id, token, "stringByAppendingString:", id, value);
+    }
+    return token;
+}
+
 // --- Target action methods ---
 static void pmAction(id self, SEL cmd, id sender) {
     (void)self;
-    if (cmd == sel_registerName("pmAdvanced:")) {
+    if (cmd == sel_registerName("pmVariableType:")) {
+        pmVariableTypeChanged();
+    } else if (cmd == sel_registerName("pmMore:")) {
+        int idx = pmSelectedStoreIndex();
+        if (idx >= 0)
+            pmShowContextMenu(idx, CGPointMake(pmWidth() - 40, -4));
+        else
+            pmShowPlusMenu(sender);
+    } else if (cmd == sel_registerName("pmBack:"))
+        pmShowPage(PmPageLibrary);
+    else if (cmd == sel_registerName("pmRemoveFilter:"))
+        pmFilterFolder("");
+    else if (cmd == sel_registerName("pmRename:")) {
+        pmOpenEditorForIndex((int)MSG(long, sender, "tag"), true);
+        ONE(void, pm.editorTitle, "selectText:", id, NULL);
+    } else if (cmd == sel_registerName("pmAdvanced:")) {
         pm.advanced = !pm.advanced;
         pmLayoutPanel();
     } else if (cmd == sel_registerName("pmRuleChange:")) {
@@ -2334,9 +2824,12 @@ static void pmAction(id self, SEL cmd, id sender) {
         else
             pmClosePanel(true);
     } else if (cmd == sel_registerName("pmPlus:")) {
-        pmShowPlusMenu(sender);
+        if (pm.snippets)
+            pmShowPlusMenu(sender);
+        else
+            pmOpenEditorForNew("", "", pm.filterId, pm.draft.active && !pm.draft.targetId[0]);
     } else if (cmd == sel_registerName("pmMenuNewPrompt:")) {
-        pmOpenEditorForNew("", "", "", pm.draft.active && !pm.draft.targetId[0]);
+        pmOpenEditorForNew("", "", pm.filterId, pm.draft.active && !pm.draft.targetId[0]);
     } else if (cmd == sel_registerName("pmOpenFolders:")) {
         pmShowPage(PmPageFolders);
     } else if (cmd == sel_registerName("pmNewFolderFromEditor:")) {
@@ -2362,6 +2855,7 @@ static void pmAction(id self, SEL cmd, id sender) {
                                     (int64_t)time(NULL))) {
             pmSaveStore();
             pmRebuildFilter(pm.store.items[idx].id);
+            pmLayoutPanel();
             ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
         }
     } else if (cmd == sel_registerName("pmEditorVarBtn:")) {
@@ -2384,8 +2878,8 @@ static void pmAction(id self, SEL cmd, id sender) {
             MSG(void, pm.appTable, "reloadData");
     } else if (cmd == sel_registerName("pmAppPickerDone:")) {
         pmCloseAppPicker();
-    } else if (cmd == sel_registerName("pmVarReplace:")) {
-        id vname = GET(sender, "representedObject");
+    } else if (cmd == sel_registerName("pmVarReplace:") || cmd == sel_registerName("pmVariableDone:")) {
+        id vname = cmd == sel_registerName("pmVariableDone:") ? pmVariableToken() : GET(sender, "representedObject");
         if (vname && pm.editorText && pm.varEditRange.length) {
             id pill = pmMakeVarAttachment(MSG(const char *, vname, "UTF8String"), 13.0, uiInkColor(0.92));
             id storage = GET(pm.editorText, "textStorage");
@@ -2393,6 +2887,9 @@ static void pmAction(id self, SEL cmd, id sender) {
             ((void (*)(id, SEL, PmRange, id))objc_msgSend)(
                 storage, sel_registerName("replaceCharactersInRange:withAttributedString:"), pm.varEditRange, pill);
             pm.dirtyApplyingTokens = false;
+            MSG(void, pm.variablePopover, "close");
+            ONE(void, pm.editorPlaceholder, "setHidden:", BOOL, MSG(unsigned long, storage, "length") > 0);
+            pmUpdateAdaptiveEditorHeight();
             pmSetEditorDraftState();
         }
     } else if (cmd == sel_registerName("pmVarRemove:")) {
@@ -2402,6 +2899,9 @@ static void pmAction(id self, SEL cmd, id sender) {
             ((void (*)(id, SEL, PmRange, id))objc_msgSend)(
                 storage, sel_registerName("replaceCharactersInRange:withString:"), pm.varEditRange, STR(""));
             pm.dirtyApplyingTokens = false;
+            MSG(void, pm.variablePopover, "close");
+            ONE(void, pm.editorPlaceholder, "setHidden:", BOOL, MSG(unsigned long, storage, "length") > 0);
+            pmUpdateAdaptiveEditorHeight();
             pmSetEditorDraftState();
         }
     } else if (cmd == sel_registerName("pmInsertVar:")) {
@@ -2435,22 +2935,9 @@ static void pmAction(id self, SEL cmd, id sender) {
         if (expansion.form.field || expansion.form.expected)
             pmClosePanel(true);
         else
-            pmShowPage(PmPageLibrary);
+            pmShowPage(pm.inputOrigin);
     } else if (cmd == sel_registerName("pmInputConfirm:")) {
-        int idx = pm.pendingIndex;
-        bool copyOnly = pm.pendingCopyOnly;
-        id val = GET(GET(pm.inputText, "textStorage"), "string");
-        char *input = pmCopyNSString(val);
-        PromptAnswer *answer = calloc(1, sizeof *answer);
-        if (!input || !pm.inputName || !answer) {
-            free(answer);
-            free(input);
-            return;
-        }
-        *answer = (PromptAnswer){.name = pm.inputName, .value = input, .next = pm.answers};
-        pm.inputName = NULL;
-        pm.answers = answer;
-        pmCommitPrompt(idx, copyOnly, true);
+        pmConfirmInput();
     } else if (cmd == sel_registerName("pmCtxInsert:")) {
         pmCommitPrompt((int)MSG(long, sender, "tag"), false, false);
     } else if (cmd == sel_registerName("pmCtxCopy:")) {
@@ -2465,6 +2952,7 @@ static void pmAction(id self, SEL cmd, id sender) {
         if (dup >= 0) {
             pmSaveStore();
             pmRebuildFilter(pm.store.items[dup].id);
+            pmLayoutPanel();
             ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
         }
     } else if (cmd == sel_registerName("pmCtxPin:")) {
@@ -2472,6 +2960,7 @@ static void pmAction(id self, SEL cmd, id sender) {
         if (promptsTogglePin(&pm.store, idx, (int64_t)time(NULL))) {
             pmSaveStore();
             pmRebuildFilter(pm.store.items[idx].id);
+            pmLayoutPanel();
             ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
         }
     } else if (cmd == sel_registerName("pmCtxExport:")) {
@@ -2482,6 +2971,7 @@ static void pmAction(id self, SEL cmd, id sender) {
             expansionRebuild();
             pmSaveStore();
             pmRebuildFilter(NULL);
+            pmLayoutPanel();
             ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
         }
     }
@@ -2600,12 +3090,17 @@ static void pmUpdateAdaptiveEditorHeight(void) {
 static void pmTextViewClickedCell(id self, SEL cmd, id view, id cell, CGRect rect, unsigned long index) {
     (void)self;
     (void)cmd;
-    (void)view;
+    if (view != pm.editorText || pm.page != PmPageEditor)
+        return;
     id name = objc_getAssociatedObject(cell, &kPmVarAssocKey);
     if (!name)
         return;
     pm.varEditRange = (PmRange){index, 1};
     const char *cur = MSG(const char *, name, "UTF8String");
+    if (!pm.snippets) {
+        pmOpenVariable(cur, rect);
+        return;
+    }
     id menu = GET(CLS("NSMenu"), "new");
     char date[64], tomorrow[64], clock[16];
     expansionDates(date, tomorrow, clock);
@@ -2640,11 +3135,20 @@ static void pmControlTextDidEndEditing(id self, SEL cmd, id note) {
         pmCommitChipEdit(false);
 }
 
+static void pmBeginInput(id self, SEL cmd, id note) {
+    (void)self;
+    (void)cmd;
+    if (pm.page == PmPageInput && !pm.snippets)
+        pmHighlightInput(GET(note, "object"));
+}
+
 static void pmTextDidChange(id self, SEL cmd, id note) {
     (void)self;
     (void)cmd;
     id obj = note ? GET(note, "object") : NULL;
-    if (obj == pm.editorText && !pm.dirtyApplyingTokens) {
+    if (pm.page == PmPageInput && obj != pm.resolvedText)
+        pmLivePreview();
+    else if (obj == pm.editorText && !pm.dirtyApplyingTokens) {
         if (pm.editorPlaceholder) {
             id st = GET(pm.editorText, "textStorage");
             ONE(void, pm.editorPlaceholder, "setHidden:", BOOL, st &&MSG(unsigned long, st, "length") > 0);
@@ -2664,6 +3168,18 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
     bool enter = code == kVK_Return || code == kVK_ANSI_KeypadEnter;
 
     if (pm.page == PmPageEditor) {
+        if (!pm.snippets && enter && !shift && GET(pm.panel, "firstResponder") == pm.editorText) {
+            id str = GET(pm.editorText, "string");
+            PmRange sel = MSG(PmRange, pm.editorText, "selectedRange");
+            id tail = ONE(id, str, "substringFromIndex:", unsigned long, sel.location + sel.length);
+            if (ONE(BOOL, tail, "hasPrefix:", id, STR("}}")) &&
+                ONE(BOOL, str, "containsString:", id, STR("{{input:"))) {
+                ONE(void, pm.editorText, "setSelectedRange:", PmRange, ((PmRange){sel.location + sel.length + 2, 0}));
+                pmApplyTokensToEditorIfNeeded();
+                pmSetEditorDraftState();
+                return true;
+            }
+        }
         if (pm.chipEditIndex >= 0) {
             if (code == kVK_Escape) {
                 if (!isRepeat)
@@ -2742,7 +3258,7 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
             pm.chipFocusIndex = -1;
             do {
                 i = (i + count + (shift ? -1 : 1)) % count;
-            } while (!fields[i] || MSG(BOOL, fields[i], "isHidden"));
+            } while (!fields[i] || MSG(BOOL, fields[i], "isHiddenOrHasHiddenAncestor"));
             id next = fields[i];
             ONE(BOOL, pm.panel, "makeFirstResponder:", id, next);
             pmLayoutChipStrip();
@@ -2753,13 +3269,26 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
 
     if (pm.page == PmPageInput) {
         if (code == kVK_Escape) {
-            if (!isRepeat) {
-                pmClearAnswers();
-                if (expansion.form.field || expansion.form.expected)
-                    pmClosePanel(true);
-                else
-                    pmShowPage(PmPageLibrary);
+            if (!isRepeat)
+                pmAction(NULL, sel_registerName("pmInputCancel:"), NULL);
+            return true;
+        }
+        if (!pm.snippets && pm.currentAnswer && code == kVK_Tab) {
+            if (isRepeat)
+                return true;
+            id first = GET(pm.panel, "firstResponder");
+            for (PromptAnswer *a = pm.answers; a; a = a->next)
+                if (pmAnswerField(a) == first) {
+                    pm.currentAnswer = a;
+                    break;
+                }
+            PromptAnswer *next = pm.currentAnswer->next;
+            if (shift) {
+                next = pm.answers;
+                while (next->next && next->next != pm.currentAnswer)
+                    next = next->next;
             }
+            pmFocusAnswer(next ? next : pm.answers);
             return true;
         }
         if ((enter && (cmd || !shift)) && !isRepeat) {
@@ -2869,6 +3398,10 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
     }
 
     // --- Library Page ---
+    if (pm.filterId[0] && !pm.query[0] && !cmd && pm.deletingIndex < 0 && (code == kVK_Delete || code == kVK_Escape)) {
+        pmFilterFolder("");
+        return true;
+    }
     if (code == kVK_Escape) {
         if (pm.deletingIndex >= 0) {
             pm.deletingIndex = -1;
@@ -2921,7 +3454,7 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
         return true;
     }
     if (cmd && code == kVK_ANSI_N && !isRepeat) {
-        pmOpenEditorForNew(pm.query[0] ? pm.query : "", "", "",
+        pmOpenEditorForNew(pm.query[0] ? pm.query : "", "", pm.filterId,
                            pm.query[0] == '\0' && pm.draft.active && !pm.draft.targetId[0]);
         return true;
     }
@@ -2940,7 +3473,7 @@ static bool pmHandleKey(unsigned short code, unsigned long mods, bool isRepeat) 
             return true;
         }
         if (pm.matchCount == 0) {
-            pmOpenEditorForNew(pm.query[0] ? pm.query : "", "", "",
+            pmOpenEditorForNew(pm.query[0] ? pm.query : "", "", pm.filterId,
                                pm.query[0] == '\0' && pm.draft.active && !pm.draft.targetId[0]);
             return true;
         }
@@ -3031,6 +3564,7 @@ static id pmMakeTextViewInScroll(id parent, CGRect frame, bool editable, double 
     ONE(void, tv, "setFocusRingType:", long, 1);
     ONE(void, tv, "setVerticallyResizable:", BOOL, YES);
     ONE(void, tv, "setHorizontallyResizable:", BOOL, NO);
+    ONE(void, tv, "setAutoresizingMask:", unsigned long, 2);
     ONE(void, tv, "setTextContainerInset:", CGSize, CGSizeMake(6, 6));
     id tc = GET(tv, "textContainer");
     ONE(void, tc, "setWidthTracksTextView:", BOOL, YES);
@@ -3048,13 +3582,17 @@ static void pmEnsurePanel(void) {
         return;
     uiInstallEditMenu();
     pmEnsureAttrs();
-    double initH = PmHeaderH + 76 + PmFootH;
-    CGRect frame = CGRectMake(0, 0, PmW, initH);
 
     Class delCls = CLS("OrbitPromptDelegate");
     if (!delCls) {
         delCls = objc_allocateClassPair(CLS("NSObject"), "OrbitPromptDelegate", 0);
         const char *acts[] = {
+            "pmVariableDone:",
+            "pmVariableType:",
+            "pmMore:",
+            "pmBack:",
+            "pmRemoveFilter:",
+            "pmRename:",
             "pmAdvanced:",
             "pmRuleChange:",
             "pmClose:",
@@ -3099,6 +3637,7 @@ static void pmEnsurePanel(void) {
             class_addMethod(delCls, sel_registerName(acts[i]), (IMP)pmAction, "v@:@");
         class_addMethod(delCls, sel_registerName("controlTextDidChange:"), (IMP)pmControlTextDidChange, "v@:@");
         class_addMethod(delCls, sel_registerName("controlTextDidEndEditing:"), (IMP)pmControlTextDidEndEditing, "v@:@");
+        class_addMethod(delCls, sel_registerName("textDidBeginEditing:"), (IMP)pmBeginInput, "v@:@");
         class_addMethod(delCls, sel_registerName("textDidChange:"), (IMP)pmTextDidChange, "v@:@");
         class_addMethod(delCls, sel_registerName("numberOfRowsInTableView:"), (IMP)pmAppTableRows, "q@:@");
         class_addMethod(delCls, sel_registerName("tableView:viewForTableColumn:row:"), (IMP)pmAppTableViewForCol,
@@ -3109,59 +3648,15 @@ static void pmEnsurePanel(void) {
     }
     pm.target = GET(delCls, "new");
 
-    Class panelCls = CLS("OrbitPromptPanel");
-    if (!panelCls) {
-        panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitPromptPanel", 0);
-        class_addMethod(panelCls, sel_registerName("canBecomeKeyWindow"), (IMP)clipPanelCanBecomeKey, "c@:");
-        class_addMethod(panelCls, sel_registerName("canBecomeMainWindow"), (IMP)clipPanelCanBecomeMain, "c@:");
-        objc_registerClassPair(panelCls);
-    }
-    id panel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
-        GET((id)panelCls, "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, 1UL << 7,
-        2, NO);
-    ONE(void, panel, "setAnimationBehavior:", long, 2);
-    ONE(void, panel, "setHidesOnDeactivate:", BOOL, NO);
-    ONE(void, panel, "setHasShadow:", BOOL, YES);
-    ONE(void, panel, "setOpaque:", BOOL, NO);
-    ONE(void, panel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
-    ONE(void, panel, "setLevel:", long, CGWindowLevelForKey(kCGPopUpMenuWindowLevelKey));
-    ONE(void, panel, "setCollectionBehavior:", unsigned long, 1 | (1 << 8));
-    ONE(void, panel, "setBecomesKeyOnlyIfNeeded:", BOOL, NO);
-    ONE(void, panel, "setAcceptsMouseMovedEvents:", BOOL, YES);
-
-    id fx = newGlassView(frame, UIPopover, BehindWindow, 14);
-    ONE(void, GET(fx, "layer"), "setBorderWidth:", double, 0.5);
-    ONE(void, panel, "setContentView:", id, fx);
-
     // Header chrome
-    id iconView = ONE(id, CLS("NSImageView"), "imageViewWithImage:", id, indicatorImage());
-    ONE(void, iconView, "setImageScaling:", long, 3);
-    ONE(void, fx, "addSubview:", id, iconView);
-
-    id pipe = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(40, 13, 1, 16));
-    ONE(void, pipe, "setWantsLayer:", BOOL, YES);
-    ONE(void, fx, "addSubview:", id, pipe);
-
-    id search = ONE(id, GET(CLS("NSTextField"), "alloc"), "initWithFrame:", CGRect, CGRectMake(48, 0, PmW - 110, 22));
-    ONE(void, search, "setPlaceholderString:", id, STR("Search prompts…"));
-    ONE(void, search, "setBordered:", BOOL, NO);
-    ONE(void, search, "setBezeled:", BOOL, NO);
-    ONE(void, search, "setDrawsBackground:", BOOL, NO);
-    ONE(void, search, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
-    ONE(void, search, "setEditable:", BOOL, YES);
-    ONE(void, search, "setSelectable:", BOOL, YES);
+    OrbitPanel surface =
+        makeOrbitPanel(CLS("NSView"), pm.target, sel_registerName("pmClose:"), "Search prompts…", pmLibraryHint);
+    id panel = surface.panel, fx = surface.fxView, search = surface.searchField, listWrap = surface.listView;
     pmSingleLine(search);
-    ONE(void, search, "setTextColor:", id, uiInkColor(0.92));
-    ONE(void, search, "setFont:", id,
-        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
-                                                        13.5, -0.05));
-    ONE(void, search, "setFocusRingType:", long, 1);
-    ONE(void, search, "setDelegate:", id, pm.target);
-    ONE(void, fx, "addSubview:", id, search);
-
-    id hTitle = panelLabel(fx, STR(pm.snippets ? "New Snippet" : "New Prompt"), CGRectMake(48, 0, PmW - 86, 22),
+    id hTitle = panelLabel(fx, STR(pm.snippets ? "New Snippet" : "New Prompt"), CGRectMake(48, 0, pmWidth() - 86, 22),
                            uiInkColor(0.92), 13.5);
     ONE(void, hTitle, "setHidden:", BOOL, YES);
+    ONE(void, GET(hTitle, "cell"), "setLineBreakMode:", long, 4);
 
     id plusBtn = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
         (id)CLS("NSButton"), sel_registerName("buttonWithImage:target:action:"),
@@ -3170,20 +3665,17 @@ static void pmEnsurePanel(void) {
     ONE(void, plusBtn, "setToolTip:", id, STR("New (⌘N) / Menu"));
     ONE(void, fx, "addSubview:", id, plusBtn);
 
-    id closeBtn = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)(
-        (id)CLS("NSButton"), sel_registerName("buttonWithImage:target:action:"),
-        clipSymbol("xmark", "Close", 11., 0.25), pm.target, sel_registerName("pmClose:"));
-    ONE(void, closeBtn, "setBordered:", BOOL, NO);
-    ONE(void, closeBtn, "setToolTip:", id, STR("Close (Esc)"));
-    ONE(void, fx, "addSubview:", id, closeBtn);
-
-    id hSep = pmMakeHairline();
-    ONE(void, fx, "addSubview:", id, hSep);
-
+    pm.moreBtn = pmMakeFlatButton(CGRectZero, "", "pmMore:", 11, uiInkColor(.72));
+    pm.backBtn = pmMakeFlatButton(CGRectZero, "", "pmBack:", 11, uiInkColor(.65));
+    ONE(void, pm.moreBtn, "setImage:", id, clipSymbol("ellipsis", "More actions", 12, .25));
+    ONE(void, pm.backBtn, "setImage:", id, clipSymbol("chevron.left", "Back", 11, .25));
+    ONE(void, pm.moreBtn, "setAccessibilityLabel:", id, STR("More actions"));
+    ONE(void, pm.backBtn, "setAccessibilityLabel:", id, STR("Back"));
+    ONE(void, pm.moreBtn, "setToolTip:", id, STR("More actions"));
+    ONE(void, pm.backBtn, "setToolTip:", id, STR("Back (Esc)"));
+    ONE(void, fx, "addSubview:", id, pm.moreBtn);
+    ONE(void, fx, "addSubview:", id, pm.backBtn);
     // --- Library Wrap ---
-    id listWrap = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmFootH, PmW, 100));
-    ONE(void, fx, "addSubview:", id, listWrap);
-
     Class listCls = CLS("OrbitPromptListView");
     if (!listCls) {
         listCls = objc_allocateClassPair(CLS("NSView"), "OrbitPromptListView", 0);
@@ -3199,7 +3691,8 @@ static void pmEnsurePanel(void) {
         class_addMethod(listCls, sel_registerName("viewDidChangeEffectiveAppearance"), (IMP)pmAppearanceChanged, "v@:");
         objc_registerClassPair(listCls);
     }
-    id listView = ONE(id, GET(listCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmPreviewStripH, PmW, 76));
+    id listView =
+        ONE(id, GET(listCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmPreviewStripH, pmWidth(), 76));
     ONE(void, listWrap, "addSubview:", id, listView);
 
     Class scrollerCls = CLS("OrbitPromptScroller");
@@ -3211,7 +3704,7 @@ static void pmEnsurePanel(void) {
         class_addMethod(scrollerCls, sel_registerName("drawKnob"), (IMP)clipDrawScrollKnob, "v@:");
         objc_registerClassPair(scrollerCls);
     }
-    id scroller = ONE(id, GET(scrollerCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(PmW - 12, 4, 12, 120));
+    id scroller = ONE(id, GET(scrollerCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(pmWidth() - 12, 4, 12, 120));
     ONE(void, scroller, "setScrollerStyle:", long, 0);
     ONE(void, scroller, "setControlSize:", long, 1);
     ONE(void, scroller, "setTarget:", id, listView);
@@ -3226,30 +3719,33 @@ static void pmEnsurePanel(void) {
                         "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
         objc_registerClassPair(prevCls);
     }
-    id prevStrip = ONE(id, GET(prevCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, PmW, PmPreviewStripH));
+    id prevStrip =
+        ONE(id, GET(prevCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, pmWidth(), PmPreviewStripH));
     ONE(void, listWrap, "addSubview:", id, prevStrip);
 
     // --- Full Preview Wrap ---
-    id fullWrap =
-        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmFootH, PmW, PmFullPreviewH));
+    id fullWrap = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect,
+                      CGRectMake(0, PmFootH, pmWidth(), PmFullPreviewH));
     ONE(void, fullWrap, "setHidden:", BOOL, YES);
     ONE(void, fx, "addSubview:", id, fullWrap);
     id pvBox = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect,
-                   CGRectMake(10, 8, PmW - 20, PmFullPreviewH - 16));
+                   CGRectMake(10, 8, pmWidth() - 20, PmFullPreviewH - 16));
     ONE(void, pvBox, "setWantsLayer:", BOOL, YES);
     ONE(void, GET(pvBox, "layer"), "setCornerRadius:", double, 8.0);
     ONE(void, GET(pvBox, "layer"), "setBackgroundColor:", CGColorRef,
         MSG(CGColorRef, ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16),
             "CGColor"));
     ONE(void, fullWrap, "addSubview:", id, pvBox);
-    id pvMeta = panelLabel(pvBox, STR(""), CGRectMake(12, PmFullPreviewH - 42, PmW - 44, 16), uiInkColor(0.50), 10.5);
+    id pvMeta =
+        panelLabel(pvBox, STR(""), CGRectMake(12, PmFullPreviewH - 42, pmWidth() - 44, 16), uiInkColor(0.50), 10.5);
     id pvScroll = NULL;
-    id pvText = pmMakeTextViewInScroll(pvBox, CGRectMake(6, 6, PmW - 32, PmFullPreviewH - 52), false, 12.5, &pvScroll);
+    id pvText =
+        pmMakeTextViewInScroll(pvBox, CGRectMake(6, 6, pmWidth() - 32, PmFullPreviewH - 52), false, 12.5, &pvScroll);
     MSG(void, pvBox, "release");
 
     // --- Editor Wrap ---
     id edWrap = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect,
-                    CGRectMake(0, PmEditorFootH, PmW, PmEditorBodyH));
+                    CGRectMake(0, PmEditorFootH, pmWidth(), PmEditorBodyH));
     ONE(void, edWrap, "setHidden:", BOOL, YES);
     ONE(void, fx, "addSubview:", id, edWrap);
 
@@ -3279,14 +3775,15 @@ static void pmEnsurePanel(void) {
 
     pmMakeTriggerEditor(edWrap);
     id edSep = pmMakeHairline();
-    ONE(void, edSep, "setFrame:", CGRect, CGRectMake(16, PmEditorBodyH - 48, PmW - 32, 1));
+    ONE(void, edSep, "setFrame:", CGRect, CGRectMake(16, PmEditorBodyH - 48, pmWidth() - 32, 1));
     ONE(void, edWrap, "addSubview:", id, edSep);
 
     id edScroll = NULL;
-    id edText = pmMakeTextViewInScroll(edWrap, CGRectMake(10, 38, PmW - 20, PmEditorBodyH - 94), true, 13.0, &edScroll);
+    id edText =
+        pmMakeTextViewInScroll(edWrap, CGRectMake(10, 38, pmWidth() - 20, PmEditorBodyH - 94), true, 13.0, &edScroll);
     ONE(void, edText, "setDelegate:", id, pm.target);
     id edPlaceholder =
-        panelLabel(edScroll, STR("Write your prompt…"), CGRectMake(8, 0, PmW - 44, 18), uiInkColor(0.36), 13.0);
+        panelLabel(edScroll, STR("Write your prompt…"), CGRectMake(8, 0, pmWidth() - 44, 18), uiInkColor(0.36), 13.0);
     pm.editorPlaceholder = edPlaceholder;
 
     id edVarBtn =
@@ -3298,13 +3795,13 @@ static void pmEnsurePanel(void) {
     ONE(void, edStatus, "setAlignment:", long, 2);
 
     // --- Folders Wrap ---
-    id fWrap =
-        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmFootH, PmW, PmFoldersBodyH));
+    id fWrap = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect,
+                   CGRectMake(0, PmFootH, pmWidth(), PmFoldersBodyH));
     ONE(void, fWrap, "setHidden:", BOOL, YES);
     ONE(void, fx, "addSubview:", id, fWrap);
 
     id fField = ONE(id, GET(CLS("NSTextField"), "alloc"), "initWithFrame:", CGRect,
-                    CGRectMake(16, PmFoldersBodyH - 38, PmW - 134, 24));
+                    CGRectMake(16, PmFoldersBodyH - 38, pmWidth() - 134, 24));
     ONE(void, fField, "setPlaceholderString:", id, STR("New folder name…"));
     ONE(void, fField, "setBezeled:", BOOL, NO);
     ONE(void, fField, "setBordered:", BOOL, NO);
@@ -3317,19 +3814,19 @@ static void pmEnsurePanel(void) {
     ONE(void, fField, "setFocusRingType:", long, 1);
     ONE(void, fWrap, "addSubview:", id, fField);
 
-    id fAddBtn = pmMakeFlatButton(CGRectMake(PmW - 114, PmFoldersBodyH - 38, 52, 24), "Add", "pmFoldersAdd:", 12.0,
-                                  GET(CLS("NSColor"), "systemBlueColor"));
+    id fAddBtn = pmMakeFlatButton(CGRectMake(pmWidth() - 114, PmFoldersBodyH - 38, 52, 24), "Add",
+                                  "pmFoldersAdd:", 12.0, GET(CLS("NSColor"), "systemBlueColor"));
     ONE(void, fAddBtn, "setWantsLayer:", BOOL, YES);
     ONE(void, GET(fAddBtn, "layer"), "setCornerRadius:", double, 5.);
     ONE(void, GET(fAddBtn, "layer"), "setBorderWidth:", double, 1.);
     ONE(void, fWrap, "addSubview:", id, fAddBtn);
-    id fBackBtn = pmMakeFlatButton(CGRectMake(PmW - 58, PmFoldersBodyH - 38, 44, 24), "Done", "pmFoldersBack:", 12.0,
-                                   uiInkColor(0.62));
+    id fBackBtn = pmMakeFlatButton(CGRectMake(pmWidth() - 58, PmFoldersBodyH - 38, 44, 24), "Done",
+                                   "pmFoldersBack:", 12.0, uiInkColor(0.62));
     ONE(void, fWrap, "addSubview:", id, fBackBtn);
-    uiDivider(fWrap, CGRectMake(14, PmFoldersBodyH - 46, PmW - 28, 1));
+    uiDivider(fWrap, CGRectMake(14, PmFoldersBodyH - 46, pmWidth() - 28, 1));
 
     id fScroll = ONE(id, GET(CLS("NSScrollView"), "alloc"), "initWithFrame:", CGRect,
-                     CGRectMake(12, 6, PmW - 24, PmFoldersBodyH - 56));
+                     CGRectMake(12, 6, pmWidth() - 24, PmFoldersBodyH - 56));
     ONE(void, fScroll, "setHasVerticalScroller:", BOOL, YES);
     ONE(void, fScroll, "setAutohidesScrollers:", BOOL, YES);
     ONE(void, fScroll, "setDrawsBackground:", BOOL, NO);
@@ -3344,39 +3841,38 @@ static void pmEnsurePanel(void) {
         class_addMethod(flCls, sel_registerName("acceptsFirstMouse:"), (IMP)clipAcceptsFirstMouse, "c@:@");
         objc_registerClassPair(flCls);
     }
-    id fList = ONE(id, GET(flCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, PmW - 24, PmFoldersBodyH - 56));
+    id fList =
+        ONE(id, GET(flCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, pmWidth() - 24, PmFoldersBodyH - 56));
     ONE(void, fScroll, "setDocumentView:", id, fList);
 
     // --- Input Wrap (for {{input}}) ---
-    id inWrap =
-        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, PmEditorFootH, PmW, PmInputBodyH));
+    id inWrap = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect,
+                    CGRectMake(0, PmEditorFootH, pmWidth(), PmInputBodyH));
     ONE(void, inWrap, "setHidden:", BOOL, YES);
     ONE(void, fx, "addSubview:", id, inWrap);
-    id inLabel = panelLabel(inWrap, STR("Type value for {{input}} (↵ insert, ⇧↵ newline):"),
-                            CGRectMake(16, PmInputBodyH - 30, PmW - 32, 18), uiInkColor(0.65), 11.5);
-    id inBox =
-        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(12, 10, PmW - 24, PmInputBodyH - 46));
-    ONE(void, inBox, "setWantsLayer:", BOOL, YES);
-    ONE(void, GET(inBox, "layer"), "setCornerRadius:", double, 8.0);
-    ONE(void, GET(inBox, "layer"), "setBorderWidth:", double, 0.5);
-    ONE(void, GET(inBox, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, uiInkColor(0.18), "CGColor"));
-    ONE(void, GET(inBox, "layer"), "setBackgroundColor:", CGColorRef,
-        MSG(CGColorRef, ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16),
-            "CGColor"));
-    ONE(void, inWrap, "addSubview:", id, inBox);
+    pm.formScroll = GET(CLS("NSScrollView"), "new");
+    ONE(void, pm.formScroll, "setDrawsBackground:", BOOL, NO);
+    ONE(void, pm.formScroll, "setHasVerticalScroller:", BOOL, YES);
+    ONE(void, pm.formScroll, "setAutohidesScrollers:", BOOL, YES);
+    ONE(void, inWrap, "addSubview:", id, pm.formScroll);
+    MSG(void, pm.formScroll, "release");
+    pm.formDocument = GET(CLS("NSView"), "new");
+    ONE(void, pm.formScroll, "setDocumentView:", id, pm.formDocument);
+    MSG(void, pm.formDocument, "release");
+    id inLabel = panelLabel(pm.formDocument, STR(""), CGRectZero, uiInkColor(.65), 11.5);
     id inScroll = NULL;
-    id inText = pmMakeTextViewInScroll(inBox, CGRectMake(4, 4, PmW - 32, PmInputBodyH - 54), true, 13.0, &inScroll);
-    MSG(void, inBox, "release");
+    id inText = pmNewInputField(0, &inScroll);
+    pm.inputSep = pmMakeHairline();
+    ONE(void, pm.inputSep, "setFrame:", CGRect, CGRectMake(16, 98, PmPromptWidth - 32, 1));
+    ONE(void, inWrap, "addSubview:", id, pm.inputSep);
+    MSG(void, pm.inputSep, "release");
+    pm.resolvedText =
+        pmMakeTextViewInScroll(inWrap, CGRectMake(8, 6, PmPromptWidth - 16, 86), false, 13, &pm.resolvedScroll);
+    ONE(void, pm.resolvedText, "setAccessibilityLabel:", id, STR("Resolved prompt"));
+    ONE(void, edText, "setAccessibilityLabel:", id, STR("Content"));
+    ONE(void, pvText, "setAccessibilityLabel:", id, STR("Preview"));
 
     // Footer chrome
-    id fSep = pmMakeHairline();
-    ONE(void, fx, "addSubview:", id, fSep);
-    id hint = ONE(id, CLS("NSTextField"), "labelWithString:", id, STR(pmLibraryHint));
-    ONE(void, hint, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 10.));
-    ONE(void, hint, "setTextColor:", id, uiInkColor(0.45));
-    ONE(void, hint, "setAlignment:", long, 1);
-    ONE(void, fx, "addSubview:", id, hint);
-
     id edCancel = pmMakeFlatButton(CGRectZero, "Esc Cancel", "pmEditorCancel:", 12.0, uiInkColor(0.58));
     id edDiscard =
         pmMakeFlatButton(CGRectZero, "Discard", "pmEditorDiscard:", 11.5, GET(CLS("NSColor"), "systemOrangeColor"));
@@ -3391,14 +3887,9 @@ static void pmEnsurePanel(void) {
     ONE(void, fx, "addSubview:", id, inCancel);
     ONE(void, fx, "addSubview:", id, inConfirm);
 
-    MSG(void, pipe, "release");
-    MSG(void, search, "release");
-    MSG(void, hSep, "release");
-    MSG(void, fSep, "release");
     MSG(void, listView, "release");
     MSG(void, scroller, "release");
     MSG(void, prevStrip, "release");
-    MSG(void, listWrap, "release");
     MSG(void, fullWrap, "release");
     MSG(void, edTitle, "release");
     MSG(void, edSep, "release");
@@ -3408,17 +3899,16 @@ static void pmEnsurePanel(void) {
     MSG(void, fList, "release");
     MSG(void, fWrap, "release");
     MSG(void, inWrap, "release");
-    MSG(void, fx, "release");
 
     pm.panel = panel;
     pm.fxView = fx;
-    pm.searchIcon = iconView;
-    pm.headerPipe = pipe;
+    pm.searchIcon = surface.searchIcon;
+    pm.headerPipe = surface.headerPipe;
     pm.searchField = search;
     pm.headerTitle = hTitle;
     pm.plusBtn = plusBtn;
-    pm.closeBtn = closeBtn;
-    pm.headerSep = hSep;
+    pm.closeBtn = surface.closeBtn;
+    pm.headerSep = surface.headerSep;
     pm.listWrap = listWrap;
     pm.listView = listView;
     pm.scroller = scroller;
@@ -3451,18 +3941,19 @@ static void pmEnsurePanel(void) {
     pm.inputText = inText;
     pm.inputCancelBtn = inCancel;
     pm.inputConfirmBtn = inConfirm;
-    pm.footSep = fSep;
-    pm.hintLabel = hint;
-    pmRefreshLayerColors();
+    pm.footSep = surface.footSep;
+    pm.hintLabel = surface.hintLabel;
 }
 
 static void pmClosePanel(bool restoreApp) {
+    MSG(void, pm.variablePopover, "close");
     pmCloseAppPicker();
     if (!pm.visible)
         return;
     expansionClear(&expansion.form);
     pmClearCapturedContext();
     pmClearAnswers();
+    pm.filterId[0] = 0;
     pm.visible = false;
     pm.openGen++;
     pm.confirmingLeave = false;
@@ -3510,6 +4001,8 @@ static void pmOpenInternal(bool keepContext) {
     clipClosePanel(false);
     closeRules();
     pmEnsureLoaded();
+    if (expansion.form.field || expansion.form.expected)
+        pm.snippets = true;
     pmEnsurePanel();
 
     if (!keepContext) {
@@ -3530,17 +4023,29 @@ static void pmOpenInternal(bool keepContext) {
 
     double h = PmHeaderH + pmBodyHeight() + pmFooterHeight();
     CGRect vis = clipVisibleFrameFor(MSG(CGPoint, CLS("NSEvent"), "mouseLocation"));
-    double x = round(CGRectGetMidX(vis) - PmW * 0.5);
+    double x = round(CGRectGetMidX(vis) - pmWidth() * 0.5);
     double y = round(CGRectGetMidY(vis) - h * 0.5 + vis.size.height * 0.06);
     if (y + h > CGRectGetMaxY(vis) - 8)
         y = CGRectGetMaxY(vis) - h - 8;
     if (y < CGRectGetMinY(vis) + 8)
         y = CGRectGetMinY(vis) + 8;
-    CGRect f = CGRectMake(x, y, PmW, h);
+    CGRect f = CGRectMake(x, y, pmWidth(), h);
     pm.anchorTopY = CGRectGetMaxY(f);
-    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(pm.panel, sel_registerName("setFrame:display:"), f, YES);
+    if (!CGRectEqualToRect(rect(pm.panel, "frame"), f))
+        ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(pm.panel, sel_registerName("setFrame:display:"), f, pm.visible);
+    if (!pm.styled || pm.styledSnippets != pm.snippets) {
+        pm.styled = true;
+        pm.styledSnippets = pm.snippets;
+        ONE(void, pm.searchField, "setPlaceholderString:", id,
+            STR(pm.snippets ? "Search snippets…" : "Search prompts…"));
+        if (!pm.snippets)
+            styleOrbitSearch((OrbitPanel){.searchField = pm.searchField, .hintLabel = pm.hintLabel});
+        else
+            ONE(void, pm.hintLabel, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 10.));
+        ONE(void, pm.plusBtn, "setToolTip:", id, STR(pm.snippets ? "New (⌘N) / Menu" : "New Prompt (⌘N)"));
+        pmRefreshLayerColors();
+    }
     pmLayoutPanel();
-    pmRefreshLayerColors();
     pm.visible = true;
     uint64_t gen = ++pm.openGen;
     ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
@@ -3564,7 +4069,8 @@ static void pmOpenInternal(bool keepContext) {
         });
 
     void (^dismiss)(id) = ^(id note) {
-      (void)note;
+      if (GET(note, "object") == pm.panel && MSG(BOOL, pm.variablePopover, "isShown"))
+          return;
       if (pm.visible && pm.openGen == gen)
           pmClosePanel(false);
     };
@@ -3586,6 +4092,7 @@ static void pmToggleLibrary(bool snippets) {
         pmClosePanel(true);
         return;
     }
+    pm.filterId[0] = 0;
     pm.snippets = snippets;
     pmEnsureLoaded();
     pm.query[0] = '\0';
@@ -3595,14 +4102,14 @@ static void pmToggleLibrary(bool snippets) {
     pm.hoverRow = -1;
     pm.hoverDots = false;
     pmEnsurePanel();
-    ONE(void, pm.searchField, "setPlaceholderString:", id, STR(snippets ? "Search snippets…" : "Search prompts…"));
+
     pm.suppressSearchEvent = true;
     ONE(void, pm.searchField, "setStringValue:", id, STR(""));
     pm.suppressSearchEvent = false;
-    pmRebuildFilter(NULL);
     pm.page = PmPageLibrary;
+    pmRebuildFilter(NULL);
     pmOpenInternal(false);
-    pmShowPage(PmPageLibrary);
+    ONE(BOOL, pm.panel, "makeFirstResponder:", id, pm.searchField);
 }
 
 static void togglePrompts(void) { pmToggleLibrary(false); }
@@ -3617,7 +4124,7 @@ static void snippetOpen(const char *content) {
     pm.snippets = true;
     pmEnsureLoaded();
     pmEnsurePanel();
-    ONE(void, pm.searchField, "setPlaceholderString:", id, STR("Search snippets…"));
+
     pmOpenInternal(false);
     pmOpenEditorForNew("", content, "", false);
 }
@@ -3626,7 +4133,7 @@ static void promptOpenNewWithContent(const char *initialTitle, const char *initi
     pm.snippets = false;
     pmEnsureLoaded();
     pmEnsurePanel();
-    ONE(void, pm.searchField, "setPlaceholderString:", id, STR("Search prompts…"));
+
     pmOpenInternal(false);
     pmOpenEditorForNew(initialTitle ? initialTitle : "", initialContent ? initialContent : "", "", false);
 }
