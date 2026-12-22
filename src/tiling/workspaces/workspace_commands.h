@@ -50,6 +50,7 @@ static int resolveSpace(const char *name) {
 
 static void moveToSpace(Window *w, int target, bool follow) {
     removeLeaf(w);
+    w->rank = 0;
     w->ws = target;
     spaces[target].focus = w->ax;
     spaces[current].focus = NULL;

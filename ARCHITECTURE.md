@@ -117,6 +117,16 @@ then through layout execution and frame placement. AX calls can return before
 the target app settles. The correction path checks actual frames and accounts
 for app minimum sizes. Keep mutations serialized on the main queue.
 
+On one display, [Scroll](src/tiling/layout/strip.h) can replace the tree placement pass.
+The workspace owns the mode, offset and focus anchor. Each window carries its rank and width.
+The session uses root and leaf variants of the same fixed-size record. An outstanding main-queue
+frame callback reads current membership and the latest target. [Window controls](src/app/window_controls.h)
+connect motion preferences and the [window map](src/app/scroll_map.h) to the tiling module.
+Only the active strip installs a horizontal scroll monitor. Horizontal focus repeats can share
+a single raise while retaining intermediate focus history. Focus-only steps reuse the prepared
+viewport. A confirmed negative enhanced-UI result is reusable for the same PID within one
+placement pass.
+
 Tree normalization takes the flattening policy from its caller. Window preparation
 copies leaf visibility, recency and minimum sizes into the tree. The layout module
 takes a read-only configuration and computes spans without AX calls. Only the final

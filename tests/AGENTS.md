@@ -46,6 +46,14 @@ requesting approval so the user knows which checks use the foreground desktop.
 - `history-bench` measures clean reopen, recovery and peak reader RSS with 1,000 synthetic rows including 100 image blobs. It skips Keychain, panel and pasteboard access.
 - `clipboard-bench` uses the clipboard harness, including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
 
+## Scroll checks
+
+Running **ORBIT_SCROLL_LATENCY=1 make -s latency** starts the single-display Scroll benchmark with three disposable AX windows. It measures command and centered-frame completion latency, CPU and process peak RSS, then checks rapid reversals and idle CPU. It can change focus.
+
+Running **ORBIT_MAP_CAPTURE=1 make -s overview-test** runs just the foreground Scroll UI checks and writes the AppKit view to **build/scroll-map.png**. The bitmap excludes the live desktop backdrop.
+
+See [Scroll measurements](../PERFORMANCE.md#reproduction) for the optional profile, live window-count matrix, simulated width matrix and isolated map timings. The [Scroll QA guide](../QA_REPORT.md#repeat-the-checks) covers process-local appearances, leak checks and the optional framework workload.
+
 ## Adding a regression
 
 Keep feature cases in `tiling/`, `screenshots/`, `onboarding/`, `config/` or `clipboard/`. Use `integration/` for

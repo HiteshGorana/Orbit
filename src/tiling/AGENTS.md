@@ -8,6 +8,7 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
 - `discovery/` handles Accessibility (AX) observations, focus and window lifetime.
 - `tree.c` and `tree.h` implement the layout tree. `layout/layout_constraints.c` computes geometry
   without AX calls. `layout/layout_execution.h` commits the final frames.
+- `layout/strip.h` owns single-display Scroll ordering, geometry and motion. Keep map presentation in `src/app/scroll_map.h` and the workspace tree available for restoration.
 - `layout/tile_drag.h` owns pointer gestures and drop targets. Keep AppKit monitoring and overlay presentation in `src/app/window_controls.h`.
 - `frames/` handles AX access, placement and correction after an app responds.
 - `workspaces/` handles desktop switches, workspace commands and session persistence.

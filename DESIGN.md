@@ -124,6 +124,16 @@ width cap of badge width − 8.
   vertical padding 7 per side. Heading x 16. Divider inset 12, height 1, ink .07.
   Selected uses current styling, hover uses occupied fill with empty text.
 
+### Scroll window map
+
+The [map](src/app/scroll_map.h) uses the Switcher’s nonactivating glass and the Toolbar’s 44 point
+capsule with radius 22. Center it 32 points above the visible bottom edge. Allow 8 points on each
+side and 54 per window, compressed to fit. Center 24 point application icons in strip order.
+Use 40% opacity for off-screen windows and a rounded 18 × 2 ink underline at y 5 for focus.
+Keep icon backgrounds clear. Hide with fewer than two tiles. After one idle second, fade out
+over 150 ms. The focus underline reveals over 120 ms. Skip motion under Reduce Motion.
+The Switcher footer offers a borderless Scroll mode button on a single display.
+
 ## Clipboard Manager
 
 Use [state.h](src/clipboard/state.h) for dimensions, [appearance.h](src/clipboard/appearance.h)

@@ -17,6 +17,8 @@ typedef struct {
     double clampedHeight, clampedY;
     unsigned char revisions;
     CGPoint parked;
+    double stripWidth;
+    int rank;
     uint64_t recent;
     uint32_t token;
     CGWindowID id;
@@ -25,6 +27,9 @@ typedef struct {
 typedef struct {
     Node root;
     bool initialized;
+    int stripMode;
+    double offset;
+    uint32_t anchor;
     int screen;
     AXUIElementRef focus;
 } Workspace;
@@ -139,6 +144,7 @@ static void refreshFocusBorder(void) {
     }
     updateTileOverlay(bounds, false);
 }
+#include "tiling/layout/strip.h"
 #include "tiling/layout/layout_execution.h"
 
 #include "tiling/workspaces/native_desktops.h"
@@ -190,9 +196,13 @@ void refresh(void) {
     bool parkedFocus = false;
     int i = focusedIndex();
     managedFocus = i >= 0 && wins[i].desktop == activeDesktop && wins[i].ws == current && !wins[i].minimized;
-    if (managedFocus)
-        recordFocus(i);
-    else if (i >= 0 && (resumed || (wins[i].routed && wins[i].desktop == activeDesktop && !wins[i].hidden)))
+    if (resumed && spaces[current].stripMode && spaces[current].focus && screens(displays) == 1)
+        parkedFocus = true;
+    else if (managedFocus) {
+        // A delayed AX focus notification can still name the previous key window.
+        if (!strip.began || strip.owner != &spaces[current] || !wins[i].rank || i == selected())
+            recordFocus(i);
+    } else if (i >= 0 && (resumed || (wins[i].routed && wins[i].desktop == activeDesktop && !wins[i].hidden)))
         parkedFocus = true;
     layout();
     if (parkedFocus)
@@ -423,6 +433,7 @@ bool workspaceMoveOriginAndFollow(int target, WorkspaceOrigin origin) {
     current = from;
     LayoutState before = beginEdit();
     removeLeaf(w);
+    w->rank = 0;
     w->ws = target;
     if (spaces[from].focus == w->ax)
         spaces[from].focus = NULL;
@@ -448,11 +459,13 @@ static void executeCommand(const char *cmd) {
         int from = selected(), last = -1;
         for (int j = 0; j < n; j++) {
             Window *w = &wins[j];
-            if (j != from && w->desktop == activeDesktop && w->ws == current && !w->minimized && !w->hidden &&
-                w->recent && (last < 0 || w->recent > wins[last].recent))
+            if (j != from && w->desktop == activeDesktop && w->ws == current && !w->minimized &&
+                (!w->hidden || scrollMode()) && w->recent && (last < 0 || w->recent > wins[last].recent))
                 last = j;
         }
         if (last >= 0) {
+            if (scrollMode())
+                strip.animate = true;
             raiseWindow(last);
             layout();
         }
@@ -532,6 +545,8 @@ void command(const char *cmd) {
         strncmp(cmd, "move-node-to-workspace ", 23) && strncmp(cmd, "mode ", 5) && strcmp(cmd, "reload-config"))
         return;
     if (!valid(&cfg, cmd))
+        return;
+    if (stripCommand(cmd))
         return;
     if (!strncmp(cmd, "resize ", 7)) {
         runResizes(&cmd, 1);

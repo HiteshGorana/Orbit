@@ -74,6 +74,9 @@ def test(name, profile):
         if fixture.poll() is not None:
             raise RuntimeError("fixture exited")
         pid = str(fixture.pid)
+        if env.get("ORBIT_SCROLL_FRAMEWORK"):
+            sp.run([check, "scroll", pid], check=True, env=env, timeout=55)
+            return
         run = sp.run([check, "exercise", pid], stdout=sp.PIPE, env=env, timeout=55)
         saved, marker, log = run.stdout.partition(b"Discovery\n")
         print((marker + log).decode(), flush=True)

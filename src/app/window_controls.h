@@ -1,4 +1,5 @@
 #pragma once
+#include "app/scroll_map.h"
 static id borderPanel, tileMonitor;
 const char *windowBundle(pid_t pid) {
     id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t, pid);
@@ -35,6 +36,8 @@ void updateTileOverlay(CGRect frame, bool preview) {
     MSG(void, borderPanel, "orderFrontRegardless");
 }
 static void startTileMonitor(void) {
+    scrollMap = showWindowMap;
+    scrollMotion = uiMotionEnabled;
     tileMonitor = ((id (*)(id, SEL, unsigned long, void (^)(id)))objc_msgSend)(
         (id)CLS("NSEvent"), sel_registerName("addGlobalMonitorForEventsMatchingMask:handler:"),
         (1UL << kCGEventLeftMouseDown) | (1UL << kCGEventLeftMouseUp) | (1UL << kCGEventLeftMouseDragged), ^(id event) {
@@ -44,6 +47,9 @@ static void startTileMonitor(void) {
         });
 }
 static void stopTileMonitor(void) {
+    showWindowMap(NULL, 0);
+    scrollMap = NULL;
+    scrollMotion = NULL;
     if (tileMonitor)
         ONE(void, CLS("NSEvent"), "removeMonitor:", id, tileMonitor);
     tileMonitor = NULL;

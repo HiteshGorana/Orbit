@@ -20,6 +20,8 @@ static CGRect reachableFrame(CGRect saved, CGRect fallback) {
 
 static void layoutWithResizes(const char **remaining, int count) {
     displayCount = screens(displays);
+    if (displayCount != 1 || !scrollMode())
+        stripStop();
     if (!displayCount)
         return;
     Workspace *s = &spaces[current];
@@ -75,31 +77,35 @@ static void layoutWithResizes(const char **remaining, int count) {
     if (!tilingPaused) {
         normalize(&s->root, cfg.flatten);
         prepare(&s->root, focused);
-        if (constrained) {
-            CGSize m = measureMinimum(&s->root);
-            if (m.width > area.size.width) {
-                area.size.width = fmin(screen.size.width, m.width);
-                area.origin.x = fmin(area.origin.x, CGRectGetMaxX(screen) - area.size.width);
+        if (scrollMode())
+            stripLayout(area, focused);
+        else {
+            if (constrained) {
+                CGSize m = measureMinimum(&s->root);
+                if (m.width > area.size.width) {
+                    area.size.width = fmin(screen.size.width, m.width);
+                    area.origin.x = fmin(area.origin.x, CGRectGetMaxX(screen) - area.size.width);
+                }
+                if (m.height > area.size.height) {
+                    area.size.height = fmin(screen.size.height, m.height);
+                    area.origin.y = fmin(area.origin.y, CGRectGetMaxY(screen) - area.size.height);
+                }
             }
-            if (m.height > area.size.height) {
-                area.size.height = fmin(screen.size.height, m.height);
-                area.origin.y = fmin(area.origin.y, CGRectGetMaxY(screen) - area.size.height);
+            // Each resize depends on rounded spans and minimum sizes from the
+            // preceding one. Recompute those spans without writing intermediate frames.
+            for (int j = 0; j < count && focused >= 0; j++) {
+                layoutTiles(&s->root, area, &cfg, constrained, NULL);
+                resizeTile(&wins[focused], remaining[j]);
             }
+            layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
+              Window *w = &wins[index];
+              if (constrained) {
+                  frame.size.width = fmax(frame.size.width, w->minimum.width);
+                  frame.size.height = fmax(frame.size.height, w->minimum.height);
+              }
+              place(w, w->full ? (w->noGaps ? screen : area) : frame);
+            });
         }
-        // Each resize depends on rounded spans and minimum sizes from the
-        // preceding one. Recompute those spans without writing intermediate frames.
-        for (int j = 0; j < count && focused >= 0; j++) {
-            layoutTiles(&s->root, area, &cfg, constrained, NULL);
-            resizeTile(&wins[focused], remaining[j]);
-        }
-        layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
-          Window *w = &wins[index];
-          if (constrained) {
-              frame.size.width = fmax(frame.size.width, w->minimum.width);
-              frame.size.height = fmax(frame.size.height, w->minimum.height);
-          }
-          place(w, w->full ? (w->noGaps ? screen : area) : frame);
-        });
     }
     // Park outgoing windows after placing incoming ones so switches do not flash empty desktop.
     for (int i = 0; i < n; i++) {
@@ -115,6 +121,8 @@ void setTilingPaused(bool paused) {
         return;
     cancelTileDrag();
     tilingPaused = paused;
+    if (paused)
+        stripStop();
     endResize();
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
@@ -133,6 +141,12 @@ void runResizes(const char **commands, int count) {
     int i = selected();
     if (i < 0 || !count)
         return;
+    if (scrollMode() && !wins[i].floating) {
+        for (int k = 0; k < count; k++)
+            stripResize(&wins[i], commands[k]);
+        layout();
+        return;
+    }
     if (spaces[current].initialized)
         prepare(&spaces[current].root, i);
     resizeTile(&wins[i], commands[0]);

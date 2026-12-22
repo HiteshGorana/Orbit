@@ -36,7 +36,16 @@ static CGRect sampleFrame;
 static AXUIElementRef sampleWindow, manualFocus;
 static AXUIElementRef missingWindow;
 static int fullScans, scansAtSchedule;
+static int enhancedReads;
+static bool countEnhanced;
+static AXError enhancedError;
 static AXError readMock(AXUIElementRef ax, CFStringRef key, CFTypeRef *value) {
+    if (countEnhanced && CFEqual(key, CFSTR("AXEnhancedUserInterface"))) {
+        enhancedReads++;
+        if (!enhancedError)
+            *value = CFRetain(kCFBooleanFalse);
+        return enhancedError;
+    }
     if (missingWindow && CFEqual(key, kAXWindowsAttribute)) {
         fullScans++;
         *value = CFArrayCreate(NULL, NULL, 0, NULL);
@@ -168,6 +177,7 @@ static int checkTree(Node *p, int ws) {
     assert(prev == p->last);
     return count;
 }
+#include "strip_cases.h"
 static void sessionTests(void) {
     cfg.n = cfg.persistent = 2;
     strcpy(cfg.names[0], "1");
@@ -188,6 +198,10 @@ static void sessionTests(void) {
     group->weight = 3;
     wins[1].leaf->weight = 2;
     recordFocus(1);
+    spaces[1].stripMode = 2;
+    spaces[1].offset = 55;
+    wins[1].stripWidth = 456;
+    wins[1].rank = 2;
     CFDataRef data = saveSession();
     while (n)
         drop(n - 1);
@@ -234,6 +248,8 @@ static void sessionTests(void) {
     assert(!consumeStartupSession());
     assert(current == 1 && selected() == 3 && wins[5].ws == 0);
     assert(wins[0].ws == 1 && !wins[0].leaf && wins[1].ws == 0 && wins[1].floating);
+    assert(spaces[1].stripMode == 2 && spaces[1].offset == 55 && wins[3].stripWidth == 456 && wins[3].rank == 2);
+    spaces[1].stripMode = 0;
     Node *root = &spaces[1].root;
     assert(checkTree(root, 1) == 3 && root->last == wins[2].leaf);
     assert(root->first->weight == 3 && root->first->vertical);
@@ -1520,6 +1536,11 @@ int main(int argc, char **argv) {
 
     checkObserverReplacement();
     checkFullDiscovery();
+    if (getenv("ORBIT_SCROLL_SCALE")) {
+        stripScale();
+        return 0;
+    }
+    stripTests();
     sessionTests();
     historyTests();
     gestureTests();

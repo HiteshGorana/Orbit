@@ -224,6 +224,22 @@ static double switcherContentHeight(void) {
     return rows * SwRowH + 8 + switcherChipLayout(NULL, SwW);
 }
 
+static id swScroll;
+static void switcherScrollState(void) {
+    int mode = scrollMode();
+    ONE(void, swScroll, "setTitle:", id, STR(mode == 2 ? "Scroll · Center" : mode ? "Scroll · Smart" : "Scroll · Off"));
+    bool available = !tilingPaused && MSG(unsigned long, GET(CLS("NSScreen"), "screens"), "count") == 1;
+    ONE(void, swScroll, "setHidden:", BOOL, !available);
+    ONE(void, sw.chrome.hintLabel, "setFrame:", CGRect,
+        available ? CGRectMake(8, 6, 330, 15) : CGRectMake(12, 6, SwW - 24, 15));
+}
+static void switcherScrollClick(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    command(scrollMode() == 2 ? "scroll off" : scrollMode() ? "scroll center" : "scroll smart");
+    switcherScrollState();
+}
 static void switcherRefreshColors(void) { refreshOrbitPanel(sw.chrome); }
 static void switcherLayoutPanel(void) {
     if (!sw.chrome.panel || !sw.chrome.fxView)
@@ -242,6 +258,7 @@ static void switcherLayoutPanel(void) {
     CGRect f = CGRectMake(cur.origin.x, round(y), SwW, h);
     ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(sw.chrome.panel, sel_registerName("setFrame:display:"), f, YES);
     layoutOrbitPanel(sw.chrome, listH);
+    switcherScrollState();
 }
 
 static void switcherClosePanel(bool restoreApp) {
@@ -336,6 +353,7 @@ static void switcherMoveSelection(int delta) {
     int ri = switcherRowIndex(sw.selected);
     if (ri >= 0)
         transitionPreviewTo(sw.rows[ri].ws, delta, sw.chrome.panel);
+    switcherScrollState();
     ONE(void, sw.chrome.listView, "setNeedsDisplay:", BOOL, YES);
 }
 
@@ -610,6 +628,11 @@ static bool switcherHandleKey(unsigned short code, unsigned long mods, bool isRe
     bool ctrl = (mods & (1UL << 18)) != 0;
     bool shift = (mods & (1UL << 17)) != 0;
     bool emptyQuery = sw.query[0] == '\0';
+    if (cmd && !ctrl && !shift && !(mods & (1UL << 19)) && code == kVK_ANSI_S) {
+        if (!isRepeat)
+            switcherScrollClick(NULL, NULL, NULL);
+        return true;
+    }
     if (code == kVK_Escape) {
         if (!emptyQuery) {
             sw.query[0] = '\0';
@@ -664,6 +687,7 @@ static void switcherEnsurePanel(void) {
     Class delCls = objc_allocateClassPair(CLS("NSObject"), "OrbitSwitcherDelegate", 0);
     class_addMethod(delCls, sel_registerName("controlTextDidChange:"), (IMP)switcherSearchChanged, "v@:@");
     class_addMethod(delCls, sel_registerName("closePanel:"), (IMP)switcherCloseClicked, "v@:@");
+    class_addMethod(delCls, sel_registerName("cycleScroll:"), (IMP)switcherScrollClick, "v@:@");
     objc_registerClassPair(delCls);
     sw.target = GET(delCls, "new");
     Class viewCls = objc_allocateClassPair(CLS("NSView"), "OrbitSwitcherListView", 0);
@@ -678,6 +702,14 @@ static void switcherEnsurePanel(void) {
     objc_registerClassPair(viewCls);
     sw.chrome =
         makeOrbitPanel(viewCls, sw.target, sel_registerName("closePanel:"), "Switch workspace or app…", swDefaultHint);
+    swScroll = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)((id)CLS("NSButton"),
+                                                            sel_registerName("buttonWithTitle:target:action:"),
+                                                            STR("Scroll"), sw.target, sel_registerName("cycleScroll:"));
+    ONE(void, swScroll, "setBordered:", BOOL, NO);
+    ONE(void, swScroll, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11));
+    ONE(void, swScroll, "setToolTip:", id, STR("Cycle Scroll on the current workspace (⌘S)"));
+    ONE(void, swScroll, "setFrame:", CGRect, CGRectMake(340, 2, 112, 24));
+    ONE(void, sw.chrome.fxView, "addSubview:", id, swScroll);
 }
 
 static void toggleSwitcher(void) {

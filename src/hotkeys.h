@@ -370,7 +370,18 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
     }
     if (!binding)
         return eventNotHandledErr;
-    if (singleResize(binding) && !pending) {
+    int repeats = !pending && binding->count == 1 ? scrollRepeatLimit(binding->cmd[0]) : 1;
+    if (repeats > 1) {
+        int count = 1;
+        EventQueueRef queue = GetMainEventQueue();
+        while (count < repeats) {
+            EventRef next = FindSpecificEventInQueue(queue, firstEvent, NULL);
+            if (!next || bindingFor(next, NULL) != binding || RemoveEventFromQueue(queue, next))
+                break;
+            count++;
+        }
+        scrollRepeat(binding->cmd[0], count);
+    } else if (singleResize(binding) && !pending) {
         // Only inspect the head. Never cross a mode switch, focus change or
         // unrelated event. Bound each turn even with a continuous producer.
         enum { limit = 8 };

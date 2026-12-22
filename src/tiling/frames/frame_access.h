@@ -39,12 +39,19 @@ static bool frame(AXUIElementRef e, CGRect *out) {
     return true;
 }
 // Chromium animates AX window moves/resizes while AXEnhancedUserInterface is enabled.
+// One strip pass may move multiple windows owned by the same application.
+// Reuse only negative answers, never an error or a flag we temporarily changed.
+static pid_t stripPlainApp = -1;
 static bool enhancedUI(Window *w) {
+    if (stripPlainApp > 0 && w->pid == stripPlainApp)
+        return false;
     if (!w->application)
         return false;
     CFTypeRef value = NULL;
     AXError error = AXUIElementCopyAttributeValue(w->application, CFSTR("AXEnhancedUserInterface"), &value);
     bool on = !error && value && CFGetTypeID(value) == CFBooleanGetTypeID() && CFBooleanGetValue((CFBooleanRef)value);
+    if (stripPlainApp >= 0 && !on && (error == kAXErrorAttributeUnsupported || (!error && value == kCFBooleanFalse)))
+        stripPlainApp = w->pid;
     if (value)
         CFRelease(value);
     return on;

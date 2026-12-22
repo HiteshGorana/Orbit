@@ -6,6 +6,7 @@ The `[mode.main.binding]` table must contain at least one shortcut. Bindings in 
 
 ## Window management
 
+- [Scroll layout](docs/window-management.md#scroll-layout) accepts `scroll smart`, `scroll center`, `scroll off` and `scroll toggle` (Smart or Off). Bind `scroll width N` with N equal to 33, 50, 60, 75 or 100. Scroll commands have no effect with multiple displays or paused tiling.
 - `focus last` selects the previous eligible window. Orbit registers Option + backtick in main mode unless a binding uses that key or command.
 - `prompt-manager` toggles Prompt Manager. Orbit registers `⌃⌥P` in main mode unless a binding uses that key or command.
 - Top-level `focus-border-width` accepts integers from 0 to 8 points and defaults to 2. Top-level `drag-tiles` accepts a boolean and defaults to true.

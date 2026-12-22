@@ -3,10 +3,23 @@
 // One-shot handoff between clean manager runs. Only window identities and
 // layout metadata cross runs. AX references and recovery frames stay local.
 typedef struct {
-    char name[32]; // Root only, followed by its descendants in preorder.
-    uint64_t started;
+    // Root and leaf metadata share the original fixed-size session record.
+    union {
+        char name[32];
+        struct {
+            double stripWidth;
+            int rank;
+        } tile;
+    };
+    union {
+        uint64_t started;
+        double offset;
+    };
     double weight;
-    pid_t pid;
+    union {
+        pid_t pid;
+        int stripMode;
+    };
     CGWindowID id;
     int index;
     unsigned depth, screen;
@@ -21,8 +34,13 @@ static void saveBranch(CFMutableDataRef data, int ws, Node *node, Window *w, uns
         e.dynamic = ws >= cfg.persistent;
         e.initialized = spaces[ws].initialized;
         e.screen = spaces[ws].screen;
+        // Root records have no process identity. Keep the existing record size.
+        e.stripMode = spaces[ws].stripMode;
+        e.offset = spaces[ws].offset;
     }
     if (w) {
+        e.tile.stripWidth = w->stripWidth;
+        e.tile.rank = w->rank;
         e.pid = w->pid;
         e.id = w->id;
         e.started = watchedStart(w->pid);
@@ -126,6 +144,12 @@ static bool applySession(CFDataRef data) {
                 current = ws;
             s->initialized = e->initialized;
             s->screen = e->screen < SPACES ? e->screen : 0;
+            if (e->stripMode >= 0 && e->stripMode <= 2) {
+                s->stripMode = e->stripMode;
+                s->offset = e->offset;
+                if (!isfinite(s->offset) || fabs(s->offset) > INT32_MAX)
+                    s->offset = 0;
+            }
             parents[0] = &s->root;
             s->root.index = -1;
             s->root.vertical = e->vertical;
@@ -142,6 +166,17 @@ static bool applySession(CFDataRef data) {
         Window *w = e->id ? &wins[e->index] : NULL;
         if (w) {
             w->ws = ws;
+            w->stripWidth = e->tile.stripWidth;
+            w->rank = e->tile.rank;
+            if (!isfinite(w->stripWidth) || w->stripWidth < 1 || w->stripWidth > INT32_MAX)
+                w->stripWidth = 0;
+            if (w->rank < 0 || w->rank > WINDOWS)
+                w->rank = 0;
+            if (e->focused && w->rank) {
+                if (!w->token)
+                    w->token = ++nextToken;
+                spaces[ws].anchor = w->token;
+            }
             if (e->focused)
                 spaces[ws].focus = w->ax;
             w->floating = e->floating;

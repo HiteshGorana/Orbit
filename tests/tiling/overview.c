@@ -595,12 +595,145 @@ static void checkRuleEditor(id entries) {
     useStarter = starter;
 }
 
+// A lone tile exercises queue draining at a boundary without making AX calls.
+static void checkScrollQueue(void) {
+    assert(!n && !pending && !cfg.count);
+    cfg.count = 2;
+    cfg.binds[0] = (Binding){.count = 1, .cmd = {"focus right"}};
+    cfg.binds[1] = (Binding){.count = 1, .cmd = {"focus left"}};
+    wins[0] = (Window){.rank = 1, .ws = current, .desktop = activeDesktop};
+    n = 1;
+    EventRef events[10];
+    EventQueueRef queue = GetMainEventQueue();
+    for (int j = 0; j < 10; j++) {
+        assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &events[j]));
+        EventHotKeyID key = {0x41455243, j == 8};
+        assert(!SetEventParameter(events[j], kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+        assert(!PostEventToQueue(queue, events[j], kEventPriorityHigh));
+    }
+    checkBinding(0);
+    assert(!IsEventInQueue(queue, events[6]) && IsEventInQueue(queue, events[7]));
+    checkBinding(0);
+    assert(!IsEventInQueue(queue, events[7]) && IsEventInQueue(queue, events[8]));
+    for (int j = 0; j < 10; j++) {
+        if (j >= 8)
+            assert(!RemoveEventFromQueue(queue, events[j]));
+        ReleaseEvent(events[j]);
+    }
+    wins[0] = (Window){0};
+    cfg.count = n = 0;
+}
+static void mapProfile(void) {
+    const int counts[] = {1, 3, 5, 10, 20, 50};
+    ScrollItem list[50];
+    for (int i = 0; i < 50; i++)
+        list[i] = (ScrollItem){(uint32_t)i + 1, getpid(), i < 3, i == 0};
+    for (int c = 0; c < 6; c++) {
+        int count = counts[c];
+        showWindowMap(list, count);
+        waitForDisplay(.05);
+        for (int changes = 0; changes < 2; changes++) {
+            double footprint[2];
+            uint64_t start = 0;
+            for (int j = 0; j <= 1000; j++) {
+                if (j == 0 || j == 1000) {
+                    struct rusage_info_v4 info;
+                    assert(!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t *)&info));
+                    footprint[j / 1000] = info.ri_phys_footprint / 1048576.;
+                    if (j)
+                        break;
+                    start = timerNow();
+                }
+                id inner = GET(CLS("NSAutoreleasePool"), "new");
+                list[1].focused = changes && j % 2 == 0;
+                list[0].focused = !list[1].focused;
+                showWindowMap(list, count);
+                MSG(void, inner, "drain");
+            }
+            printf("map %d changed=%d %.3f us/call %.3f-%.3f MiB\n", count, changes, (timerNow() - start) / 1e6,
+                   footprint[0], footprint[1]);
+        }
+    }
+    showWindowMap(NULL, 0);
+    waitForDisplay(1.3);
+    assert(!windowMap.waiting && !windowMap.expires);
+}
 int main(void) {
     alarm(22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
     app = GET(CLS("NSApplication"), "sharedApplication");
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
     MSG(void, app, "finishLaunching");
+    if (getenv("ORBIT_MAP_PROFILE")) {
+        mapProfile();
+        MSG(void, pool, "drain");
+        return 0;
+    }
+    const char *appearance = getenv("ORBIT_MAP_APPEARANCE");
+    if (appearance)
+        ONE(void, app, "setAppearance:", id, ONE(id, CLS("NSAppearance"), "appearanceNamed:", id, STR(appearance)));
+    ScrollItem mapItems[5];
+    for (int j = 0; j < 5; j++)
+        mapItems[j] = (ScrollItem){(uint32_t)j + 1, getpid(), j > 0 && j < 4, j == 2};
+    showWindowMap(mapItems, 5);
+    waitForDisplay(.05);
+    assert(MSG(BOOL, windowMap.panel, "isVisible") && windowMap.focus == 2);
+    assert(MSG(double, windowMap.icons[0], "alphaValue") == .4);
+    assert(MSG(long, windowMap.glass, "material") == UIPopover);
+    displayCount = screens(displays);
+    if (displayCount == 1) {
+        switcherEnsurePanel();
+        assert(switcherHandleKey(kVK_ANSI_S, 1UL << 20, false) && scrollMode() == 1);
+        checkScrollQueue();
+        ONE(void, swScroll, "performClick:", id, NULL);
+        assert(scrollMode() == 2);
+        ONE(void, swScroll, "performClick:", id, NULL);
+        assert(!scrollMode());
+        memset(spaces, 0, sizeof spaces);
+    }
+    if (getenv("ORBIT_MAP_CAPTURE")) {
+        id view = windowMap.glass;
+        CGRect bounds = rect(view, "bounds");
+        id rep = ONE(id, view, "bitmapImageRepForCachingDisplayInRect:", CGRect, bounds);
+        ((void (*)(id, SEL, CGRect, id))objc_msgSend)(view, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"),
+                                                      bounds, rep);
+        id data = ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(
+            rep, sel_registerName("representationUsingType:properties:"), 4, GET(CLS("NSDictionary"), "dictionary"));
+        assert(((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"),
+                                                           STR("build/scroll-map.png"), YES));
+    }
+    if (getenv("ORBIT_MAP_CAPTURE")) {
+        for (int j = 0; j < 1000; j++) {
+            id inner = GET(CLS("NSAutoreleasePool"), "new");
+            mapItems[2].focused = j % 2;
+            mapItems[1].focused = !mapItems[2].focused;
+            showWindowMap(mapItems, 5);
+            if (j % 100 == 99)
+                waitForDisplay(.01);
+            MSG(void, inner, "drain");
+        }
+        assert(MSG(unsigned long, GET(windowMap.glass, "subviews"), "count") == 6);
+        assert(MSG(unsigned long, GET(GET(windowMap.line, "layer"), "animationKeys"), "count") <= 1);
+    }
+    id firstIcon = windowMap.icons[0];
+    ScrollItem firstItem = mapItems[0];
+    mapItems[0] = mapItems[3];
+    mapItems[3] = firstItem;
+    showWindowMap(mapItems, 5);
+    assert(windowMap.icons[3] == firstIcon && MSG(double, firstIcon, "alphaValue") == .4);
+    assert(CGRectGetMidX(rect(firstIcon, "frame")) == 8 + windowMap.slot * 3.5);
+    assert(MSG(double, windowMap.icons[0], "alphaValue") == 1.);
+    waitForDisplay(1.25);
+    assert(!MSG(BOOL, windowMap.panel, "isVisible"));
+    showWindowMap(mapItems, 2);
+    assert(!windowMap.icons[2]);
+    showWindowMap(mapItems, 1);
+    assert(!windowMap.icons[0] && !windowMap.count);
+    assert(!MSG(BOOL, windowMap.panel, "isVisible"));
+    if (getenv("ORBIT_MAP_CAPTURE")) {
+        MSG(void, pool, "drain");
+        return 0;
+    }
     assert(updateSessionHold(SystemAsleep, true));
     assert(!updateSessionHold(ScreenLocked, true));
     assert(!updateSessionHold(SessionInactive, true));

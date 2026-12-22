@@ -18,6 +18,8 @@ static bool draggable(Window *w) {
     if (w->desktop != activeDesktop || w->ws != current || w->hidden || w->minimized || !w->leaf || w->floating ||
         w->full || CGRectIsEmpty(w->last))
         return false;
+    if (scrollMode())
+        return true;
     for (Node *p = w->leaf->parent; p; p = p->parent)
         if (p->accordion)
             return false;
@@ -96,13 +98,15 @@ static void commitTileDrag(Window *w, CGRect actual, CGPoint point) {
 }
 void tilePointer(CGEventType type, CGPoint point) {
     if (type == kCGEventLeftMouseDragged) {
-        if (!drag.active || !drag.token || tilingPaused || checksSuspended || !cfg.dragTiles)
+        if (!drag.active || !drag.token || tilingPaused || checksSuspended || (!cfg.dragTiles && !scrollMode()))
             return;
         int i = windowForToken(drag.token);
         if (i < 0 || !draggable(&wins[i]))
             return;
         // A resize starts on the perimeter. Only preview title-bar drops.
         if (!CGRectContainsPoint(CGRectInset(drag.original, 5, 5), drag.start))
+            return;
+        if (scrollMode())
             return;
         CGRect preview = tileDrop(&wins[i], point).preview;
         if (!CGRectEqualToRect(preview, drag.preview)) {
@@ -115,7 +119,7 @@ void tilePointer(CGEventType type, CGPoint point) {
     drag.active = false;
     if (active && drag.token)
         refreshFocusBorder();
-    if (!cfg.dragTiles || tilingPaused || checksSuspended)
+    if ((!cfg.dragTiles && !scrollMode()) || tilingPaused || checksSuspended)
         return;
     if (type == kCGEventLeftMouseDown) {
         drag.preview = CGRectZero;
@@ -145,5 +149,17 @@ void tilePointer(CGEventType type, CGPoint point) {
     if (hypot(actual.origin.x - w->last.origin.x, actual.origin.y - w->last.origin.y) < 3 &&
         hypot(actual.size.width - w->last.size.width, actual.size.height - w->last.size.height) < 3)
         return;
+    if (scrollMode()) {
+        if (actual.size.width != w->last.size.width)
+            w->stripWidth = actual.size.width;
+        else {
+            TileDrop d = tileDrop(w, point);
+            if (d.target)
+                scrollSelect(w->token, wins[d.target->index].token);
+        }
+        w->last = actual;
+        layout();
+        return;
+    }
     commitTileDrag(w, actual, point);
 }

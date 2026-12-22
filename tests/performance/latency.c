@@ -306,6 +306,64 @@ static void checkIndicator(void) {
     assert(current == 0 && ONE(BOOL, GET(button, "title"), "isEqualToString:", id, STR("1")));
     cfg.binds[0] = saved;
 }
+#include <sys/resource.h>
+#include "scroll_profile.h"
+static void benchmarkScroll(void) {
+    if (getenv("ORBIT_SCROLL_PROFILE"))
+        scrollProfile();
+    if (displayCount != 1) {
+        fprintf(stderr, "Scroll requires one display\n");
+        restore();
+        exit(1);
+    }
+    scrollMotion = uiMotionEnabled;
+    scrollMap = showWindowMap;
+    command("scroll center");
+    enum { steps = 60 };
+    double completion[steps], handler[steps];
+    uint64_t start = now();
+    clock_t cpu = clock();
+    for (int j = 0; j < steps; j++) {
+        id pool = GET(CLS("NSAutoreleasePool"), "new");
+        uint64_t begin = now();
+        command(j % 2 ? "focus left" : "focus right");
+        handler[j] = (now() - begin) / 1e6;
+        while (strip.began && now() - begin < NSEC_PER_SEC)
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, .002, false);
+        if (strip.began || selected() != !(j % 2))
+            fprintf(stderr, "step=%d sel=%d began=%llu pending=%d off=%g target=%g mode=%d count=%d ranks=%d/%d/%d\n",
+                    j, selected(), strip.began, strip.pending, spaces[current].offset, strip.target, scrollMode(), n,
+                    wins[0].rank, wins[1].rank, wins[2].rank);
+        assert(!strip.began && selected() == !(j % 2));
+        CGRect actual;
+        assert(frame(wins[selected()].ax, &actual));
+        assert(fabs(CGRectGetMidX(actual) - CGRectGetMidX(strip.area)) <= 2);
+        completion[j] = (now() - begin) / 1e6;
+        MSG(void, pool, "drain");
+    }
+    double busy = (double)(clock() - cpu) / CLOCKS_PER_SEC;
+    double seconds = (now() - start) / 1e9;
+    struct rusage usage;
+    getrusage(RUSAGE_SELF, &usage);
+    printf("Scroll %d steps, %.1f%% CPU, peak RSS %.2f MiB\n", steps, 100 * busy / seconds, usage.ru_maxrss / 1048576.);
+    for (int k = 0; k < 2; k++) {
+        double *v = k ? completion : handler;
+        qsort(v, steps, sizeof *v, compare);
+        printf("%s p50 %.2f p95 %.2f p99 %.2f ms\n", k ? "AX completion" : "command", v[29], v[56], v[59]);
+    }
+    for (int j = 0; j < 12; j++)
+        command(j % 2 ? "focus left" : "focus right");
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 1.5, false);
+    assert(selected() == 0 && !strip.pending && !strip.began && !windowMap.expires);
+    cpu = clock();
+    start = now();
+    CFRunLoopRunInMode(kCFRunLoopDefaultMode, 3, false);
+    busy = (double)(clock() - cpu) / CLOCKS_PER_SEC;
+    printf("Scroll idle CPU %.3f%%\n", 100 * busy / ((now() - start) / 1e9));
+    stripStop();
+    restore();
+    exit(0);
+}
 static void benchmark(pid_t pid) {
     validateFixture(pid);
     assert(startRecovery(stop));
@@ -313,10 +371,23 @@ static void benchmark(pid_t pid) {
     // Stay clear of the bottom edge where AppKit can trim a point from the frame.
     cfg.bottom = 2;
     menu();
-    profileFixture(pid);
+    if (!getenv("ORBIT_SCROLL_LATENCY"))
+        profileFixture(pid);
     observe(pid);
     pump();
-    assert(n == 3 && cfg.count == 4);
+    if (getenv("ORBIT_SCROLL_LATENCY") && (displayCount != 1 || n != fixtureCount())) {
+        fprintf(stderr, "Scroll needs an unlocked single display and readable AX frames (got %d of %d windows).\n", n,
+                fixtureCount());
+        restore();
+        exit(2);
+    }
+    assert(n == fixtureCount() && cfg.count == 4);
+    if (getenv("ORBIT_SCROLL_LATENCY")) {
+        recordFocus(0);
+        if (getenv("ORBIT_SCROLL_WINDOWS"))
+            scrollLoad();
+        benchmarkScroll();
+    }
     raiseWindow(0);
     pump();
     for (int i = 0; i < samples; i++) {

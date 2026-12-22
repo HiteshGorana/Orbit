@@ -93,6 +93,17 @@ static void countFree(void *p) {
 #endif
 #include <assert.h>
 #include <sys/wait.h>
+static int fixtureCount(void) {
+#ifdef LATENCY
+    const char *value = getenv("ORBIT_SCROLL_WINDOWS");
+    if (value && getenv("ORBIT_SCROLL_LATENCY")) {
+        int count = atoi(value);
+        assert(count == 1 || count == 3 || count == 5 || count == 10 || count == 20 || count == 50);
+        return count;
+    }
+#endif
+    return 3;
+}
 static void fixture(void) {
     ONE(BOOL, app, "setActivationPolicy:", long, 1);
     void (^createWindow)(int) = ^(int i) {
@@ -103,7 +114,7 @@ static void fixture(void) {
       ONE(void, win, "setAlphaValue:", double, 0.01);
       ONE(void, win, "orderFront:", id, NULL);
     };
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < fixtureCount(); i++)
         createWindow(i);
     signal(SIGUSR1, SIG_IGN);
     dispatch_source_t source =
@@ -450,7 +461,7 @@ int main(int argc, char **argv) {
     for (int i = 0; i < 50; i++) {
         usleep(100000);
         list = readAttr(target, kAXWindowsAttribute);
-        if (list && CFArrayGetCount(list) == 3)
+        if (list && CFArrayGetCount(list) == fixtureCount())
             break;
         if (list)
             CFRelease(list);
@@ -462,8 +473,13 @@ int main(int argc, char **argv) {
         return 1;
     }
     CGRect before[3];
+#ifndef LATENCY
     for (int i = 0; i < 3; i++)
         assert(frame(CFArrayGetValueAtIndex(list, i), &before[i]));
+#else
+    CFRelease(list);
+    CFRelease(target);
+#endif
     char pid[32];
     snprintf(pid, sizeof pid, "%d", child);
     pid_t manager;

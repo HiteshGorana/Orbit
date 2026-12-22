@@ -13,6 +13,15 @@ int space(const Config *c, const char *name) {
 }
 bool valid(const Config *c, const char *cmd) {
     const char *fixed[] = {"focus last",
+                           "scroll toggle",
+                           "scroll smart",
+                           "scroll center",
+                           "scroll off",
+                           "scroll width 33",
+                           "scroll width 50",
+                           "scroll width 60",
+                           "scroll width 75",
+                           "scroll width 100",
                            "fullscreen",
                            "undo",
                            "redo",

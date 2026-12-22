@@ -110,6 +110,8 @@ static bool updateSessionHold(unsigned reason, bool held) {
         return false;
     suspendWindowChecks(sessionLocked);
     if (sessionLocked)
+        hideWindowMap();
+    if (sessionLocked)
         updateTileOverlay(CGRectZero, false);
     return true;
 }

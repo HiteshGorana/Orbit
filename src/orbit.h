@@ -105,3 +105,17 @@ int recoveryWorker(void);
 bool remember(pid_t pid, CGWindowID id, CGRect frame);
 void discard(pid_t pid, CGWindowID id);
 extern AXError _AXUIElementGetWindow(AXUIElementRef element, CGWindowID *identifier);
+
+typedef struct {
+    uint32_t token;
+    pid_t pid;
+    bool visible, focused;
+} ScrollItem;
+extern void (*scrollMap)(const ScrollItem *, int);
+extern bool (*scrollMotion)(void);
+CFStringRef copyScrollTitle(uint32_t token);
+void scrollSelect(uint32_t source, uint32_t target);
+void scrollPan(double delta);
+int scrollRepeatLimit(const char *cmd);
+void scrollRepeat(const char *cmd, int repeat);
+int scrollMode(void);

@@ -2,6 +2,29 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
+## Scroll layout
+
+On one display with automatic tiling enabled, open the Workspace Switcher with **⌥ Space**.
+Browse to the workspace, then click **Scroll** or press **⌘ S** to cycle through Smart, Center and Off.
+Changes apply immediately to the workspace being previewed. Escape returns to the starting workspace.
+Off restores the workspace’s tiling tree. Connecting another display suspends Scroll.
+
+Smart moves the strip just enough to reveal the focused window. Center aligns its midpoint with
+the available area. New windows enter after the previous focus. Existing windows keep their widths.
+With the starter bindings, use **⌥ H/L** to focus, **⌥ ⇧ H/L** to reorder and **⌥ −/=** to
+resize. You can also drag a window edge. Hold **Option** while scrolling horizontally to pan.
+The foreground app can also receive this gesture.
+
+The map appears near the bottom when two or more tiled windows are present. Click an icon to
+focus, drag it onto another position to reorder, or hover for the title. The underline marks focus.
+Dim icons represent windows outside the display.
+
+For custom shortcuts, add unused keys to your existing `[mode.main.binding]` table. For example,
+`alt-ctrl-w = "scroll width 60"` sets the focused window to 60% of the available width.
+See [supported commands](../COMPATIBILITY.md#window-management) for all presets.
+Orbit saves the mode, position, focus, widths and order with the workspace session on clean exit.
+Restoration uses matching windows from the same running applications.
+
 ## Keyboard shortcuts
 
 In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the starter configuration. Your configuration determines which shortcuts work in automatic mode. [Manual tiling](#manual-tiling) temporarily takes over matching Control + Option shortcuts.

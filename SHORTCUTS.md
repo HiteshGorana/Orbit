@@ -12,6 +12,8 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 
 | Action | Shortcut |
 | --- | --- |
+| Cycle Scroll Smart / Center / Off in the Switcher on one display | `⌘ S` |
+| Pan the [Scroll layout](docs/window-management.md#scroll-layout) | `⌥` + horizontal scroll |
 | Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |

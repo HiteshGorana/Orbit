@@ -249,6 +249,61 @@ int main(int argc, char **argv) {
     assert(load("tests/fixtures/latency.toml", &cfg) && startRecovery(stop));
     observe(pid);
     geometry();
+    if (!strcmp(argv[1], "scroll")) {
+        assert(displayCount == 1);
+        CGRect original[3];
+        for (int i = 0; i < 3; i++)
+            original[i] = actual(i);
+        scrollMap = showWindowMap;
+        scrollMotion = uiMotionEnabled;
+        raiseWindow(0);
+        pump();
+        command("scroll smart");
+        for (int i = 0; i < 3; i++) {
+            command("scroll width 60");
+            if (i < 2)
+                command("focus right");
+            pump();
+            focused(i < 2 ? i + 1 : i);
+        }
+        command("scroll center");
+        command("focus left");
+        pump();
+        focused(1);
+        assert(fabs(CGRectGetMidX(actual(1)) - CGRectGetMidX(strip.area)) <= 2);
+        double offset = spaces[current].offset;
+        switchTo(1);
+        pump();
+        switchTo(0);
+        pump();
+        assert(fabs(spaces[current].offset - offset) < 1);
+        scrollMotion = noMotion;
+        for (int j = 0; j < 1000; j++) {
+            id pool = GET(CLS("NSAutoreleasePool"), "new");
+            if (!(j % 20))
+                used = 0;
+            command(j % 2 ? "focus left" : "focus right");
+            assert(selected() == (j % 2 ? 1 : 2));
+            if (j % 20 == 19)
+                CFRunLoopRunInMode(kCFRunLoopDefaultMode, .01, false);
+            MSG(void, pool, "drain");
+        }
+        pump();
+        focused(1);
+        command("move left");
+        pump();
+        assert(wins[1].rank == 1);
+        command("resize width -50");
+        pump();
+        assert(fabs(actual(1).size.width - wins[1].stripWidth) <= 2);
+        command("scroll off");
+        geometry();
+        for (int i = 0; i < 3; i++)
+            assert(CGRectEqualToRect(actual(i), original[i]));
+        printf("Scroll 1000 steps, focus failures %d\n", focusFailures);
+        restore();
+        return focusFailures != 0;
+    }
     if (!strcmp(argv[1], "terminate")) {
         MSG(void, app, "finishLaunching");
         raiseWindow(0);
