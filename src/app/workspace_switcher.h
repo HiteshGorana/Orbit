@@ -243,10 +243,8 @@ static void switcherClosePanel(bool restoreApp) {
     if (!sw.visible)
         return;
     sw.visible = false;
-    if (layoutPicker.visible) {
-        layoutPicker.visible = false;
-        ONE(void, layoutPicker.chrome.panel, "orderOut:", id, NULL);
-    }
+    if (layoutPicker.visible)
+        layoutHide();
     sw.openGen++;
     transitionCancel();
     if (sw.keyMonitor) {

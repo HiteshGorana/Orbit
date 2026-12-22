@@ -126,12 +126,14 @@ width cap of badge width − 8.
 
 ### Window Layout
 
-Use [layout_picker.h](src/app/layout_picker.h) for a 392 × 64 graphite glass toolbar with
-radius 16. Allow up to 64 extra points for names and truncate at the tail. Place the 24 point
-mark and 18 point semibold name left of a 30 point divider. Manual, Tiling, Smart and Center
-use 72 × 50 buttons with 4 point gaps and radius 10. Draw diagrams with 1 point strokes
-above 11 point medium labels. Keep the saved layout blue, underline a different keyboard
-choice and use ink .09 for hover.
+Use [layout_picker.h](src/app/layout_picker.h) for a 638 × 128 graphite glass toolbar with
+radius 26. Center the Orbit mark left of a 60 point divider. Render the vector at 48 points with
+`indicatorImageAtSize` to account for asset padding so the visible mark matches the 40 point diagrams.
+Expose the workspace name through accessibility. Manual, Tiling, Smart and Center
+use 124 × 104 buttons with 8 point gaps and radius 18. Draw diagrams with 2 point strokes
+above 17 point medium labels. Keep the saved layout blue and use ink .09 for hover. A different
+keyboard choice gets a crisp blue, violet and pink ring with a soft violet shadow and a 120 ms reveal.
+Reduce Motion displays the ring immediately.
 Hide the Switcher during handoff and preserve its query and selection. Only a click or Return
 commits. Disable changes while tiling is paused or multiple displays are attached.
 

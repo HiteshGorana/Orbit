@@ -41,13 +41,16 @@ static inline void uiDivider(id view, CGRect frame) {
     MSG(void, box, "release");
 }
 
-static inline id indicatorImage(void) {
-    // AppKit caches this vector image at the menu bar's backing scale.
+static inline id indicatorImageAtSize(double side) {
+    // Render at the destination size so AppKit caches the mark at the display's backing scale.
     return ((id (*)(id, SEL, CGSize, BOOL, BOOL (^)(CGRect)))objc_msgSend)(
-        (id)CLS("NSImage"), sel_registerName("imageWithSize:flipped:drawingHandler:"), CGSizeMake(14, 14), NO,
+        (id)CLS("NSImage"), sel_registerName("imageWithSize:flipped:drawingHandler:"), CGSizeMake(side, side), NO,
         ^BOOL(CGRect bounds) {
           (void)bounds;
           CGContextRef ctx = MSG(CGContextRef, GET(CLS("NSGraphicsContext"), "currentContext"), "CGContext");
+          CGFloat scale = side / 14.;
+          CGContextSaveGState(ctx);
+          CGContextScaleCTM(ctx, scale, scale);
           CGColorSpaceRef space = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
           const CGFloat fills[][8] = {
 #ifdef ORBIT_LOCAL
@@ -70,16 +73,19 @@ static inline id indicatorImage(void) {
               CGContextDrawLinearGradient(ctx, fill, r.origin, CGPointMake(r.origin.x, CGRectGetMaxY(r)), 0);
               CGContextRestoreGState(ctx);
               CGContextSetRGBStrokeColor(ctx, .08, .15, .25, .42);
-              CGContextSetLineWidth(ctx, .5);
+              CGContextSetLineWidth(ctx, .5 / scale);
               CGContextAddPath(ctx, tile);
               CGContextStrokePath(ctx);
               CGGradientRelease(fill);
               CGPathRelease(tile);
           }
           CGColorSpaceRelease(space);
+          CGContextRestoreGState(ctx);
           return YES;
         });
 }
+
+static inline id indicatorImage(void) { return indicatorImageAtSize(14.); }
 
 static inline void uiInstallEditMenu(void) {
     id app = GET(CLS("NSApplication"), "sharedApplication");
