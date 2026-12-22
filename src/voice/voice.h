@@ -14,6 +14,8 @@ extern void orbitVoiceAnalyzerCancel(uint64_t gen);
 enum {
     VoiceKeyFn = 63,
     VoiceKeyEsc = 53,
+    VoiceKeyReturn = 36,
+    VoiceKeyEnter = 76,
     VoiceTaskHintDictation = 1,
     VoiceMaxEmptyRollovers = 5,
 };
@@ -57,6 +59,9 @@ typedef struct {
     double currentW;
     double startW;
     double targetW;
+    double currentH;
+    double startH;
+    double targetH;
     double expandStart;
     double currentAlpha;
     double startAlpha;
@@ -136,30 +141,32 @@ static void voiceReleaseColorCache(void) {
     voice.hasColorCache = false;
 }
 
-static CGColorRef voiceRetainInk(double alpha) {
-    CGColorRef c = MSG(CGColorRef, uiInkColor(alpha), "CGColor");
-    return c ? CGColorRetain(c) : NULL;
+static CGColorRef voiceRetainSrgb(double r, double g, double b, double a) {
+    id c = ((id (*)(id, SEL, double, double, double, double))objc_msgSend)(
+        (id)CLS("NSColor"), sel_registerName("colorWithSRGBRed:green:blue:alpha:"), r, g, b, a);
+    CGColorRef cg = MSG(CGColorRef, c, "CGColor");
+    return cg ? CGColorRetain(cg) : NULL;
 }
 
 static void voiceRefreshColors(void) {
     if (!voice.fxView)
         return;
-    id appearance = GET(voice.panel, "effectiveAppearance");
-    void (^apply)(void) = ^{
-      voiceReleaseColorCache();
-      voice.barColor = voiceRetainInk(0.95);
-      voice.borderColor = voiceRetainInk(0.16);
-      voice.btnFillRest = voiceRetainInk(0.12);
-      voice.btnFillHover = voiceRetainInk(0.20);
-      voice.btnFillPress = voiceRetainInk(0.28);
-      voice.glyphColor = voiceRetainInk(0.90);
-      voice.hasColorCache = true;
-      ONE(void, GET(voice.fxView, "layer"), "setBorderColor:", CGColorRef, voice.borderColor);
-    };
-    if (appearance)
-        ONE(void, appearance, "performAsCurrentDrawingAppearance:", void (^)(void), apply);
-    else
-        apply();
+    voiceReleaseColorCache();
+    // Matte-black capsule with crisp off-white outline (appearance-independent).
+    CGColorRef bg = voiceRetainSrgb(0.04, 0.04, 0.04, 1.0);
+    voice.barColor = voiceRetainSrgb(0.96, 0.94, 0.89, 1.0);
+    voice.borderColor = voiceRetainSrgb(0.96, 0.94, 0.89, 1.0);
+    voice.btnFillRest = voiceRetainSrgb(0.28, 0.28, 0.28, 0.88);
+    voice.btnFillHover = voiceRetainSrgb(0.38, 0.38, 0.38, 0.92);
+    voice.btnFillPress = voiceRetainSrgb(0.48, 0.48, 0.48, 0.96);
+    voice.glyphColor = voiceRetainSrgb(0.96, 0.94, 0.89, 1.0);
+    voice.hasColorCache = true;
+    id layer = GET(voice.fxView, "layer");
+    if (bg) {
+        ONE(void, layer, "setBackgroundColor:", CGColorRef, bg);
+        CGColorRelease(bg);
+    }
+    ONE(void, layer, "setBorderColor:", CGColorRef, voice.borderColor);
     if (voice.waveView)
         ONE(void, voice.waveView, "setNeedsDisplay:", BOOL, YES);
     if (voice.cancelBtn)
@@ -215,14 +222,14 @@ static void voiceWaveDraw(id view, SEL cmd, CGRect dirty) {
     if (voice.dotsBlend > 0.01) {
         CGContextSaveGState(ctx);
         CGContextSetFillColorWithColor(ctx, voice.barColor);
-        static const CGFloat spacing = 9.0;
+        static const CGFloat spacing = 10.0;
         for (int i = 0; i < 3; i++) {
             double phase = voice.dotsPhase - i * 0.7;
             double wave = 0.5 + 0.5 * sin(phase);
-            double a = voice.dotsBlend * (0.32 + 0.68 * wave);
-            CGFloat d = 3.0 + 1.0 * (CGFloat)wave;
+            double a = voice.dotsBlend * (0.40 + 0.60 * wave);
+            CGFloat d = 3.8 + 0.8 * (CGFloat)wave;
             CGFloat cx = midX + (i - 1) * spacing;
-            CGFloat cy = midY + (CGFloat)(sin(phase) * 1.1);
+            CGFloat cy = midY;
             CGContextSetAlpha(ctx, a);
             CGContextFillEllipseInRect(ctx, CGRectMake(cx - d * 0.5, cy - d * 0.5, d, d));
         }
@@ -256,8 +263,8 @@ static void voiceButtonDraw(id view, SEL cmd, CGRect dirty) {
     CGContextSetLineCap(ctx, kCGLineCapRound);
     CGContextSetLineJoin(ctx, kCGLineJoinRound);
     if (isCancel) {
-        CGFloat r = 3.0;
-        CGContextSetLineWidth(ctx, 1.1);
+        CGFloat r = 3.5;
+        CGContextSetLineWidth(ctx, 1.5);
         CGContextBeginPath(ctx);
         CGContextMoveToPoint(ctx, cx - r, cy - r);
         CGContextAddLineToPoint(ctx, cx + r, cy + r);
@@ -265,11 +272,11 @@ static void voiceButtonDraw(id view, SEL cmd, CGRect dirty) {
         CGContextAddLineToPoint(ctx, cx + r, cy - r);
         CGContextStrokePath(ctx);
     } else {
-        CGContextSetLineWidth(ctx, 1.15);
+        CGContextSetLineWidth(ctx, 1.55);
         CGContextBeginPath(ctx);
-        CGContextMoveToPoint(ctx, cx - 3.5, cy - 0.1);
-        CGContextAddLineToPoint(ctx, cx - 1.1, cy - 2.6);
-        CGContextAddLineToPoint(ctx, cx + 3.6, cy + 2.6);
+        CGContextMoveToPoint(ctx, cx - 4.0, cy - 0.1);
+        CGContextAddLineToPoint(ctx, cx - 1.2, cy - 3.0);
+        CGContextAddLineToPoint(ctx, cx + 4.2, cy + 3.0);
         CGContextStrokePath(ctx);
     }
 }
@@ -353,16 +360,18 @@ static BOOL voiceButtonIsAccessibilityElement(id self, SEL cmd) {
     return YES;
 }
 
-static void voiceApplyGeometry(double width) {
+static void voiceApplyGeometry(double width, double height) {
     voice.currentW = width;
-    double x = floor(voice.screenCenterX - width * 0.5);
-    double y = floor(voice.screenBottomY);
-    CGRect frame = CGRectMake(x, y, width, VOICE_CAPSULE_H);
-    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(voice.panel, sel_registerName("setFrame:display:"), frame, NO);
-    ONE(void, voice.fxView, "setFrame:", CGRect, CGRectMake(0, 0, width, VOICE_CAPSULE_H));
+    voice.currentH = height;
+    double x = round(voice.screenCenterX - width * 0.5);
+    double y = round(voice.screenBottomY);
+    CGRect frame = CGRectMake(x, y, width, height);
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(voice.panel, sel_registerName("setFrame:display:"), frame, YES);
+    ONE(void, voice.fxView, "setFrame:", CGRect, CGRectMake(0, 0, width, height));
+    ONE(void, GET(voice.fxView, "layer"), "setCornerRadius:", double, height * 0.5);
     double waveX = (width - VOICE_WAVEFORM_W) * 0.5;
-    ONE(void, voice.waveView, "setFrame:", CGRect, CGRectMake(waveX, 0, VOICE_WAVEFORM_W, VOICE_CAPSULE_H));
-    double btnY = (VOICE_CAPSULE_H - VOICE_BTN_SIZE) * 0.5;
+    ONE(void, voice.waveView, "setFrame:", CGRect, CGRectMake(waveX, 0, VOICE_WAVEFORM_W, height));
+    double btnY = (height - VOICE_BTN_SIZE) * 0.5;
     ONE(void, voice.cancelBtn, "setFrame:", CGRect, CGRectMake(VOICE_BTN_INSET, btnY, VOICE_BTN_SIZE, VOICE_BTN_SIZE));
     ONE(void, voice.confirmBtn, "setFrame:", CGRect,
         CGRectMake(width - VOICE_BTN_INSET - VOICE_BTN_SIZE, btnY, VOICE_BTN_SIZE, VOICE_BTN_SIZE));
@@ -437,8 +446,11 @@ static void voiceEnsurePanel(void) {
     ONE(void, panel, "setIgnoresMouseEvents:", BOOL, NO);
     ONE(void, panel, "setAlphaValue:", double, 0.0);
 
-    id fx = newGlassView(frame, UIPopover, BehindWindow, VOICE_CAPSULE_RADIUS);
-    ONE(void, GET(fx, "layer"), "setBorderWidth:", double, 0.5);
+    id fx = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, frame);
+    ONE(void, fx, "setWantsLayer:", BOOL, YES);
+    ONE(void, GET(fx, "layer"), "setCornerRadius:", double, VOICE_COMPACT_H * 0.5);
+    ONE(void, GET(fx, "layer"), "setMasksToBounds:", BOOL, YES);
+    ONE(void, GET(fx, "layer"), "setBorderWidth:", double, 1.5);
     ONE(void, panel, "setContentView:", id, fx);
 
     Class waveCls = CLS("OrbitVoiceWaveView");
@@ -488,7 +500,7 @@ static void voiceEnsurePanel(void) {
     ONE(void, confirmBtn, "setWantsLayer:", BOOL, YES);
     ONE(void, confirmBtn, "setHidden:", BOOL, YES);
     ONE(void, confirmBtn, "setAlphaValue:", double, 0.0);
-    ONE(void, confirmBtn, "setToolTip:", id, STR("Finish and insert (Fn)"));
+    ONE(void, confirmBtn, "setToolTip:", id, STR("Finish and insert (Return or Fn)"));
     ONE(void, confirmBtn, "setAccessibilityLabel:", id, STR("Finish and insert text"));
     ONE(void, confirmBtn, "setAccessibilityRole:", id, STR("AXButton"));
     ONE(void, fx, "addSubview:", id, confirmBtn);
@@ -504,6 +516,7 @@ static void voiceEnsurePanel(void) {
     voice.cancelBtn = cancelBtn;
     voice.confirmBtn = confirmBtn;
     voice.currentW = VOICE_COMPACT_W;
+    voice.currentH = VOICE_COMPACT_H;
     voiceRefreshColors();
 }
 
@@ -552,23 +565,46 @@ static void voiceTimerTick(void) {
         }
     }
 
-    // Width expansion from center (180 ms) + natural control fade
-    if (voice.currentW != voice.targetW || voice.btnAlpha != voice.btnTargetAlpha) {
+    // Width & height transition from center (180 ms), fading controls out before contracting.
+    if (voice.currentW != voice.targetW || voice.currentH != voice.targetH || voice.btnAlpha != voice.btnTargetAlpha) {
         if (!motion) {
-            voiceApplyGeometry(voice.targetW);
+            voiceApplyGeometry(voice.targetW, voice.targetH);
             voice.btnAlpha = voice.btnTargetAlpha;
         } else {
             double t = (now - voice.expandStart) / VOICE_EXPAND_SEC;
-            double e = voiceEaseOutCubic(t);
-            double w = voice.startW + (voice.targetW - voice.startW) * e;
-            if (t >= 1.0)
-                w = voice.targetW;
-            voiceApplyGeometry(w);
-            double bt = voice.btnTargetAlpha > voice.btnStartAlpha ? fmax(0.0, (t - 0.18) / 0.82) : t * 1.4;
-            if (bt > 1.0)
-                bt = 1.0;
-            double ba = voice.btnStartAlpha + (voice.btnTargetAlpha - voice.btnStartAlpha) * bt;
-            voice.btnAlpha = ba;
+            if (t > 1.0)
+                t = 1.0;
+            bool shrinking = voice.targetW < voice.startW && voice.btnStartAlpha > 0.0;
+            if (shrinking) {
+                // Phase 1: fade buttons completely out before shrinking capsule width.
+                double bt = t / 0.32;
+                if (bt > 1.0)
+                    bt = 1.0;
+                voice.btnAlpha = voice.btnStartAlpha * (1.0 - bt);
+                double st = fmax(0.0, (t - 0.32) / 0.68);
+                double e = voiceEaseOutCubic(st);
+                double w = voice.startW + (voice.targetW - voice.startW) * e;
+                double h = voice.startH + (voice.targetH - voice.startH) * e;
+                if (t >= 1.0) {
+                    w = voice.targetW;
+                    h = voice.targetH;
+                    voice.btnAlpha = voice.btnTargetAlpha;
+                }
+                voiceApplyGeometry(w, h);
+            } else {
+                double e = voiceEaseOutCubic(t);
+                double w = voice.startW + (voice.targetW - voice.startW) * e;
+                double h = voice.startH + (voice.targetH - voice.startH) * e;
+                if (t >= 1.0) {
+                    w = voice.targetW;
+                    h = voice.targetH;
+                }
+                voiceApplyGeometry(w, h);
+                double bt = voice.btnTargetAlpha > voice.btnStartAlpha ? fmax(0.0, (t - 0.28) / 0.72) : t * 1.4;
+                if (bt > 1.0)
+                    bt = 1.0;
+                voice.btnAlpha = voice.btnStartAlpha + (voice.btnTargetAlpha - voice.btnStartAlpha) * bt;
+            }
         }
     }
     voiceApplyAlpha(voice.currentAlpha, voice.btnAlpha);
@@ -576,11 +612,15 @@ static void voiceTimerTick(void) {
     // Waveform / transcribing dots
     double targetDots = voice.machine.state == VoiceTranscribing ? 1.0 : 0.0;
     if (voice.dotsBlend != targetDots) {
-        double step = dt / 0.120;
-        if (targetDots > voice.dotsBlend)
-            voice.dotsBlend = fmin(1.0, voice.dotsBlend + step);
-        else
-            voice.dotsBlend = fmax(0.0, voice.dotsBlend - step);
+        if (!motion) {
+            voice.dotsBlend = targetDots;
+        } else {
+            double step = dt / 0.120;
+            if (targetDots > voice.dotsBlend)
+                voice.dotsBlend = fmin(1.0, voice.dotsBlend + step);
+            else
+                voice.dotsBlend = fmax(0.0, voice.dotsBlend - step);
+        }
     }
 
     bool waveDirty = voice.dotsBlend != voice.lastDrawnDotsBlend;
@@ -642,16 +682,18 @@ static void voiceAnimateFade(double targetAlpha) {
         voiceApplyAlpha(targetAlpha, voice.btnAlpha);
 }
 
-static void voiceAnimateWidth(double targetW, double targetBtnAlpha) {
+static void voiceAnimateSize(double targetW, double targetH, double targetBtnAlpha) {
     double now = voiceNow();
     voice.motionEnabled = uiMotionEnabled();
     voice.startW = voice.currentW;
     voice.targetW = targetW;
+    voice.startH = voice.currentH;
+    voice.targetH = targetH;
     voice.btnStartAlpha = voice.btnAlpha;
     voice.btnTargetAlpha = targetBtnAlpha;
     voice.expandStart = now;
     if (!voice.motionEnabled) {
-        voiceApplyGeometry(targetW);
+        voiceApplyGeometry(targetW, targetH);
         voiceApplyAlpha(voice.currentAlpha, targetBtnAlpha);
     }
 }
@@ -674,10 +716,12 @@ static void voiceShowCapsule(bool expanded) {
     voice.appliedBtnAlpha = -1.0;
     voice.appliedBtnsShown = expanded;
     double w = expanded ? VOICE_EXPANDED_W : VOICE_COMPACT_W;
+    double h = expanded ? VOICE_EXPANDED_H : VOICE_COMPACT_H;
     double ba = expanded ? 1.0 : 0.0;
     voice.startW = voice.targetW = w;
+    voice.startH = voice.targetH = h;
     voice.btnStartAlpha = voice.btnTargetAlpha = ba;
-    voiceApplyGeometry(w);
+    voiceApplyGeometry(w, h);
     ONE(void, voice.cancelBtn, "setHidden:", BOOL, !expanded);
     ONE(void, voice.confirmBtn, "setHidden:", BOOL, !expanded);
     voiceApplyAlpha(0.0, ba);
@@ -1227,7 +1271,7 @@ static void voiceBeginTranscribe(void) {
     uint64_t gen = voice.sessionGen;
     bool useAnalyzer = voice.usingAnalyzer;
     voice.recording = false;
-    voiceAnimateWidth(VOICE_COMPACT_W, 0.0);
+    voiceAnimateSize(VOICE_PROCESS_W, VOICE_PROCESS_H, 0.0);
     voiceStartTimer();
 
     // Drain the tail audio buffer (~200 ms) before stopping mic and ending the request
@@ -1270,10 +1314,12 @@ static void voiceDispatchAction(VoiceAction action) {
         break;
     }
     case VoiceActExpandHandsFree:
-        voiceAnimateWidth(VOICE_EXPANDED_W, 1.0);
+        voiceAnimateSize(VOICE_EXPANDED_W, VOICE_EXPANDED_H, 1.0);
         voiceStartTimer();
         break;
     case VoiceActTranscribe:
+        voiceAnimateSize(VOICE_PROCESS_W, VOICE_PROCESS_H, 0.0);
+        voiceStartTimer();
         voiceBeginTranscribe();
         break;
     case VoiceActCancel: {
@@ -1311,6 +1357,14 @@ static CGEventRef voiceEventCallback(CGEventTapProxy proxy, CGEventType type, CG
             return event;
         dispatch_async(dispatch_get_main_queue(), ^{
           voiceCancelNow();
+        });
+        return NULL;
+    }
+    if (type == kCGEventKeyDown && (keyCode == VoiceKeyReturn || keyCode == VoiceKeyEnter)) {
+        if (voice.machine.state != VoiceHandsFree)
+            return event;
+        dispatch_async(dispatch_get_main_queue(), ^{
+          voiceFinishNow();
         });
         return NULL;
     }

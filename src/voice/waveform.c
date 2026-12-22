@@ -12,8 +12,8 @@ void voiceWaveformReset(VoiceWaveform *wf) {
     if (!wf)
         return;
     memset(wf, 0, sizeof *wf);
-    wf->noiseFloor = 0.008f;
-    wf->peakRef = 0.08f;
+    wf->noiseFloor = 0.002f;
+    wf->peakRef = 0.035f;
     wf->lastDt = -1.0;
 }
 
@@ -51,41 +51,41 @@ void voiceWaveformPushRms(VoiceWaveform *wf, float rms) {
 
 static float normalizeRms(VoiceWaveform *wf, float rms, double dt) {
     // Track ambient floor slowly upward during steady sound and faster downward in quiet.
-    float floorTarget = rms < wf->noiseFloor ? rms : wf->noiseFloor + 0.002f;
-    if (floorTarget < 0.004f)
-        floorTarget = 0.004f;
-    if (floorTarget > 0.06f)
-        floorTarget = 0.06f;
-    float floorAlpha = (float)(1.0 - exp(-dt / (rms < wf->noiseFloor ? 0.35 : 2.0)));
+    float floorTarget = rms < wf->noiseFloor ? rms : wf->noiseFloor + 0.001f;
+    if (floorTarget < 0.001f)
+        floorTarget = 0.001f;
+    if (floorTarget > 0.03f)
+        floorTarget = 0.03f;
+    float floorAlpha = (float)(1.0 - exp(-dt / (rms < wf->noiseFloor ? 0.30 : 2.0)));
     wf->noiseFloor += (floorTarget - wf->noiseFloor) * floorAlpha;
 
-    // Noise gate: suppress low-level room tone completely so silence settles to dots.
-    float gate = wf->noiseFloor * 1.9f;
-    if (gate < 0.012f)
-        gate = 0.012f;
+    // Noise gate: suppress low room tone so silence settles cleanly to dots without eating quiet speech.
+    float gate = wf->noiseFloor * 2.0f;
+    if (gate < 0.005f)
+        gate = 0.005f;
     float gated = rms > gate ? (rms - gate) : 0.0f;
 
-    // Adaptive RMS peak reference so quiet and loud speakers both span 2-14 pt naturally.
+    // Adaptive RMS peak reference so quiet built-in mics and loud external mics both animate cleanly.
     if (gated > wf->peakRef) {
-        float upAlpha = (float)(1.0 - exp(-dt / 0.10));
+        float upAlpha = (float)(1.0 - exp(-dt / 0.04));
         wf->peakRef += (gated - wf->peakRef) * upAlpha;
     } else {
-        float downAlpha = (float)(1.0 - exp(-dt / 1.8));
-        float target = wf->peakRef * 0.995f;
-        if (target < 0.07f)
-            target = 0.07f;
+        float downAlpha = (float)(1.0 - exp(-dt / 1.2));
+        float target = wf->peakRef * 0.990f;
+        if (target < 0.030f)
+            target = 0.030f;
         wf->peakRef += (target - wf->peakRef) * downAlpha;
     }
-    if (wf->peakRef < 0.07f)
-        wf->peakRef = 0.07f;
+    if (wf->peakRef < 0.030f)
+        wf->peakRef = 0.030f;
 
     if (gated <= 0.0f)
         return 0.0f;
-    // Mild curve keeps quiet syllables visible without clipping loud peaks.
+    // Perceptual curve keeps quiet speech clearly visible while preserving loud peaks and valleys.
     float norm = gated / wf->peakRef;
     if (norm > 1.0f)
         norm = 1.0f;
-    return clamp01(powf(norm, 0.72f));
+    return clamp01(powf(norm, 0.65f));
 }
 
 void voiceWaveformStep(VoiceWaveform *wf, double dt) {
@@ -118,7 +118,7 @@ void voiceWaveformStep(VoiceWaveform *wf, double dt) {
 
         for (int s = 0; s < shifts; s++) {
             memmove(&wf->history[0], &wf->history[1], (VoiceBarCount - 1) * sizeof wf->history[0]);
-            wf->history[VoiceBarCount - 1] = (s == 0) ? level : level * 0.85f;
+            wf->history[VoiceBarCount - 1] = (s == 0) ? level : level * 0.75f;
         }
         if (level > 0.0f)
             anyNonZero = true;
@@ -155,7 +155,11 @@ void voiceWaveformStep(VoiceWaveform *wf, double dt) {
 float voiceBarHeight(const VoiceWaveform *wf, int index) {
     if (!wf || index < 0 || index >= VoiceBarCount)
         return (float)VOICE_BAR_MIN_H;
-    return (float)(VOICE_BAR_MIN_H + (VOICE_BAR_MAX_H - VOICE_BAR_MIN_H) * clamp01(wf->display[index]));
+    float center = (float)(VoiceBarCount - 1) * 0.5f;
+    float dist = center > 0.0f ? fabsf((float)index - center) / center : 0.0f;
+    // Gentle symmetric envelope prevents all bars from saturating to equal height during sustained speech.
+    float taper = 0.62f + 0.38f * (1.0f - dist * dist);
+    return (float)(VOICE_BAR_MIN_H + (VOICE_BAR_MAX_H - VOICE_BAR_MIN_H) * clamp01(wf->display[index] * taper));
 }
 
 float voiceWaveformMaxDisplay(const VoiceWaveform *wf) {
