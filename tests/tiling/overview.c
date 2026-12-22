@@ -511,6 +511,40 @@ static void checkScratchpad(id entries) {
     assert(!unlink(path) && !rmdir(folder) && !rmdir(support) && !rmdir(library) && !rmdir(home));
 }
 
+static void captureRulesView(const char *name, bool dark) {
+    const char *dir = getenv("ORBIT_RULES_CAPTURE");
+    if (!dir || !*dir)
+        return;
+    id ap = ONE(id, CLS("NSAppearance"), "appearanceNamed:", id,
+                STR(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+    ONE(void, rulesUI.panel.panel, "setAppearance:", id, ap);
+    ONE(void, rulesUI.panel.fxView, "setAppearance:", id, ap);
+    refreshOrbitPanel(rulesUI.panel);
+    if (rulesUI.page == RulesEditor)
+        ruleChips();
+    else if (rulesUI.page == RulesList || rulesUI.page == RulesPicker || rulesUI.page == RulesTest) {
+        long sel = MSG(long, rulesUI.table, "selectedRow");
+        MSG(void, rulesUI.table, "reloadData");
+        if (sel >= 0)
+            selectRuleRow(sel);
+    }
+    id view = rulesUI.panel.fxView;
+    CGRect bounds = rect(view, "bounds");
+    MSG(void, view, "display");
+    id rep = ONE(id, view, "bitmapImageRepForCachingDisplayInRect:", CGRect, bounds);
+    assert(rep);
+    ((void (*)(id, SEL, CGRect, id))objc_msgSend)(view, sel_registerName("cacheDisplayInRect:toBitmapImageRep:"),
+                                                  bounds, rep);
+    id data =
+        ((id (*)(id, SEL, unsigned long, id))objc_msgSend)(rep, sel_registerName("representationUsingType:properties:"),
+                                                           4, MSG(id, CLS("NSDictionary"), "dictionary"));
+    assert(data);
+    char out[512];
+    snprintf(out, sizeof out, "%s/%s_%s.png", dir, name, dark ? "dark" : "light");
+    assert(((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out),
+                                                       YES));
+}
+
 static void checkRuleEditor(id entries) {
     char tmp[] = "build/rule-ui.XXXXXX";
     int fd = mkstemp(tmp);
@@ -526,8 +560,13 @@ static void checkRuleEditor(id entries) {
     assert(ONE(id, entries, "itemWithTitle:", id, STR("Application Rules")));
     openRules(false);
     id panel = rulesUI.panel.panel;
+    assert(rect(panel, "frame").size.width == 640);
     assert(rulesUI.page == RulesPicker && !MSG(BOOL, rulesUI.browse, "isHidden") && !GET(panel, "attachedSheet"));
     assert(MSG(long, rulesUI.panel.fxView, "material") == UIPopover);
+    assert(rulesUI.rows && MSG(long, rulesUI.table, "selectedRow") == 0);
+    assert(MSG(BOOL, rulesUI.message, "isHidden"));
+    captureRulesView("rules_picker", true);
+    captureRulesView("rules_picker", false);
     ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR("com.orbit.no-such-app.98321"));
     filterRuleApps();
     assert(!rulesUI.rows && !MSG(BOOL, rulesUI.browse, "isHidden"));
@@ -542,6 +581,8 @@ static void checkRuleEditor(id entries) {
     selectRuleRow(0);
     assert(handleRuleKey(kVK_Return, 0) && rulesUI.page == RulesEditor);
     assert(!strcmp(rulesUI.draft.workspace, cfg.names[current]));
+    captureRulesView("rules_new", true);
+    captureRulesView("rules_new", false);
     assert(handleRuleKey(kVK_Escape, 0));
     editRule(0, (WindowRule){.app = "com.apple.Terminal", .workspace = "dev", .layout = "tiling"}, "Example");
     assert(rulesUI.page == RulesEditor && rulesUI.custom && !GET(panel, "attachedSheet"));
@@ -566,26 +607,69 @@ static void checkRuleEditor(id entries) {
     assert(rulesUI.page == RulesEditor && !readRuleDraft(&draft) && !strcmp(draft.workspace, "3"));
     ONE(void, rulesUI.disclosure, "performClick:", id, NULL);
     assert(!MSG(BOOL, rulesUI.title, "isHidden") && !handleRuleKey(kVK_ANSI_9, 0));
-    assert(handleRuleKey(kVK_Return, 0));
+    captureRulesView("rules_edit", true);
+    captureRulesView("rules_edit", false);
+    // Cmd+S saves rule
+    assert(handleRuleKey(kVK_ANSI_S, 1UL << 20));
     assert(cfg.ruleCount == 1 && rulesUI.rows == 1 && !strcmp(cfg.rules[0].title, "Example"));
     assert(selectedRule() == 0 && rulesUI.page == RulesList);
     assert(ONE(BOOL, GET(rulesUI.panel.hintLabel, "stringValue"), "hasPrefix:", id, STR("Rule saved")));
+    // Verify editing an existing rule shows "Edit Rule" and "Esc Cancel"
+    editRule(0, cfg.rules[0], "");
+    assert(!strcmp(MSG(const char *, GET(rulesUI.headerTitle, "stringValue"), "UTF8String"), "Edit Rule"));
+    assert(!strcmp(MSG(const char *, GET(rulesUI.panel.hintLabel, "stringValue"), "UTF8String"), "Esc Cancel"));
+    captureRulesView("rules_edit", true);
+    captureRulesView("rules_edit", false);
+    assert(handleRuleKey(kVK_Escape, 0));
+    // Verify duplicate conflict warning blocks save while preserving Esc Back
+    editRule(1, cfg.rules[0], "");
+    assert(!MSG(BOOL, rulesUI.save, "isEnabled") && !MSG(BOOL, rulesUI.conflict, "isHidden"));
+    assert(!strcmp(MSG(const char *, GET(rulesUI.panel.hintLabel, "stringValue"), "UTF8String"), "Esc Back"));
+    captureRulesView("rules_conflict", true);
+    captureRulesView("rules_conflict", false);
+    assert(handleRuleKey(kVK_Escape, 0) && cfg.ruleCount == 1);
+    // Add two more realistic rules to verify library & dynamic sizing
+    WindowRule extras[3] = {
+        cfg.rules[0],
+        {.app = "com.apple.finder", .workspace = "1", .layout = "floating"},
+        {.app = "com.apple.Safari", .workspace = "2", .layout = ""},
+    };
+    assert(!saveWindowRules(tmp, &cfg, extras, 3));
+    refreshRules(0);
+    assert(rulesUI.rows == 3);
+    captureRulesView("rules_library", true);
+    captureRulesView("rules_library", false);
+    // Verify workspace search matches workspace field
+    ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR("2"));
+    refreshRules(-1);
+    assert(rulesUI.rows == 1 && rulesUI.visibleRules[0] == 2);
+    ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR(""));
+    refreshRules(0);
+    // Verify Test Rule compact aligned summary
+    runTestRule(0);
+    assert(rulesUI.page == RulesTest);
+    assert(ONE(BOOL, GET(rulesUI.message, "stringValue"), "containsString:", id, STR("Condition")));
+    assert(ONE(BOOL, GET(rulesUI.message, "stringValue"), "containsString:", id, STR("Behavior")));
+    captureRulesView("rules_test", true);
+    captureRulesView("rules_test", false);
+    assert(handleRuleKey(kVK_Escape, 0) && rulesUI.page == RulesList);
+    // Verify disabled state styling
+    changeRules(NULL, sel_registerName("toggleSelectedRule:"), NULL);
+    assert(cfg.rules[0].disabled);
+    captureRulesView("rules_disabled", true);
+    captureRulesView("rules_disabled", false);
     assert(handleRuleKey(kVK_ANSI_N, 1UL << 20));
     assert(ONE(BOOL, rulesUI.ruledPaths, "containsObject:", id, GET(ruleURL(STR("com.apple.Terminal")), "path")));
     assert(handleRuleKey(kVK_Escape, 0));
-    assert(handleRuleKey(kVK_ANSI_D, 1UL << 20) && rulesUI.page == RulesEditor && rulesUI.editing == 1);
-    assert(handleRuleKey(kVK_Escape, 0) && cfg.ruleCount == 1);
+    assert(handleRuleKey(kVK_ANSI_D, 1UL << 20) && rulesUI.page == RulesEditor && rulesUI.editing == 3);
+    assert(handleRuleKey(kVK_Escape, 0) && cfg.ruleCount == 3);
     assert(handleRuleKey(kVK_Delete, 1UL << 20) && rulesUI.deleting == 0);
-    assert(handleRuleKey(kVK_Escape, 0) && cfg.ruleCount == 1);
+    assert(handleRuleKey(kVK_Escape, 0) && cfg.ruleCount == 3);
     ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR("no such application"));
     refreshRules(-1);
     assert(!rulesUI.rows && rulesUI.page == RulesList);
     ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR(""));
     refreshRules(0);
-    id view = ruleRow(NULL, NULL, NULL, NULL, 0);
-    id toggle = GET(GET(view, "subviews"), "lastObject");
-    changeRules(NULL, sel_registerName("toggleRule:"), toggle);
-    assert(cfg.rules[0].disabled);
     assert(!saveWindowRules(tmp, &cfg, NULL, 0));
     refreshRules(-1);
     assert(rulesUI.page == RulesPicker);

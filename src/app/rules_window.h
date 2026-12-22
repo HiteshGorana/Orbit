@@ -1,21 +1,21 @@
 #pragma once
 
-enum RulePage { RulesList, RulesPicker, RulesEditor };
-enum { RulesBody = 206 };
+enum RulePage { RulesList, RulesPicker, RulesEditor, RulesTest };
+enum { RulesW = 640, RulesHeaderH = 42, RulesRowH = 40, RulesVisibleRows = 6, RulesFootH = 34, RulesEditorBody = 216 };
 static id ruleShortcut;
 static struct {
     OrbitPanel panel;
     enum RulePage page;
-    id scroll, save, back, replace, table, list, editor, toolbar, message, reveal, monitor, left, right, remove,
-        duplicate, edit;
-    id icon, name, bundle, workspace, title, advanced, disclosure, chips[9], layout[3], plus, any;
-    id apps, matches, directory, browse, ruledPaths;
+    id scroll, save, back, replace, table, list, editor, message, reveal, monitor, plusBtn, moreBtn, headerTitle;
+    id icon, name, bundle, workspace, title, titleMode, advanced, disclosure, anyWs, chips[9], layout[3], plus, any, conflict;
+    id apps, matches, directory, browse, ruledPaths, frontPath, testRows;
     unsigned long running;
     bool visible, replacing, installed, custom;
-    int lastSelection, visibleRules[64], rows, editing, deleting, layoutIndex;
+    int lastSelection, visibleRules[64], rows, editing, deleting, layoutIndex, testCount, testRuleIdx;
     WindowRule draft, original[64];
     int originalCount;
 } rulesUI;
+
 static id rulesTarget(void) { return GET(app, "delegate"); }
 static id rulesWorkspace(void) { return GET(CLS("NSWorkspace"), "sharedWorkspace"); }
 static id ruleURL(id bundle) { return ONE(id, rulesWorkspace(), "URLForApplicationWithBundleIdentifier:", id, bundle); }
@@ -47,25 +47,6 @@ static id ruleView(const char *name, id parent, CGRect r) {
     MSG(void, v, "release");
     return v;
 }
-static void ruleHint(const char *text) {
-    id hint = rulesUI.panel.hintLabel;
-    ONE(void, hint, "setStringValue:", id, STR(text));
-    ONE(void, hint, "setToolTip:", id, STR(text));
-    // Center the visible text groups, including the clickable footer actions.
-    bool save = !MSG(BOOL, rulesUI.save, "isHidden"), back = !MSG(BOOL, rulesUI.back, "isHidden");
-    double gap = 18, saveWidth = 60, backWidth = 44;
-    double actions = (save ? saveWidth + gap : 0) + (back ? backWidth + gap : 0);
-    double width = fmin(ceil(MSG(CGSize, GET(hint, "cell"), "cellSize").width), SwW - 24 - actions);
-    double x = round((SwW - width - actions) / 2);
-    ONE(void, hint, "setFrame:", CGRect, CGRectMake(x, 8, width, 15));
-    x += width + gap;
-    if (save) {
-        ONE(void, rulesUI.save, "setFrame:", CGRect, CGRectMake(x - 6, 3, saveWidth + 12, 26));
-        x += saveWidth + gap;
-    }
-    if (back)
-        ONE(void, rulesUI.back, "setFrame:", CGRect, CGRectMake(x - 6, 3, backWidth + 12, 26));
-}
 static void ruleAction(id v, const char *action) {
     ONE(void, v, "setTarget:", id, rulesTarget());
     ONE(void, v, "setAction:", SEL, sel_registerName(action));
@@ -88,6 +69,81 @@ static id ruleSymbol(id parent, CGRect frame, const char *name, const char *labe
     ONE(void, b, "setAccessibilityLabel:", id, STR(label));
     return b;
 }
+static double rulesBodyHeight(void) {
+    if (rulesUI.page == RulesEditor)
+        return RulesEditorBody;
+    int count = rulesUI.page == RulesTest ? rulesUI.testCount : rulesUI.rows;
+    int visible = count < 1 ? 1 : count < RulesVisibleRows ? count : RulesVisibleRows;
+    double listH = visible * RulesRowH + 8.;
+    if (rulesUI.page == RulesPicker) {
+        bool showMsg = rulesUI.directory != NULL || rulesUI.rows == 0;
+        return (showMsg ? 26. : 0.) + listH + (rulesUI.directory ? 0. : 38.);
+    }
+    if (rulesUI.page == RulesTest)
+        return 76. + (rulesUI.testCount ? listH : 32.);
+    return rulesUI.rows ? listH : 76.;
+}
+static void layoutRulesPanel(void) {
+    OrbitPanel p = rulesUI.panel;
+    if (!p.panel || !p.fxView)
+        return;
+    double bodyH = rulesBodyHeight();
+    double h = RulesHeaderH + bodyH + RulesFootH;
+    CGRect cur = rect(p.panel, "frame");
+    double top = CGRectGetMaxY(cur);
+    double y = top - h;
+    CGRect vis = clipVisibleFrameFor(CGPointMake(CGRectGetMidX(cur), top));
+    if (!CGRectIsEmpty(vis)) {
+        if (y < CGRectGetMinY(vis) + 8)
+            y = CGRectGetMinY(vis) + 8;
+        if (y + h > CGRectGetMaxY(vis) - 8)
+            y = CGRectGetMaxY(vis) - h - 8;
+    }
+    CGRect f = CGRectMake(cur.origin.x, round(y), RulesW, h);
+    if (!CGRectEqualToRect(cur, f))
+        ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(p.panel, sel_registerName("setFrame:display:"), f,
+                                                        rulesUI.visible);
+    ONE(void, p.fxView, "setFrame:", CGRect, CGRectMake(0, 0, RulesW, h));
+    ONE(void, p.searchIcon, "setFrame:", CGRect, CGRectMake(14, h - RulesHeaderH + 12, 18, 18));
+    ONE(void, p.headerPipe, "setFrame:", CGRect, CGRectMake(40, h - RulesHeaderH + 13, 1, 16));
+    ONE(void, p.searchField, "setFrame:", CGRect, CGRectMake(48, h - RulesHeaderH + 10, RulesW - 110, 22));
+    ONE(void, rulesUI.plusBtn, "setFrame:", CGRect, CGRectMake(RulesW - 58, h - RulesHeaderH + 10, 22, 22));
+    ONE(void, p.closeBtn, "setFrame:", CGRect, CGRectMake(RulesW - 32, h - RulesHeaderH + 10, 22, 22));
+    ONE(void, p.headerSep, "setFrame:", CGRect, CGRectMake(0, h - RulesHeaderH, RulesW, 1));
+    ONE(void, rulesUI.back, "setFrame:", CGRect, CGRectMake(46, h - RulesHeaderH + 10, 22, 22));
+    ONE(void, rulesUI.headerTitle, "setFrame:", CGRect, CGRectMake(70, h - RulesHeaderH + 10, RulesW - 108, 22));
+    ONE(void, p.listView, "setFrame:", CGRect, CGRectMake(0, RulesFootH, RulesW, bodyH));
+    ONE(void, p.footSep, "setFrame:", CGRect, CGRectMake(0, RulesFootH, RulesW, 1));
+    ONE(void, rulesUI.list, "setFrame:", CGRect, CGRectMake(0, 0, RulesW, bodyH));
+    ONE(void, rulesUI.editor, "setFrame:", CGRect, CGRectMake(0, 0, RulesW, bodyH));
+    bool hasMsg = (rulesUI.page == RulesPicker && (rulesUI.directory != NULL || rulesUI.rows == 0)) ||
+                  rulesUI.page == RulesTest;
+    ONE(void, rulesUI.message, "setHidden:", BOOL, !hasMsg);
+    if (hasMsg) {
+        double msgH = rulesUI.page == RulesTest ? bodyH - 18. : 18.;
+        ONE(void, rulesUI.message, "setFrame:", CGRect, CGRectMake(20, bodyH - msgH - 8., RulesW - 40, msgH));
+    }
+    ONE(void, rulesUI.reveal, "setHidden:", BOOL, YES);
+    double browseH = (rulesUI.page == RulesPicker && !rulesUI.directory) ? 38. : 0.;
+    if (browseH)
+        ONE(void, rulesUI.browse, "setFrame:", CGRect, CGRectMake(16, 4, RulesW - 32, 30));
+    double msgPad = rulesUI.page == RulesTest ? 76. : hasMsg ? 26. : 0.;
+    ONE(void, rulesUI.scroll, "setHidden:", BOOL, rulesUI.page == RulesTest && !rulesUI.testCount);
+    ONE(void, rulesUI.scroll, "setFrame:", CGRect,
+        CGRectMake(0, browseH, RulesW, fmax(40., bodyH - msgPad - browseH)));
+    ONE(void, rulesUI.moreBtn, "setFrame:", CGRect, CGRectMake(RulesW - 42, 5, 30, 24));
+    ONE(void, rulesUI.moreBtn, "setHidden:", BOOL, rulesUI.page != RulesList || !rulesUI.rows);
+    bool editor = rulesUI.page == RulesEditor;
+    ONE(void, rulesUI.save, "setHidden:", BOOL, !editor);
+    if (editor)
+        ONE(void, rulesUI.save, "setFrame:", CGRect, CGRectMake(RulesW - 118, 5, 102, 24));
+    ONE(void, p.hintLabel, "setFrame:", CGRect, CGRectMake(16, 9, RulesW - (editor ? 140 : 60), 16));
+    ONE(void, p.hintLabel, "setAlignment:", long, editor || rulesUI.page == RulesList ? 0 : 1);
+}
+static void ruleHint(const char *text) {
+    ONE(void, rulesUI.panel.hintLabel, "setStringValue:", id, STR(text ? text : ""));
+    ONE(void, rulesUI.panel.hintLabel, "setToolTip:", id, STR(text ? text : ""));
+}
 static int selectedRule(void) {
     long row = MSG(long, rulesUI.table, "selectedRow");
     return rulesUI.page == RulesList && row >= 0 && row < rulesUI.rows ? rulesUI.visibleRules[row] : -1;
@@ -102,29 +158,16 @@ static void ruleSelection(id self, SEL sel, id note) {
         ONE(void, rulesUI.browse, "setContentTintColor:", id,
             browse ? GET(CLS("NSColor"), "systemBlueColor") : uiInkColor(.85));
         ONE(void, rulesUI.browse, "setTitle:", id, STR(browse ? "    Browse…  ↵" : "    Browse…"));
-        long changed[] = {rulesUI.lastSelection, selected};
         rulesUI.lastSelection = (int)selected;
-        for (int i = 0; i < 2; i++) {
-            long row = changed[i];
-            if (row < 0 || row >= rulesUI.rows)
-                continue;
-            id view = ((id (*)(id, SEL, long, long, BOOL))objc_msgSend)(
-                rulesUI.table, sel_registerName("viewAtColumn:row:makeIfNecessary:"), 0, row, NO);
-            ONE(void, ONE(id, view, "viewWithTag:", long, 99), "setHidden:", BOOL, row != selected);
-        }
         return;
     }
-    int i = selectedRule();
+    if (rulesUI.page == RulesTest) {
+        ruleHint("Esc Back");
+        return;
+    }
     rulesUI.deleting = -1;
-    ONE(void, rulesUI.remove, "setTitle:", id, STR("Delete"));
-    ONE(void, rulesUI.edit, "setEnabled:", BOOL, i >= 0);
-    ONE(void, rulesUI.remove, "setEnabled:", BOOL, i >= 0);
-    ONE(void, rulesUI.duplicate, "setEnabled:", BOOL, i >= 0 && cfg.ruleCount < 64);
-    bool sorted = rulesUI.rows == cfg.ruleCount;
-    ONE(void, rulesUI.left, "setEnabled:", BOOL, sorted && (i > 0));
-    ONE(void, rulesUI.right, "setEnabled:", BOOL, sorted && (i >= 0) && i + 1 < cfg.ruleCount);
     if (rulesUI.page == RulesList)
-        ruleHint("↑↓ Navigate     ↵ Edit     ⌘N Add Rule     Esc Close");
+        ruleHint("↵ Edit     ⌘N New Rule");
 }
 static void selectRuleRow(long row) {
     if (row < 0 || row >= rulesUI.rows)
@@ -143,13 +186,14 @@ static void refreshRules(int select) {
         return;
     }
     id query = GET(rulesUI.panel.searchField, "stringValue");
+    bool hasQ = MSG(unsigned long, query, "length") != 0;
     rulesUI.rows = 0;
     int row = -1;
     for (int i = 0; i < cfg.ruleCount; i++) {
         WindowRule *r = &cfg.rules[i];
-        if (MSG(unsigned long, query, "length") &&
-            !ONE(BOOL, ruleAppName(STR(r->app)), "localizedCaseInsensitiveContainsString:", id, query) &&
+        if (hasQ && !ONE(BOOL, ruleAppName(STR(r->app)), "localizedCaseInsensitiveContainsString:", id, query) &&
             !ONE(BOOL, STR(r->app), "localizedCaseInsensitiveContainsString:", id, query) &&
+            !ONE(BOOL, STR(r->workspace), "localizedCaseInsensitiveContainsString:", id, query) &&
             !ONE(BOOL, STR(r->title), "localizedCaseInsensitiveContainsString:", id, query))
             continue;
         if (select == i)
@@ -157,11 +201,9 @@ static void refreshRules(int select) {
         rulesUI.visibleRules[rulesUI.rows++] = i;
     }
     MSG(void, rulesUI.table, "reloadData");
+    layoutRulesPanel();
     selectRuleRow(row < 0 ? 0 : row);
     ruleSelection(NULL, NULL, NULL);
-    char summary[100];
-    snprintf(summary, sizeof summary, "%d %s · First match wins", cfg.ruleCount, cfg.ruleCount == 1 ? "rule" : "rules");
-    ONE(void, rulesUI.message, "setStringValue:", id, STR(rulesUI.rows ? summary : "No matching rules"));
 }
 static bool commitRules(WindowRule *next, int count, int select) {
     const char *error = saveWindowRules(rulesPath(), &cfg, next, count);
@@ -170,15 +212,70 @@ static bool commitRules(WindowRule *next, int count, int select) {
         ruleHint(error);
     return !error;
 }
+static void revealRules(id self, SEL sel, id sender) {
+    (void)self;
+    (void)sel;
+    (void)sender;
+    if (access(rulesPath(), F_OK))
+        return;
+    id url = ONE(id, CLS("NSURL"), "fileURLWithPath:", id, STR(rulesPath()));
+    ONE(void, rulesWorkspace(), "activateFileViewerSelectingURLs:", id,
+        ONE(id, CLS("NSArray"), "arrayWithObject:", id, url));
+}
+static void runTestRule(int index) {
+    if (index < 0 || index >= cfg.ruleCount)
+        return;
+    rulesUI.testRuleIdx = index;
+    MSG(void, rulesUI.testRows, "removeAllObjects");
+    const WindowRule *r = &cfg.rules[index];
+    CFArrayRef list =
+        CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+    if (list) {
+        CFIndex n = CFArrayGetCount(list);
+        for (CFIndex i = 0; i < n; i++) {
+            CFDictionaryRef info = CFArrayGetValueAtIndex(list, i);
+            CFNumberRef pidNum = CFDictionaryGetValue(info, kCGWindowOwnerPID);
+            if (!pidNum)
+                continue;
+            pid_t pid = 0;
+            CFNumberGetValue(pidNum, kCFNumberIntType, &pid);
+            id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t, pid);
+            const char *bid = running ? MSG(const char *, GET(running, "bundleIdentifier"), "UTF8String") : NULL;
+            if (!bid || strcmp(bid, r->app))
+                continue;
+            CFStringRef winTitle = CFDictionaryGetValue(info, kCGWindowName);
+            const char *tstr = "";
+            char tbuf[256] = "";
+            if (winTitle && CFStringGetCString(winTitle, tbuf, sizeof tbuf, kCFStringEncodingUTF8))
+                tstr = tbuf;
+            if (*r->title && !strcasestr(tstr, r->title))
+                continue;
+            CGRect bounds = CGRectZero;
+            CFDictionaryRef bdict = CFDictionaryGetValue(info, kCGWindowBounds);
+            if (bdict)
+                CGRectMakeWithDictionaryRepresentation(bdict, &bounds);
+            char summary[320];
+            snprintf(summary, sizeof summary, "%s — %.0f × %.0f", *tstr ? tstr : "(Untitled window)",
+                     bounds.size.width, bounds.size.height);
+            ONE(void, rulesUI.testRows, "addObject:", id, STR(summary));
+        }
+        CFRelease(list);
+    }
+    rulesUI.testCount = (int)MSG(unsigned long, rulesUI.testRows, "count");
+    showRulePage(RulesTest);
+}
 static void changeRules(id self, SEL sel, id sender) {
     (void)self;
     if (rulesUI.page != RulesList)
         return;
-    int i = selectedRule(), count = cfg.ruleCount;
-    if (sel == sel_registerName("toggleRule:"))
-        i = (int)MSG(long, sender, "tag");
-    if (i < 0 || i >= count)
+    int i = sender && ONE(BOOL, sender, "respondsToSelector:", SEL, sel_registerName("tag"))
+                ? (int)MSG(long, sender, "tag")
+                : selectedRule();
+    if (i < 0 || i >= cfg.ruleCount)
+        i = selectedRule();
+    if (i < 0 || i >= cfg.ruleCount)
         return;
+    int count = cfg.ruleCount;
     WindowRule next[64];
     memcpy(next, cfg.rules, sizeof next);
     if (sel == sel_registerName("toggleRule:") || sel == sel_registerName("toggleSelectedRule:"))
@@ -186,7 +283,6 @@ static void changeRules(id self, SEL sel, id sender) {
     else if (sel == sel_registerName("deleteRule:")) {
         if (rulesUI.deleting != i) {
             rulesUI.deleting = i;
-            ONE(void, rulesUI.remove, "setTitle:", id, STR("Confirm"));
             ruleHint("Delete this rule?     ↵ Confirm     Esc Cancel");
             return;
         }
@@ -194,36 +290,49 @@ static void changeRules(id self, SEL sel, id sender) {
         count--;
         if (i == count)
             i--;
-    } else {
-        if (rulesUI.rows != count)
-            return;
-        int dest = i + (sender == rulesUI.left ? -1 : 1);
-        if (dest < 0 || dest >= count)
-            return;
-        WindowRule temp = next[i];
-        next[i] = next[dest];
-        next[dest] = temp;
-        i = dest;
-    }
+    } else
+        return;
     commitRules(next, count, i);
+}
+static void addRuleMenuItem(id menu, const char *title, const char *action, long tag) {
+    id mi = ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(menu, sel_registerName("addItemWithTitle:action:keyEquivalent:"),
+                                                         STR(title), sel_registerName(action), STR(""));
+    ONE(void, mi, "setTarget:", id, rulesTarget());
+    ONE(void, mi, "setTag:", long, tag);
+}
+static void showRuleContextMenu(int index, CGPoint viewPt, id anchor) {
+    if (index < 0 || index >= cfg.ruleCount)
+        return;
+    id menu = GET(CLS("NSMenu"), "new");
+    ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
+    addRuleMenuItem(menu, "Edit  ↵", "editRule:", index);
+    addRuleMenuItem(menu, "Duplicate  ⌘D", "duplicateRule:", index);
+    addRuleMenuItem(menu, cfg.rules[index].disabled ? "Enable  ⌘B" : "Disable  ⌘B", "toggleRule:", index);
+    addRuleMenuItem(menu, "Test Rule", "testRule:", index);
+    addRuleMenuItem(menu, "Reveal in Finder", "revealRules:", index);
+    ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    addRuleMenuItem(menu, "Delete  ⌘⌫", "deleteRule:", index);
+    ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(
+        menu, sel_registerName("popUpMenuPositioningItem:atLocation:inView:"), NULL, viewPt, anchor);
+    MSG(void, menu, "release");
 }
 static long numberOfRules(id self, SEL sel, id table) {
     (void)self;
     (void)sel;
     (void)table;
+    if (rulesUI.page == RulesTest)
+        return rulesUI.testCount;
     return rulesUI.rows;
 }
-static void drawRuleBadge(id self, SEL cmd, CGRect dirty) {
+static BOOL ruleRowEmphasized(id self, SEL cmd) {
+    (void)self;
     (void)cmd;
-    (void)dirty;
-    switcherEnsureAttrs();
-    orbitWorkspaceBadge(rect(self, "bounds"), uiInkColor(.09), MSG(const char *, GET(self, "toolTip"), "UTF8String"),
-                        sw.badgeAttrs);
+    return YES;
 }
 static void ruleHighlight(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
-    orbitPanelFill(CGRectInset(rect(self, "bounds"), 0, 2), orbitPanelBlue(.18), 6.5);
+    orbitPanelFill(CGRectInset(rect(self, "bounds"), 8, 2), orbitPanelBlue(.18), 6.5);
 }
 static id ruleRowView(id self, SEL cmd, id table, long row) {
     (void)self;
@@ -245,10 +354,26 @@ static id ruleRow(id self, SEL sel, id table, id column, long row) {
     (void)sel;
     (void)table;
     (void)column;
-    if (rulesUI.page == RulesEditor || row < 0 || row >= rulesUI.rows)
+    if (rulesUI.page == RulesEditor)
         return NULL;
-    id v = ONE(id, GET(CLS("NSTableCellView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, 424, SwRowH));
-    id icon = ruleView("NSImageView", v, CGRectMake(10, 6, 28, 28));
+    if (rulesUI.page == RulesTest) {
+        if (row < 0 || row >= rulesUI.testCount)
+            return NULL;
+        id v = ONE(id, GET(CLS("NSTableCellView"), "alloc"), "initWithFrame:", CGRect,
+                   CGRectMake(0, 0, RulesW, RulesRowH));
+        const WindowRule *r = &cfg.rules[rulesUI.testRuleIdx];
+        id icon = ruleView("NSImageView", v, CGRectMake(18, 9, 22, 22));
+        ONE(void, icon, "setImageScaling:", long, 3);
+        ONE(void, icon, "setImage:", id, ruleIcon(STR(r->app)));
+        id text = ONE(id, rulesUI.testRows, "objectAtIndex:", unsigned long, row);
+        id lbl = panelLabel(v, text, CGRectMake(50, 10, RulesW - 72, 20), uiInkColor(.90), 12.5);
+        ONE(void, lbl, "setLineBreakMode:", long, 4);
+        return MSG(id, v, "autorelease");
+    }
+    if (row < 0 || row >= rulesUI.rows)
+        return NULL;
+    id v = ONE(id, GET(CLS("NSTableCellView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, RulesW, RulesRowH));
+    id icon = ruleView("NSImageView", v, CGRectMake(18, 9, 22, 22));
     ONE(void, icon, "setImageScaling:", long, 3);
     if (rulesUI.page == RulesPicker) {
         id path = rulePath(row);
@@ -259,48 +384,41 @@ static id ruleRow(id self, SEL sel, id table, id column, long row) {
             name = STR("Parent folder");
         ONE(void, icon, "setImage:", id, ONE(id, rulesWorkspace(), "iconForFile:", id, path));
         bool exists = ONE(BOOL, rulesUI.ruledPaths, "containsObject:", id, path);
-        panelLabel(v, name, CGRectMake(48, 8, exists ? 176 : 264, 20), uiInkColor(.92), 13.);
+        panelLabel(v, name, CGRectMake(50, 10, exists ? 440 : 540, 20), uiInkColor(.92), 13.);
         if (exists)
-            panelLabel(v, STR("Rule exists"), CGRectMake(230, 10, 80, 17), uiInkColor(.55), 11.);
-        id action = panelLabel(v,
-                               STR(!ruleAppPath(path)  ? "Open ↵"
-                                   : rulesUI.replacing ? "Select ↵"
-                                                       : "Add Rule ↵"),
-                               CGRectMake(312, 8, 100, 20), GET(CLS("NSColor"), "systemBlueColor"), 12.);
-        ONE(void, action, "setAlignment:", long, 2);
-        ONE(void, action, "setTag:", long, 99);
-        ONE(void, action, "setHidden:", BOOL, row != MSG(long, rulesUI.table, "selectedRow"));
+            panelLabel(v, STR("Has rule"), CGRectMake(RulesW - 92, 11, 70, 18), uiInkColor(.48), 11.);
     } else {
         int index = rulesUI.visibleRules[row];
         WindowRule *r = &cfg.rules[index];
+        bool off = r->disabled;
         id bundle = STR(r->app);
         ONE(void, icon, "setImage:", id, ruleIcon(bundle));
-        panelLabel(v, ruleAppName(bundle), CGRectMake(48, 20, 164, 18), uiInkColor(.92), 13.);
-        panelLabel(v, STR(*r->title ? r->title : "All windows"), CGRectMake(48, 3, 164, 16), uiInkColor(.55), 11.);
-        id badge = ruleView("OrbitRuleBadge", v, CGRectMake(216, 8, 70, SwChipH));
-        ONE(void, badge, "setToolTip:", id, STR(*r->workspace ? r->workspace : "Current"));
-        ONE(void, badge, "setAccessibilityLabel:", id, GET(badge, "toolTip"));
-        panelLabel(v,
-                   STR(!*r->layout         ? "Default"
-                       : *r->layout == 'f' ? "Floating"
-                                           : "Tiling"),
-                   CGRectMake(296, 10, 70, 20), uiInkColor(.72), 12.);
-        id track = ruleView("NSBox", v, CGRectMake(380, 12, 34, 16));
-        ONE(void, track, "setBoxType:", long, 4);
-        ONE(void, track, "setBorderWidth:", double, 0);
-        ONE(void, track, "setCornerRadius:", double, 8);
-        ONE(void, track, "setFillColor:", id,
-            GET(CLS("NSColor"), !r->disabled ? "systemBlueColor" : "systemGrayColor"));
-        id toggle = ruleView("NSSwitch", v, CGRectMake(374, 8, 44, 24));
-        ONE(void, toggle, "setControlSize:", long, 2); // NSControlSizeMini
-        MSG(void, toggle, "sizeToFit");
-        CGSize tsz = rect(toggle, "frame").size;
-        ONE(void, toggle, "setFrameOrigin:", CGPoint,
-            CGPointMake(round(397 - tsz.width / 2), round(20 - tsz.height / 2)));
-        ONE(void, toggle, "setState:", long, !r->disabled);
-        ONE(void, toggle, "setTag:", long, index);
-        ONE(void, toggle, "setAccessibilityLabel:", id, STR("Enable rule"));
-        ruleAction(toggle, "toggleRule:");
+        ONE(void, icon, "setAlphaValue:", double, off ? .45 : 1.);
+        id primary = uiInkColor(off ? .48 : .92);
+        id secondary = uiInkColor(off ? .38 : .64);
+        id name = ruleAppName(bundle);
+        id nl = panelLabel(v, name, CGRectMake(50, 10, 260, 20), primary, 13.);
+        ONE(void, nl, "setLineBreakMode:", long, 4);
+        if (*r->title) {
+            MSG(void, nl, "sizeToFit");
+            double nw = fmin(200., ceil(rect(nl, "frame").size.width));
+            ONE(void, nl, "setFrame:", CGRect, CGRectMake(50, 10, nw, 20));
+            char tbuf[140];
+            snprintf(tbuf, sizeof tbuf, "“%s”", r->title);
+            id tl = panelLabel(v, STR(tbuf), CGRectMake(58 + nw, 11, fmax(0., 318 - (58 + nw)), 17),
+                               uiInkColor(off ? .34 : .50), 11.5);
+            ONE(void, tl, "setLineBreakMode:", long, 4);
+        }
+        char wsLabel[48];
+        if (*r->workspace)
+            snprintf(wsLabel, sizeof wsLabel, "Workspace %s", r->workspace);
+        else
+            strlcpy(wsLabel, "Any Workspace", sizeof wsLabel);
+        panelLabel(v, STR(wsLabel), CGRectMake(340, 10, 132, 20), secondary, 12.5);
+        panelLabel(v, STR(!*r->layout ? "Default" : *r->layout == 'f' ? "Floating" : "Tiling"),
+                   CGRectMake(486, 10, 82, 20), secondary, 12.5);
+        if (off)
+            panelLabel(v, STR("Off"), CGRectMake(RulesW - 48, 11, 28, 17), uiInkColor(.48), 11.);
     }
     return MSG(id, v, "autorelease");
 }
@@ -348,43 +466,95 @@ static BOOL acceptRuleDrop(id self, SEL sel, id table, id info, long row, long o
     return commitRules(next, cfg.ruleCount, (int)row);
 }
 #include "app/rule_sheet.h"
-static void revealRules(id self, SEL sel, id sender) {
-    (void)self;
-    (void)sel;
-    (void)sender;
-    id file = STR(rulesPath());
-    if (access(rulesPath(), F_OK))
-        return;
-    id url = ONE(id, CLS("NSURL"), "fileURLWithPath:", id, file);
-    ONE(void, rulesWorkspace(), "activateFileViewerSelectingURLs:", id,
-        ONE(id, CLS("NSArray"), "arrayWithObject:", id, url));
-}
 static void showRulePage(enum RulePage page) {
     OrbitPanel p = rulesUI.panel;
     ONE(BOOL, p.panel, "makeFirstResponder:", id, NULL);
     rulesUI.rows = 0;
-    MSG(void, rulesUI.table, "reloadData");
+    if (page != RulesTest)
+        MSG(void, rulesUI.table, "reloadData");
     rulesUI.lastSelection = -1;
     rulesUI.page = page;
     rulesUI.deleting = -1;
-    bool editor = page == RulesEditor, picker = page == RulesPicker;
+    bool editor = page == RulesEditor, picker = page == RulesPicker, testing = page == RulesTest;
+    bool hasSearch = page == RulesList || picker;
     ONE(void, rulesUI.editor, "setHidden:", BOOL, !editor);
     ONE(void, rulesUI.list, "setHidden:", BOOL, editor);
-    ONE(void, rulesUI.toolbar, "setHidden:", BOOL, page != RulesList);
     ONE(void, rulesUI.browse, "setHidden:", BOOL, !picker);
+    ONE(void, p.searchField, "setHidden:", BOOL, !hasSearch);
+    ONE(void, rulesUI.plusBtn, "setHidden:", BOOL, page != RulesList);
+    ONE(void, rulesUI.back, "setHidden:", BOOL, !(editor || testing));
+    ONE(void, rulesUI.headerTitle, "setHidden:", BOOL, !(editor || testing));
     MSG(void, rulesUI.ruledPaths, "removeAllObjects");
-    ONE(void, rulesUI.reveal, "setHidden:", BOOL, editor || access(rulesPath(), F_OK));
-    ONE(void, p.searchField, "setEditable:", BOOL, !editor);
-    ONE(void, p.searchField, "setSelectable:", BOOL, !editor);
-    ONE(void, p.searchField, "setStringValue:", id,
-        STR(editor ? rulesUI.editing < rulesUI.originalCount ? "Edit Rule" : "Add Rule" : ""));
-    ONE(void, p.searchField, "setPlaceholderString:", id, STR(picker ? "Search applications…" : "Search rules…"));
-    ONE(void, p.searchField, "setAccessibilityLabel:", id,
-        GET(p.searchField, editor ? "stringValue" : "placeholderString"));
-    ONE(void, rulesUI.table, "setAccessibilityLabel:", id,
-        STR(picker ? "Applications" : "Application rules in priority order"));
-    ONE(void, rulesUI.save, "setHidden:", BOOL, !editor);
-    ONE(void, rulesUI.back, "setHidden:", BOOL, !editor);
+    if (editor) {
+        ONE(void, rulesUI.headerTitle, "setStringValue:", id,
+            STR(rulesUI.editing < rulesUI.originalCount ? "Edit Rule" : "New Rule"));
+        ONE(void, rulesUI.back, "setToolTip:", id, STR("Back (Esc)"));
+    } else if (testing) {
+        char buf[160];
+        const WindowRule *r = &cfg.rules[rulesUI.testRuleIdx];
+        const char *appName = MSG(const char *, ruleAppName(STR(r->app)), "UTF8String");
+        snprintf(buf, sizeof buf, "Test Rule · %s", appName);
+        ONE(void, rulesUI.headerTitle, "setStringValue:", id, STR(buf));
+        char cond[160], ws[64], countLine[64], msg[384];
+        if (*r->title)
+            snprintf(cond, sizeof cond, "Title contains “%s”", r->title);
+        else
+            strlcpy(cond, "Any title", sizeof cond);
+        if (*r->workspace)
+            snprintf(ws, sizeof ws, "Workspace %s", r->workspace);
+        else
+            strlcpy(ws, "Any Workspace", sizeof ws);
+        if (rulesUI.testCount)
+            snprintf(countLine, sizeof countLine, "%d matching %s open", rulesUI.testCount,
+                     rulesUI.testCount == 1 ? "window" : "windows");
+        else
+            strlcpy(countLine, "No matching windows open", sizeof countLine);
+        const char *beh = !*r->layout ? "Default" : *r->layout == 'f' ? "Floating" : "Tiling";
+        snprintf(msg, sizeof msg, "Condition\t%s\nWorkspace\t%s\nBehavior\t%s\n\n%s", cond, ws, beh, countLine);
+        id para = MSG(id, CLS("NSMutableParagraphStyle"), "new");
+        id stops = GET(CLS("NSMutableArray"), "array");
+        id tab = ((id (*)(id, SEL, unsigned long, double, id))objc_msgSend)(
+            GET(CLS("NSTextTab"), "alloc"), sel_registerName("initWithTextAlignment:location:options:"), 0UL, 96.,
+            MSG(id, CLS("NSDictionary"), "dictionary"));
+        ONE(void, stops, "addObject:", id, tab);
+        MSG(void, tab, "release");
+        ONE(void, para, "setTabStops:", id, stops);
+        ONE(void, para, "setLineSpacing:", double, 3.);
+        id keys[] = {NSFontAttributeName, NSForegroundColorAttributeName, NSParagraphStyleAttributeName};
+        id vals[] = {ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 12.5), uiInkColor(.86), para};
+        id attrs = ((id (*)(id, SEL, const id *, const id *, unsigned long))objc_msgSend)(
+            (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"), vals, keys, 3);
+        id astr = ((id (*)(id, SEL, id, id))objc_msgSend)(GET(CLS("NSMutableAttributedString"), "alloc"),
+                                                         sel_registerName("initWithString:attributes:"), STR(msg),
+                                                         attrs);
+        const char *labels[] = {"Condition", "Workspace", "Behavior"};
+        for (int i = 0; i < 3; i++) {
+            PmRange found = ((PmRange (*)(id, SEL, id))objc_msgSend)(STR(msg), sel_registerName("rangeOfString:"),
+                                                                    STR(labels[i]));
+            if (found.length)
+                ((void (*)(id, SEL, id, id, PmRange))objc_msgSend)(astr, sel_registerName("addAttribute:value:range:"),
+                                                                   NSForegroundColorAttributeName, uiInkColor(.52),
+                                                                   found);
+        }
+        PmRange tail = ((PmRange (*)(id, SEL, id))objc_msgSend)(STR(msg), sel_registerName("rangeOfString:"),
+                                                                STR(countLine));
+        if (tail.length)
+            ((void (*)(id, SEL, id, id, PmRange))objc_msgSend)(astr, sel_registerName("addAttribute:value:range:"),
+                                                               NSForegroundColorAttributeName, uiInkColor(.58), tail);
+        ONE(void, rulesUI.message, "setAttributedStringValue:", id, astr);
+        MSG(void, astr, "release");
+        MSG(void, para, "release");
+        MSG(void, rulesUI.table, "reloadData");
+    } else {
+        ONE(void, p.searchField, "setEditable:", BOOL, YES);
+        ONE(void, p.searchField, "setSelectable:", BOOL, YES);
+        ONE(void, p.searchField, "setStringValue:", id, STR(""));
+        ONE(void, p.searchField, "setPlaceholderString:", id,
+            STR(picker ? "Search applications…" : "Search rules…"));
+        ONE(void, p.searchField, "setAccessibilityLabel:", id, GET(p.searchField, "placeholderString"));
+        ONE(void, rulesUI.table, "setAccessibilityLabel:", id,
+            STR(picker ? "Applications" : "Application rules in priority order"));
+    }
     if (!picker) {
         MSG(void, rulesUI.apps, "removeAllObjects");
         MSG(void, rulesUI.matches, "removeAllObjects");
@@ -393,7 +563,13 @@ static void showRulePage(enum RulePage page) {
         rulesUI.replacing = false;
     }
     if (editor) {
+        layoutRulesPanel();
         updateRuleSave();
+        return;
+    }
+    if (testing) {
+        layoutRulesPanel();
+        ruleHint("Esc Back");
         return;
     }
     if (picker) {
@@ -404,9 +580,9 @@ static void showRulePage(enum RulePage page) {
         }
         loadRuleApps(NULL);
     } else {
-        ONE(void, rulesUI.scroll, "setFrame:", CGRect, CGRectMake(10, 40, 440, 120));
         refreshRules(-1);
     }
+    layoutRulesPanel();
     ONE(BOOL, p.panel, "makeFirstResponder:", id, p.searchField);
 }
 static bool rulesVisible(void) { return rulesUI.visible; }
@@ -421,9 +597,13 @@ static void closeRules(void) {
     ONE(void, rulesUI.panel.panel, "orderOut:", id, NULL);
     MSG(void, rulesUI.apps, "removeAllObjects");
     MSG(void, rulesUI.matches, "removeAllObjects");
+    MSG(void, rulesUI.testRows, "removeAllObjects");
     MSG(void, rulesUI.directory, "release");
     rulesUI.directory = NULL;
+    MSG(void, rulesUI.frontPath, "release");
+    rulesUI.frontPath = NULL;
     rulesUI.rows = 0;
+    rulesUI.testCount = 0;
     MSG(void, rulesUI.table, "reloadData");
     ONE(void, rulesUI.title, "setStringValue:", id, STR(""));
     memset(&rulesUI.draft, 0, sizeof rulesUI.draft);
@@ -438,6 +618,8 @@ static void closeRules(void) {
 static void ruleBack(void) {
     if (rulesUI.deleting >= 0)
         ruleSelection(NULL, NULL, NULL);
+    else if (rulesUI.page == RulesTest)
+        showRulePage(RulesList);
     else if (rulesUI.page == RulesPicker && rulesUI.directory)
         loadRuleApps(NULL);
     else if (rulesUI.page == RulesPicker && rulesUI.replacing)
@@ -461,6 +643,19 @@ static void ruleCommand(id self, SEL sel, id sender) {
         ruleBack();
         return;
     }
+    if (sel == sel_registerName("ruleMoreMenu:")) {
+        int i = selectedRule();
+        if (i >= 0)
+            showRuleContextMenu(i, CGPointMake(0, 24), sender);
+        return;
+    }
+    if (sel == sel_registerName("testRule:")) {
+        int i = sender && ONE(BOOL, sender, "respondsToSelector:", SEL, sel_registerName("tag"))
+                    ? (int)MSG(long, sender, "tag")
+                    : selectedRule();
+        runTestRule(i);
+        return;
+    }
     if (sel == sel_registerName("addRule:") || sel == sel_registerName("replaceRuleApp:")) {
         rulesUI.replacing = rulesUI.page == RulesEditor;
         showRulePage(RulesPicker);
@@ -478,7 +673,11 @@ static void ruleCommand(id self, SEL sel, id sender) {
             ONE(BOOL, rulesUI.panel.panel, "makeFirstResponder:", id, rulesUI.title);
     } else if (sel == sel_registerName("ruleControl:")) {
         int tag = (int)MSG(long, sender, "tag");
-        if (tag <= 9)
+        if (tag == 0) {
+            ONE(void, rulesUI.workspace, "setStringValue:", id, STR(""));
+            rulesUI.custom = false;
+            ruleChips();
+        } else if (tag <= 9)
             chooseWorkspace(tag);
         else if (tag == 10) {
             rulesUI.custom = !rulesUI.custom;
@@ -492,10 +691,25 @@ static void ruleCommand(id self, SEL sel, id sender) {
             ruleChips();
         }
     } else {
-        int i = selectedRule();
-        if (i >= 0)
+        int i = sender && ONE(BOOL, sender, "respondsToSelector:", SEL, sel_registerName("tag"))
+                    ? (int)MSG(long, sender, "tag")
+                    : selectedRule();
+        if (i >= 0 && i < cfg.ruleCount)
             editRule(sel == sel_registerName("duplicateRule:") ? cfg.ruleCount : i, cfg.rules[i], "");
     }
+}
+static id ruleTableMenuForEvent(id self, SEL cmd, id event) {
+    (void)cmd;
+    if (rulesUI.page != RulesList)
+        return NULL;
+    CGPoint pt = ((CGPoint (*)(id, SEL, CGPoint, id))objc_msgSend)(
+        self, sel_registerName("convertPoint:fromView:"), MSG(CGPoint, event, "locationInWindow"), NULL);
+    long row = ONE(long, self, "rowAtPoint:", CGPoint, pt);
+    if (row < 0 || row >= rulesUI.rows)
+        return NULL;
+    selectRuleRow(row);
+    showRuleContextMenu(rulesUI.visibleRules[row], pt, self);
+    return NULL;
 }
 static bool handleRuleKey(unsigned short code, unsigned long mods) {
     bool cmd = mods & (1UL << 20), shift = mods & (1UL << 17);
@@ -504,12 +718,14 @@ static bool handleRuleKey(unsigned short code, unsigned long mods) {
         ruleBack();
         return true;
     }
+    if (rulesUI.page == RulesTest)
+        return false;
     if (rulesUI.deleting >= 0 && enter) {
         changeRules(NULL, sel_registerName("deleteRule:"), NULL);
         return true;
     }
     if (rulesUI.page == RulesEditor) {
-        if (enter) {
+        if (enter || (cmd && code == kVK_ANSI_S)) {
             saveRuleDraft();
             return true;
         }
@@ -568,18 +784,14 @@ static bool handleRuleKey(unsigned short code, unsigned long mods) {
     }
     if (code == kVK_UpArrow || code == kVK_DownArrow) {
         bool up = code == kVK_UpArrow;
-        if (cmd && rulesUI.page == RulesList)
-            changeRules(NULL, sel_registerName("moveRule:"), up ? rulesUI.left : rulesUI.right);
-        else {
-            long row = MSG(long, rulesUI.table, "selectedRow");
-            if (rulesUI.page == RulesPicker && !rulesUI.directory && row < 0) {
-                if (up)
-                    selectRuleRow(rulesUI.rows - 1);
-            } else if (rulesUI.page == RulesPicker && !rulesUI.directory && !up && row + 1 == rulesUI.rows)
-                ONE(void, rulesUI.table, "deselectAll:", id, NULL);
-            else
-                selectRuleRow(row + (up ? -1 : 1));
-        }
+        long row = MSG(long, rulesUI.table, "selectedRow");
+        if (rulesUI.page == RulesPicker && !rulesUI.directory && row < 0) {
+            if (up)
+                selectRuleRow(rulesUI.rows - 1);
+        } else if (rulesUI.page == RulesPicker && !rulesUI.directory && !up && row + 1 == rulesUI.rows)
+            ONE(void, rulesUI.table, "deselectAll:", id, NULL);
+        else
+            selectRuleRow(row + (up ? -1 : 1));
         return true;
     }
     if (rulesUI.page == RulesPicker) {
@@ -602,39 +814,45 @@ static bool handleRuleKey(unsigned short code, unsigned long mods) {
     return false;
 }
 static void makeRulesWindow(void) {
-    Class badge = objc_allocateClassPair(CLS("NSView"), "OrbitRuleBadge", 0);
-    class_addMethod(badge, sel_registerName("drawRect:"), (IMP)drawRuleBadge, "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
-    objc_registerClassPair(badge);
     Class row = objc_allocateClassPair(CLS("NSTableRowView"), "OrbitRuleRow", 0);
     class_addMethod(row, sel_registerName("drawSelectionInRect:"), (IMP)ruleHighlight,
                     "v@:{CGRect={CGPoint=dd}{CGSize=dd}}");
+    class_addMethod(row, sel_registerName("isEmphasized"), (IMP)ruleRowEmphasized, "c@:");
     objc_registerClassPair(row);
+    Class tbl = objc_allocateClassPair(CLS("NSTableView"), "OrbitRuleTable", 0);
+    class_addMethod(tbl, sel_registerName("menuForEvent:"), (IMP)ruleTableMenuForEvent, "@@:@");
+    objc_registerClassPair(tbl);
     OrbitPanel p = rulesUI.panel =
-        makeOrbitPanel(CLS("NSView"), rulesTarget(), sel_registerName("closeRules:"), "Search applications…", "");
+        makeOrbitPanel(CLS("NSView"), rulesTarget(), sel_registerName("closeRules:"), "Search rules…", "");
+    styleOrbitSearch(p);
     rulesUI.apps = GET(CLS("NSMutableOrderedSet"), "new");
     rulesUI.ruledPaths = GET(CLS("NSMutableSet"), "new");
     rulesUI.matches = GET(CLS("NSMutableArray"), "new");
-    double h = SwHeaderH + RulesBody + SwFootH;
-    ONE(void, p.panel, "setContentSize:", CGSize, CGSizeMake(SwW, h));
-    layoutOrbitPanel(p, RulesBody);
-    ONE(void, p.searchField, "setFrame:", CGRect, CGRectMake(48, h - SwHeaderH + 7, SwW - 82, 22));
-    ONE(void, p.footSep, "setFrame:", CGRect, CGRectMake(0, SwFootH + 4, SwW, 1));
+    rulesUI.testRows = GET(CLS("NSMutableArray"), "new");
     ((void (*)(id, SEL, id, SEL, id, id))objc_msgSend)(
         GET(CLS("NSNotificationCenter"), "defaultCenter"), sel_registerName("addObserver:selector:name:object:"),
         rulesTarget(), sel_registerName("closeRules:"), NSWindowDidResignKeyNotification, p.panel);
     ONE(void, p.panel, "setTitle:", id, STR("Application Rules"));
-    CGRect body = CGRectMake(0, 0, SwW, RulesBody);
+    rulesUI.plusBtn = ruleSymbol(p.fxView, CGRectZero, "plus", "New Rule (⌘N)", "addRule:");
+    rulesUI.back = ruleSymbol(p.fxView, CGRectZero, "chevron.left", "Back (Esc)", "ruleBack:");
+    rulesUI.headerTitle = panelLabel(p.fxView, STR(""), CGRectZero, uiInkColor(.92), 13.5);
+    ONE(void, rulesUI.headerTitle, "setFont:", id,
+        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
+                                                        13.5, .15));
+    rulesUI.moreBtn = ruleSymbol(p.fxView, CGRectZero, "ellipsis", "More actions", "ruleMoreMenu:");
+    CGRect body = CGRectMake(0, 0, RulesW, RulesEditorBody);
     id v = rulesUI.list = ruleView("NSView", p.listView, body);
     rulesUI.editor = ruleView("NSView", p.listView, body);
     makeRuleEditor();
-    rulesUI.message = panelLabel(v, STR(""), CGRectMake(16, 173, 386, 18), uiInkColor(.62), 12.);
-    rulesUI.reveal = ruleSymbol(v, CGRectMake(416, 170, 30, 26), "folder", "Show in Finder", "revealRules:");
-    rulesUI.browse = ruleButton(v, CGRectMake(30, 6, 380, 31), "    Browse…", "browseRules:");
+    rulesUI.message = panelLabel(v, STR(""), CGRectMake(20, 0, RulesW - 40, 88), uiInkColor(.66), 12.);
+    ONE(void, rulesUI.message, "setMaximumNumberOfLines:", long, 6);
+    rulesUI.reveal = ruleSymbol(v, CGRectZero, "folder", "Show in Finder", "revealRules:");
+    rulesUI.browse = ruleButton(v, CGRectMake(16, 4, RulesW - 32, 30), "    Browse…", "browseRules:");
     ONE(void, rulesUI.browse, "setAlignment:", long, 0);
     ONE(void, rulesUI.browse, "setImage:", id, clipSymbol("folder", "Browse", 15., 0.));
     ONE(void, rulesUI.browse, "setImagePosition:", long, 2);
     ONE(void, rulesUI.browse, "setImageHugsTitle:", BOOL, YES);
-    id scroll = rulesUI.scroll = ruleView("NSScrollView", v, CGRectMake(10, 4, 440, 160));
+    id scroll = rulesUI.scroll = ruleView("NSScrollView", v, CGRectMake(0, 0, RulesW, 160));
     Class scrollerClass = objc_allocateClassPair(CLS("NSScroller"), "OrbitRulesScroller", 0);
     SEL slot = sel_registerName("drawKnobSlotInRect:highlight:");
     class_addMethod(scrollerClass, slot, (IMP)clipDrawScrollTrack,
@@ -650,19 +868,17 @@ static void makeRulesWindow(void) {
     ONE(void, scroll, "setAutohidesScrollers:", BOOL, YES);
     ONE(void, scroll, "setDrawsBackground:", BOOL, NO);
     id table = rulesUI.table =
-        ONE(id, GET(CLS("NSTableView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, 440, 160));
+        ONE(id, GET(tbl, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, RulesW, 160));
     ONE(void, table, "setFocusRingType:", long, 1);
     ONE(void, table, "setIntercellSpacing:", CGSize, CGSizeZero);
     ruleAction(table, "ruleClick:");
     ONE(void, table, "setStyle:", long, 1);
-
     ONE(void, table, "setHeaderView:", id, NULL);
-    ONE(void, table, "setRowHeight:", double, SwRowH);
+    ONE(void, table, "setRowHeight:", double, RulesRowH);
     ONE(void, table, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
-
     ONE(void, table, "setAllowsColumnReordering:", BOOL, NO);
     id column = ONE(id, GET(CLS("NSTableColumn"), "alloc"), "initWithIdentifier:", id, STR("rule"));
-    ONE(void, column, "setWidth:", double, 422.);
+    ONE(void, column, "setWidth:", double, RulesW);
     ONE(void, table, "addTableColumn:", id, column);
     MSG(void, column, "release");
     ONE(void, table, "setDelegate:", id, rulesTarget());
@@ -675,23 +891,13 @@ static void makeRulesWindow(void) {
         table, sel_registerName("setDraggingSourceOperationMask:forLocal:"), 16UL, YES);
     ONE(void, scroll, "setDocumentView:", id, table);
     MSG(void, table, "release");
-    id bar = rulesUI.toolbar = ruleView("NSView", v, CGRectMake(12, 4, 436, 34));
-    uiDivider(bar, CGRectMake(0, 33, 436, 1));
-    rulesUI.left = ruleSymbol(bar, CGRectMake(0, 3, 28, 26), "arrow.up", "Move rule up", "moveRule:");
-    rulesUI.right = ruleSymbol(bar, CGRectMake(34, 3, 28, 26), "arrow.down", "Move rule down", "moveRule:");
-    rulesUI.remove = ruleButton(bar, CGRectMake(74, 3, 66, 26), "Delete", "deleteRule:");
-    rulesUI.duplicate = ruleButton(bar, CGRectMake(152, 3, 82, 26), "Duplicate", "duplicateRule:");
-    rulesUI.edit = ruleButton(bar, CGRectMake(247, 3, 58, 26), "Edit", "editRule:");
-    ruleButton(bar, CGRectMake(338, 3, 94, 26), "+ Add Rule", "addRule:");
-    rulesUI.save = ruleButton(p.fxView, CGRectZero, "↵ Save Rule", "saveRule:");
-    rulesUI.back = ruleButton(p.fxView, CGRectZero, "Esc Back", "ruleBack:");
-    id actions[] = {rulesUI.save, rulesUI.back};
-    for (int i = 0; i < 2; i++) {
-        ONE(void, actions[i], "setFont:", id, GET(p.hintLabel, "font"));
-        ONE(void, actions[i], "setContentTintColor:", id, uiInkColor(.62));
-    }
+    rulesUI.save = ruleButton(p.fxView, CGRectZero, "Save Rule ⌘S", "saveRule:");
+    ONE(void, rulesUI.save, "setFont:", id,
+        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
+                                                        12., .15));
+    ONE(void, rulesUI.save, "setContentTintColor:", id, GET(CLS("NSColor"), "systemBlueColor"));
     ONE(void, rulesUI.save, "setAccessibilityLabel:", id, STR("Save Rule"));
-    ONE(void, rulesUI.back, "setAccessibilityLabel:", id, STR("Back"));
+    layoutRulesPanel();
 }
 static void openRulesForApp(bool focused, id front) {
     if (quitting || sessionLocked || captureRunning())
@@ -719,6 +925,13 @@ static void openRulesForApp(bool focused, id front) {
         ONE(void, p.panel, "makeKeyAndOrderFront:", id, NULL);
         return;
     }
+    id active = front ? front : GET(rulesWorkspace(), "frontmostApplication");
+    id activePath = active && MSG(pid_t, active, "processIdentifier") != getpid()
+                        ? GET(GET(active, "bundleURL"), "path")
+                        : NULL;
+    MSG(void, activePath, "retain");
+    MSG(void, rulesUI.frontPath, "release");
+    rulesUI.frontPath = activePath;
     switcherClosePanel(false);
     clipClosePanel(false);
     pmClosePanel(false);
@@ -726,9 +939,9 @@ static void openRulesForApp(bool focused, id front) {
     rulesUI.visible = true;
     rulesUI.replacing = false;
     CGRect vis = clipVisibleFrameFor(MSG(CGPoint, CLS("NSEvent"), "mouseLocation"));
-    double h = SwHeaderH + RulesBody + SwFootH;
+    double h = RulesHeaderH + RulesEditorBody + RulesFootH;
     ONE(void, p.panel, "setFrameOrigin:", CGPoint,
-        CGPointMake(round(CGRectGetMidX(vis) - SwW * .5), round(CGRectGetMidY(vis) - h * .5 + vis.size.height * .06)));
+        CGPointMake(round(CGRectGetMidX(vis) - RulesW * .5), round(CGRectGetMidY(vis) - h * .5 + vis.size.height * .06)));
     refreshOrbitPanel(p);
     if (focused && cfg.ruleCount < 64)
         editRule(cfg.ruleCount, draft, title);
@@ -771,6 +984,8 @@ static void registerRuleActions(Class cls) {
         {"comboBoxSelectionDidChange:", (IMP)ruleTextChanged, "v@:@"},
         {"closeRules:", (IMP)ruleCommand, "v@:@"},
         {"ruleBack:", (IMP)ruleCommand, "v@:@"},
+        {"ruleMoreMenu:", (IMP)ruleCommand, "v@:@"},
+        {"testRule:", (IMP)ruleCommand, "v@:@"},
         {"replaceRuleApp:", (IMP)ruleCommand, "v@:@"},
         {"discloseRule:", (IMP)ruleCommand, "v@:@"},
         {"titleRule:", (IMP)ruleCommand, "v@:@"},
@@ -785,6 +1000,7 @@ static void registerRuleActions(Class cls) {
         {"duplicateRule:", (IMP)ruleCommand, "v@:@"},
         {"deleteRule:", (IMP)changeRules, "v@:@"},
         {"toggleRule:", (IMP)changeRules, "v@:@"},
+        {"toggleSelectedRule:", (IMP)changeRules, "v@:@"},
         {"moveRule:", (IMP)changeRules, "v@:@"},
         {"saveRule:", (IMP)ruleCommand, "v@:@"},
         {"controlTextDidChange:", (IMP)ruleTextChanged, "v@:@"},
