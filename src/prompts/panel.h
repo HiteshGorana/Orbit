@@ -1004,6 +1004,8 @@ static void pmRebuildFilter(const char *keepId) {
     pmEnsureRowVisible();
     pmSyncScroller();
     pmUpdatePreviewStrip();
+    if (pm.page == PmPageLibrary)
+        pmLayoutPanel();
 }
 
 // --- Layout ---
@@ -1233,6 +1235,7 @@ static void pmPreviewStripDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
     CGRect bounds = rect(self, "bounds");
+    orbitPanelFill(CGRectMake(0, bounds.size.height - 1.0, bounds.size.width, 1.0), uiInkColor(0.07), 0);
     int idx = pmSelectedStoreIndex();
     if (idx < 0 || idx >= pm.store.count)
         return;

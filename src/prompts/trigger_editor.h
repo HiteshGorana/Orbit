@@ -403,39 +403,71 @@ static void pmToggleAppSelection(int fieldIdx, const char *bundleId) {
     pmSetEditorDraftState();
 }
 
-static void pmAppSummary(const char *list, char *label, size_t size, id *icon) {
-    char ids[16][64];
-    int count = pmParseTokenList(list, ids, 16);
-    if (!count) {
-        strlcpy(label, "All Apps", size);
-        return;
-    }
-    if (icon)
-        *icon = pmAppIconForBundleId(ids[0]);
-    if (count > 1) {
-        snprintf(label, size, "%d apps", count);
-        return;
-    }
+static void pmAppDisplayName(const char *bundleId, char *out, size_t size) {
     id url =
-        ONE(id, GET(CLS("NSWorkspace"), "sharedWorkspace"), "URLForApplicationWithBundleIdentifier:", id, STR(ids[0]));
-    id name = url ? GET(GET(url, "lastPathComponent"), "stringByDeletingPathExtension") : STR(ids[0]);
-    strlcpy(label, MSG(const char *, name, "UTF8String"), size);
+        ONE(id, GET(CLS("NSWorkspace"), "sharedWorkspace"), "URLForApplicationWithBundleIdentifier:", id, STR(bundleId));
+    id name = url ? GET(GET(url, "lastPathComponent"), "stringByDeletingPathExtension") : STR(bundleId);
+    strlcpy(out, MSG(const char *, name, "UTF8String"), size);
+}
+
+static void pmAppendAppDetails(const char *heading, char ids[][64], int count, char *out, size_t size) {
+    size_t pos = strlen(out);
+    if (pos)
+        pos += (size_t)snprintf(out + pos, pos < size ? size - pos : 0, "\n");
+    pos += (size_t)snprintf(out + pos, pos < size ? size - pos : 0, "%s: ", heading);
+    for (int i = 0; i < count && pos + 1 < size; i++) {
+        char name[128];
+        pmAppDisplayName(ids[i], name, sizeof name);
+        if (i)
+            pos += (size_t)snprintf(out + pos, size - pos, ", ");
+        if (!strcmp(name, ids[i]))
+            pos += (size_t)snprintf(out + pos, size - pos, "%s", ids[i]);
+        else
+            pos += (size_t)snprintf(out + pos, size - pos, "%s (%s)", name, ids[i]);
+    }
 }
 
 static void pmScopeButton(id button, const char *apps, const char *excluded, bool preview) {
-    char included[256], except[256] = "", label[560], tip[320];
-    id icon = NULL;
-    pmAppSummary(apps, included, sizeof included, &icon);
-    if (excluded[0])
-        pmAppSummary(excluded, except, sizeof except, NULL);
-    snprintf(label, sizeof label, "%s%s%s%s", included, *except ? " except " : "", except, preview ? "" : " ▾");
-    snprintf(tip, sizeof tip, "%s%s%s", *apps ? apps : "All Apps", *excluded ? " except " : "", excluded);
+    char incIds[16][64], excIds[16][64];
+    int incCount = pmParseTokenList(apps, incIds, 16);
+    int excCount = pmParseTokenList(excluded, excIds, 16);
+    char label[256], tip[1024] = "";
+    id icon = incCount ? pmAppIconForBundleId(incIds[0]) : NULL;
+    if (incCount && excCount) {
+        snprintf(label, sizeof label, "%d allowed · %d excluded", incCount, excCount);
+    } else if (incCount) {
+        char first[128];
+        pmAppDisplayName(incIds[0], first, sizeof first);
+        if (incCount > 1)
+            snprintf(label, sizeof label, "%s +%d", first, incCount - 1);
+        else
+            strlcpy(label, first, sizeof label);
+    } else if (excCount) {
+        char first[128];
+        pmAppDisplayName(excIds[0], first, sizeof first);
+        if (excCount > 1)
+            snprintf(label, sizeof label, "All except %s +%d", first, excCount - 1);
+        else
+            snprintf(label, sizeof label, "All except %s", first);
+    } else {
+        strlcpy(label, "All Apps", sizeof label);
+    }
+    if (!preview)
+        strlcat(label, " ▾", sizeof label);
+    if (incCount)
+        pmAppendAppDetails("Allowed", incIds, incCount, tip, sizeof tip);
+    if (excCount)
+        pmAppendAppDetails("Excluded", excIds, excCount, tip, sizeof tip);
+    if (!tip[0])
+        strlcpy(tip, "All Apps", sizeof tip);
     ONE(void, button, "setTitle:", id, STR(label));
     ONE(void, button, "setToolTip:", id, STR(tip));
-    id copy = MSG(id, icon, "copy");
-    ONE(void, copy, "setSize:", CGSize, CGSizeMake(pm.snippets ? 16 : 14, pm.snippets ? 16 : 14));
+    id copy = icon ? MSG(id, icon, "copy") : NULL;
+    if (copy)
+        ONE(void, copy, "setSize:", CGSize, CGSizeMake(pm.snippets ? 16 : 14, pm.snippets ? 16 : 14));
     ONE(void, button, "setImage:", id, copy);
-    MSG(void, copy, "release");
+    if (copy)
+        MSG(void, copy, "release");
     ONE(void, button, "setImagePosition:", long, 2);
     ONE(void, button, "setImageHugsTitle:", BOOL, YES);
     ONE(void, button, "setContentTintColor:", id, uiInkColor(.86));

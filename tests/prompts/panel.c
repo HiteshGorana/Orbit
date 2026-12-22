@@ -396,11 +396,18 @@ int main(int argc, char **argv) {
     setAppearanceDark(false);
     capturePanel(captureDir, "15_badge.png");
     capturePanel(captureDir, "te_library_light.png");
-    // Verify trigger search + folder filter chip.
+    // Verify trigger search + folder filter chip and dynamic height with no excess gap.
     pmFilterFolder(wId);
+    assert(pm.matchCount == 3);
+    // Folder filter must still include disabled snippets.
+    pm.store.items[sEmail].trigger.flags |= TriggerOff;
+    pmRebuildFilter(NULL);
+    assert(pm.matchCount == 3);
+    pm.store.items[sEmail].trigger.flags &= ~TriggerOff;
     strlcpy(pm.query, ":meet", sizeof pm.query);
     pmRebuildFilter(NULL);
     assert(pm.matchCount == 1 && pmSelectedStoreIndex() == sMeet);
+    assert(rect(pm.listView, "frame").size.height == pmRowHeight() + 8.0);
     setAppearanceDark(true);
     capturePanel(captureDir, "te_filtered_dark.png");
     setAppearanceDark(false);
@@ -482,6 +489,8 @@ int main(int argc, char **argv) {
     pmHandleKey(kVK_Tab, 0, false);
     assert(pm.page == PmPagePreview &&
            !strcmp(MSG(const char *, GET(pm.fullPreviewText, "string"), "UTF8String"), "Hi Maya 😀!"));
+    assert(!strcmp(MSG(const char *, GET(pm.previewScope, "title"), "UTF8String"), "2 allowed · 1 excluded"));
+    assert(MSG(unsigned long, GET(pm.previewScope, "toolTip"), "length") > 20);
     setAppearanceDark(true);
     capturePanel(captureDir, "te_preview_dark.png");
     setAppearanceDark(false);
