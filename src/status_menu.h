@@ -33,6 +33,7 @@ static double submenuX(CGRect parent, CGRect child, CGRect screen, CGRect root) 
     return x + child.size.width <= CGRectGetMaxX(screen) ? fmax(child.origin.x, x) : child.origin.x;
 }
 #include "pomodoro.h"
+#include "tasks/panel.h"
 
 #include "app/menu_events.h"
 static bool isBrowserApp(id path) {
@@ -240,7 +241,8 @@ static void updateToolKeys(void) {
                                           [kVK_ANSI_Grave] = "`"};
     for (int i = 0; i < BuiltinCount; i++) {
         const Binding *b = *builtinKeys[i].ref ? builtinKeys[i].binding : NULL;
-        if (!b && (builtinKeys[i].binding == &promptsBinding || builtinKeys[i].binding == &layoutBinding))
+        if (!b && (builtinKeys[i].binding == &taskBinding || builtinKeys[i].binding == &promptsBinding ||
+                   builtinKeys[i].binding == &layoutBinding))
             for (int j = 0; j < cfg.count && !b; j++)
                 if (refs[j])
                     for (int k = 0; k < cfg.binds[j].count; k++)
@@ -354,12 +356,14 @@ static void menu(void) {
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
+    class_addMethod(cls, sel_registerName("tasks:"), (IMP)taskOpen, "v@:@");
+    class_addMethod(cls, sel_registerName("selectionTask:"), (IMP)saveSelectionAction, "v@:@");
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
     class_addMethod(cls, sel_registerName("clipboard:"), (IMP)clipboardAction, "v@:@");
     class_addMethod(cls, sel_registerName("snippets:"), (IMP)snippetAction, "v@:@");
     class_addMethod(cls, sel_registerName("undoExpansion:"), (IMP)expansionUndo, "v@:@");
     class_addMethod(cls, sel_registerName("prompts:"), (IMP)promptsAction, "v@:@");
-    class_addMethod(cls, sel_registerName("saveSelectionPrompt:"), (IMP)saveSelectionPromptAction, "v@:@");
+    class_addMethod(cls, sel_registerName("saveSelectionPrompt:"), (IMP)saveSelectionAction, "v@:@");
     class_addMethod(cls, sel_registerName("windowLayout:"), (IMP)layoutPickerAction, "v@:@");
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
@@ -419,6 +423,9 @@ static void menu(void) {
     menuTool(menu, target, "Prompt Manager", "prompts:", &promptsBinding);
     selectionItem = menuEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:");
     ONE(void, selectionItem, "setHidden:", BOOL, YES);
+    menuTool(menu, target, "Tasks", "tasks:", &taskBinding);
+    taskSelectionItem = menuEntry(menu, target, "Save Selection as Task…", "selectionTask:");
+    ONE(void, taskSelectionItem, "setHidden:", BOOL, YES);
     menuTool(menu, target, "Scratchpad", "scratchpad:", &scratchpadBinding);
     updateToolKeys();
     menuEntry(menu, target, "Pomodoro", "openPomodoro:");

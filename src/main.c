@@ -55,6 +55,8 @@ int screens(CGRect *out) {
     return count;
 }
 
+static void taskClose(void);
+static bool taskVoiceInsert(id value);
 static void switcherClosePanel(bool restoreApp);
 static void pmClosePanel(bool restoreApp);
 static void closeRules(void);
@@ -131,6 +133,7 @@ static void captureAction(id self, SEL action, id sender) {
         }
     }
     dismissHUD();
+    taskClose();
     switcherClosePanel(false);
     clipClosePanel(false);
     pmClosePanel(false);

@@ -87,6 +87,7 @@ static void toggleClipboard(void) {
     }
     if (quitting || sessionLocked || captureRunning())
         return;
+    taskClose();
     switcherClosePanel(false);
     pmClosePanel(false);
     closeRules();

@@ -4133,6 +4133,7 @@ static void pmClosePanel(bool restoreApp) {
 static void pmOpenInternal(bool keepContext) {
     if (quitting || sessionLocked || captureRunning())
         return;
+    taskClose();
     switcherClosePanel(false);
     clipClosePanel(false);
     closeRules();

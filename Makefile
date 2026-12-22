@@ -357,3 +357,9 @@ expander-bench:
 expander-profile: $(HISTORY) $(TRANSCRIBER)
 	$(CC) $(FLAGS) tests/prompts/panel.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/expander-profile
 	$(OUT)/expander-profile --idle
+
+.PHONY: tasks-test
+tasks-test: $(HISTORY) $(TRANSCRIBER)
+	@mkdir -p $(OUT)/tasks-review
+	$(CC) $(FLAGS) -DORBIT_LOCAL tests/tasks/panel.c $(MANAGER_TEST_SOURCES) $(HISTORY) $(TRANSCRIBER) $(LIBS) -o $(OUT)/tasks-test
+	$(OUT)/tasks-test

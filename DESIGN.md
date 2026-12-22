@@ -204,6 +204,15 @@ Keep the trigger and app rows under Advanced in Prompt Manager.
 Edit variable chips in a native popover. Keep the live preview visible below
 the scrolling input fields and reuse the editor chips for unresolved values.
 
+## Tasks
+
+[Tasks](src/tasks/panel.h) uses the shared OrbitPanel layout at 560 points with a
+stable top anchor. Use 32 point rows, up to ten visible tasks and the Clipboard
+filter chips. The inline editor reuses Prompt Manager’s scrolling text view. Grow from
+one to four visual lines with up to five suggestions below. Preserve footer height
+during conflicts and show Reload and Keep My Draft there. Keep global actions in
+More. Use muted, struck-through text and a relative completion date for finished tasks.
+
 ## Screenshot Toolbar
 
 Use [toolbar.h](src/screenshots/toolbar/toolbar.h) for `tools`, `barOrder`, `toolbarFrame`,

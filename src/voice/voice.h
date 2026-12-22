@@ -953,7 +953,7 @@ static void voiceCompleteTranscription(uint64_t gen) {
     voiceReleaseRecognition(false);
     voiceMachineEvent(&voice.machine, VoiceEvTranscribeDone, voiceNow());
     voiceDismissCapsule();
-    if (finalText && MSG(unsigned long, finalText, "length") > 0)
+    if (finalText && MSG(unsigned long, finalText, "length") > 0 && !taskVoiceInsert(finalText))
         voiceInsertText(finalText);
     if (finalText)
         MSG(void, finalText, "release");

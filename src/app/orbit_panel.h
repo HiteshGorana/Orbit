@@ -33,18 +33,20 @@ static void refreshOrbitPanel(OrbitPanel p) {
         apply();
 }
 
-static void layoutOrbitPanel(OrbitPanel p, double listH) {
+static void layoutOrbitWidth(OrbitPanel p, double listH, double width) {
     double h = SwHeaderH + listH + SwFootH;
-    ONE(void, p.fxView, "setFrame:", CGRect, CGRectMake(0, 0, SwW, h));
+    ONE(void, p.fxView, "setFrame:", CGRect, CGRectMake(0, 0, width, h));
     ONE(void, p.searchIcon, "setFrame:", CGRect, CGRectMake(14, h - SwHeaderH + 12, 18, 18));
     ONE(void, p.headerPipe, "setFrame:", CGRect, CGRectMake(40, h - SwHeaderH + 13, 1, 16));
-    ONE(void, p.searchField, "setFrame:", CGRect, CGRectMake(48, h - SwHeaderH + 10, SwW - 82, 22));
-    ONE(void, p.closeBtn, "setFrame:", CGRect, CGRectMake(SwW - 32, h - SwHeaderH + 10, 22, 22));
-    ONE(void, p.headerSep, "setFrame:", CGRect, CGRectMake(0, h - SwHeaderH, SwW, 1));
-    ONE(void, p.listView, "setFrame:", CGRect, CGRectMake(0, SwFootH, SwW, listH));
-    ONE(void, p.footSep, "setFrame:", CGRect, CGRectMake(0, SwFootH, SwW, 1));
-    ONE(void, p.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, SwW - 24, 15));
+    ONE(void, p.searchField, "setFrame:", CGRect, CGRectMake(48, h - SwHeaderH + 10, width - 82, 22));
+    ONE(void, p.closeBtn, "setFrame:", CGRect, CGRectMake(width - 32, h - SwHeaderH + 10, 22, 22));
+    ONE(void, p.headerSep, "setFrame:", CGRect, CGRectMake(0, h - SwHeaderH, width, 1));
+    ONE(void, p.listView, "setFrame:", CGRect, CGRectMake(0, SwFootH, width, listH));
+    ONE(void, p.footSep, "setFrame:", CGRect, CGRectMake(0, SwFootH, width, 1));
+    ONE(void, p.hintLabel, "setFrame:", CGRect, CGRectMake(12, 6, width - 24, 15));
 }
+
+static void layoutOrbitPanel(OrbitPanel p, double listH) { layoutOrbitWidth(p, listH, SwW); }
 
 static OrbitPanel makeOrbitSurface(CGRect frame) {
     Class panelCls = CLS("OrbitSwitcherPanel");

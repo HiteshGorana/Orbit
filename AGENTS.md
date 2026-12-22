@@ -41,6 +41,7 @@ Use [ARCHITECTURE.md](ARCHITECTURE.md) for startup, process boundaries and state
 | Configuration and shortcuts | `config/config.c`, `config/rule_file.h`, `app/rules_window.h`, `app/rule_sheet.h`, `config/shortcuts.c`, `hotkeys.h` | [Configuration](ARCHITECTURE.md#configuration-and-setup) |
 | Setup and permissions | `onboarding/pages.h`, `onboarding/access.h` | [Setup](ARCHITECTURE.md#configuration-and-setup) |
 | Text Expander and prompts | `prompts.h`, `prompts/` | [Prompts](ARCHITECTURE.md#prompts-and-text-expansion) |
+| Tasks | `tasks/panel.h`, `tasks/todo.c` | [Tasks](ARCHITECTURE.md#tasks) |
 | Scratchpad | `scratchpad/scratchpad.c`, `scratchpad/scratch_note.c` | [Scratchpad](ARCHITECTURE.md#scratchpad) |
 | Timer and shared controls | `app/orbit_panel.h`, `pomodoro.h`, `pomodoro/`, `shared/` | [UI](ARCHITECTURE.md#native-ui) |
 | Test code, fixtures and Makefile targets | `tests/` | [Tests](tests/AGENTS.md) |

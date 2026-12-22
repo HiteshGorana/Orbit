@@ -44,6 +44,10 @@ static const Binding captureBinding = {
     .key = kVK_ANSI_X, .mods = cmdKey | shiftKey, .count = 1, .cmd = {"Capture Screenshot"}};
 static const Binding clipboardBinding = {
     .key = kVK_ANSI_V, .mods = controlKey | optionKey, .count = 1, .cmd = {"Clipboard History"}};
+static void taskOpen(id self, SEL action, id sender);
+static EventHotKeyRef taskKeyRef;
+static bool taskKeysSuspended;
+static const Binding taskBinding = {.key = kVK_ANSI_T, .mods = controlKey | optionKey, .count = 1, .cmd = {"tasks"}};
 static const Binding promptsBinding = {
     .key = kVK_ANSI_P, .mods = controlKey | optionKey, .count = 1, .cmd = {"prompt-manager"}};
 static const struct {
@@ -58,6 +62,7 @@ static const struct {
     {&layoutBinding, &layoutKey, "Window Layout shortcut unavailable. Use the menu bar.\n"},
     {&createRuleBinding, &createRuleKey, "Create rule shortcut unavailable. Use the menu bar.\n"},
     {&snippetBinding, &snippetKey, "Text Expander shortcut unavailable. Use the menu bar.\n"},
+    {&taskBinding, &taskKeyRef, "Tasks shortcut unavailable. Use the menu bar.\n"},
     {&promptsBinding, &promptsKey, "Prompt Manager shortcut unavailable. Use the menu bar.\n"},
 };
 
@@ -145,7 +150,8 @@ static bool bindMode(const Config *config, const char *name) {
             continue;
         for (int k = 0; k < BuiltinCount; k++) {
             usedBuiltin[k] |= b->key == builtinKeys[k].binding->key && b->mods == builtinKeys[k].binding->mods;
-            if (builtinKeys[k].binding == &promptsBinding || builtinKeys[k].binding == &layoutBinding)
+            if (builtinKeys[k].binding == &taskBinding || builtinKeys[k].binding == &promptsBinding ||
+                builtinKeys[k].binding == &layoutBinding)
                 for (int j = 0; j < b->count; j++)
                     usedBuiltin[k] |= !strcmp(b->cmd[j], builtinKeys[k].binding->cmd[0]);
         }
@@ -193,7 +199,7 @@ static bool bindMode(const Config *config, const char *name) {
 }
 static bool canRetryShortcuts(void) {
     return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !pm.suspendedKeys &&
-           !rulesVisible() && !captureRunning();
+           !taskKeysSuspended && !rulesVisible() && !captureRunning();
 }
 
 static void refreshManualKeys(void) {
@@ -289,6 +295,7 @@ static id actionTitle(const char *cmd) {
                  {"swap --wrap-around dfs-prev", "Swap with previous window (wrap around)"},
                  {"split opposite", "Opposite split"},
                  {"window-layout", "Window Layout"},
+                 {"tasks", "Tasks"},
                  {"prompt-manager", "Prompt Manager"}};
     for (size_t i = 0; i < sizeof names / sizeof *names; i++)
         if (!strcmp(cmd, names[i].cmd))
@@ -342,6 +349,8 @@ static bool runBuiltin(const Binding *binding) {
         toggleSwitcher();
     else if (binding && binding->count == 1 && !strcmp(binding->cmd[0], "window-layout"))
         toggleLayoutPicker();
+    else if (binding && binding->count == 1 && !strcmp(binding->cmd[0], "tasks"))
+        taskOpen(NULL, NULL, NULL);
     else if (binding == &scratchpadBinding)
         scratchpadAction(NULL, NULL, NULL);
     else if (binding == &createRuleBinding)

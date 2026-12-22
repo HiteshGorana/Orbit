@@ -7,8 +7,8 @@
   <a href="https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip"><strong>Download Orbit</strong></a>
 </p>
 <p align="center">
-  <a href="docs/assets/orbit-demo.mp4">Demo (0:48)</a> ·
-  <a href="#walkthroughs">Walkthroughs</a> ·
+  <a href="docs/assets/orbit.mp4">Demo (1:00)</a> ·
+  <a href="#demo">Demo</a> ·
   <a href="#quick-start">Quick start</a> ·
   <a href="SHORTCUTS.md">Shortcuts</a> ·
   <a href="docs/configuration.md">Configuration</a> ·
@@ -27,78 +27,67 @@ Orbit lives in the menu bar. It tiles windows as you open them, keeps the active
 - **Clipboard History** — Search saved history and paste multiple items in order (**⌃ ⌥ V**).
 - **Screenshots** — Capture scrolling pages, annotate and redact sensitive details (**⇧ ⌘ X**).
 - **[Text Expander](docs/text-expander.md)** — Expand snippets and Prompt Manager entries while typing (**⌃ ⌥ S**).
+- **[Tasks](docs/tasks.md)** — Search and edit todo.txt tasks with **⌃ ⌥ T**.
 - **Scratchpad & Pomodoro** — Floating [Scratchpad](docs/configuration.md#scratchpad) (**⌃ ⌥ N**) and menu bar timer.
 
-## Walkthroughs
+## Demo
 
-### 1. Window management
+[![Watch the Orbit demo video](docs/assets/orbit-poster.png)](docs/assets/orbit.mp4)
 
-[![Watch the window management guide showing a reference page beside stacked Notes and Terminal windows](docs/assets/window-management.png)](docs/assets/window-management.mp4)
-
-[Watch the walkthrough](docs/assets/window-management.mp4) · 3 min 57 sec · Animated examples with English narration and captions
-
-Keep a reference page on the left, stack Notes and Terminal on the right, then pause tiling to place windows by hand.
+[Watch the demo](docs/assets/orbit.mp4) · 1 min · Narrated overview of Orbit
 
 <details>
-<summary><strong>Window management shortcuts and video timestamps</strong></summary>
+<summary><strong>Window management shortcuts</strong></summary>
 
 These are the starter bindings. Your configuration can override them. **⌥** is Option, **⇧** is Shift, and **⌃** is Control.
 
 #### Automatic tiling
 
-| Time | Action | Shortcut or control |
-| --- | --- | --- |
-| 0:00 | Tile eligible windows automatically | Open another window with tiling active |
-| 0:08 | Focus left, down, up or right | ⌥ H / J / K / L |
-| 0:21 | Move left, down, up or right | ⌥ ⇧ H / J / K / L |
-| 0:27 | Swap with the next window | ⌥ ⇧ S |
-| 0:34 | Cycle horizontal and vertical tiles | ⌥ / |
-| 0:43 | Cycle horizontal and vertical accordion layouts | ⌥ , |
-| 1:02 | Grow or shrink by 50 points | ⌥ = or ⌥ − |
-| 1:12 | Respect each app’s minimum window size | Automatic. Orbit reduces gaps and allows overlap if needed. |
-| 1:21 | Balance window sizes | ⌥ B |
-| 1:25 | Create a nested layout | ⌥ S, then open a window to split in the opposite direction |
-| 1:39 | Flatten the layout | ⌥ ⇧ ; then R |
-| 1:46 | Join with the window to the left, down, up or right | ⌥ ⇧ ; then ⌥ ⇧ H / J / K / L |
-| 1:54 | Toggle floating and tiled placement | ⌥ ⇧ F or ⌥ ⇧ ; then F |
-| 2:05 | Toggle fullscreen | ⌥ F |
-| 2:11 | Undo or redo a layout change | ⌥ Z or ⌥ ⇧ Z |
-| 2:29 | Adjust window gaps | Edit `gaps.inner.horizontal`, `gaps.inner.vertical` or the four `gaps.outer` edges in [config.toml](docs/configuration.md) |
-| 2:39 | Reload the configuration | ⌥ ⇧ ; then Esc |
-| 3:46 | Close all other windows in this workspace | ⌥ ⇧ ; then Delete (⌫). **Undo cannot reopen them.** |
+| Action | Shortcut or control |
+| --- | --- |
+| Tile eligible windows automatically | Open another window with tiling active |
+| Focus left, down, up or right | ⌥ H / J / K / L |
+| Move left, down, up or right | ⌥ ⇧ H / J / K / L |
+| Swap with the next window | ⌥ ⇧ S |
+| Cycle horizontal and vertical tiles | ⌥ / |
+| Cycle horizontal and vertical accordion layouts | ⌥ , |
+| Grow or shrink by 50 points | ⌥ = or ⌥ − |
+| Respect each app’s minimum window size | Automatic. Orbit reduces gaps and allows overlap if needed. |
+| Balance window sizes | ⌥ B |
+| Create a nested layout | ⌥ S, then open a window to split in the opposite direction |
+| Flatten the layout | ⌥ ⇧ ; then R |
+| Join with the window to the left, down, up or right | ⌥ ⇧ ; then ⌥ ⇧ H / J / K / L |
+| Toggle floating and tiled placement | ⌥ ⇧ F or ⌥ ⇧ ; then F |
+| Toggle fullscreen | ⌥ F |
+| Undo or redo a layout change | ⌥ Z or ⌥ ⇧ Z |
+| Adjust window gaps | Edit `gaps.inner.horizontal`, `gaps.inner.vertical` or the four `gaps.outer` edges in [config.toml](docs/configuration.md) |
+| Reload the configuration | ⌥ ⇧ ; then Esc |
+| Close all other windows in this workspace | ⌥ ⇧ ; then Delete (⌫). **Undo cannot reopen them.** |
 
 **⌥ ⇧ ;** enters Service Mode. Release those keys before pressing the next shortcut. Orbit returns to the main mode after the action.
 
 #### Manual tiling
 
-At **2:44**, choose **Pause Tiling** in the Orbit menu. Drag windows freely or use the shortcuts below. While paused, these take precedence over matching bindings and layout undo and redo are unavailable.
+Choose **Pause Tiling** in the Orbit menu. Drag windows freely or use the shortcuts below. While paused, these take precedence over matching bindings and layout undo and redo are unavailable.
 
-| Time | Action | Shortcut or control |
-| --- | --- | --- |
-| 2:52 | Snap to the left or right half | ⌃ ⌥ ← / → |
-| 3:01 | Snap to the top or bottom half | ⌃ ⌥ ↑ / ↓ |
-| 3:07 | Snap to the top-left or top-right quarter | ⌃ ⌥ U / I |
-| 3:07 | Snap to the bottom-left or bottom-right quarter | ⌃ ⌥ J / K |
-| 3:14 | Center the window | ⌃ ⌥ C |
-| 3:17 | Grow or shrink the window | ⌃ ⌥ = (or +) or ⌃ ⌥ − |
-| 3:25 | Maximize within the visible screen | ⌃ ⌥ Return |
-| 3:32 | Restore the previous size and position once | ⌃ ⌥ Delete (⌫) |
-| 3:39 | Reapply the saved layout | Orbit menu → **Resume Tiling** |
+| Action | Shortcut or control |
+| --- | --- |
+| Snap to the left or right half | ⌃ ⌥ ← / → |
+| Snap to the top or bottom half | ⌃ ⌥ ↑ / ↓ |
+| Snap to the top-left or top-right quarter | ⌃ ⌥ U / I |
+| Snap to the bottom-left or bottom-right quarter | ⌃ ⌥ J / K |
+| Center the window | ⌃ ⌥ C |
+| Grow or shrink the window | ⌃ ⌥ = (or +) or ⌃ ⌥ − |
+| Maximize within the visible screen | ⌃ ⌥ Return |
+| Restore the previous size and position once | ⌃ ⌥ Delete (⌫) |
+| Reapply the saved layout | Orbit menu → **Resume Tiling** |
 
 [Window management guide](docs/window-management.md) · [All shortcuts](SHORTCUTS.md)
 
 </details>
 
-### 2. Workspace management and Workspace Switcher
-
-[![Watch the workspace guide showing Safari, Notes and Terminal in the switcher](docs/assets/workspaces.png)](docs/assets/workspaces.mp4)
-
-[Watch the walkthrough](docs/assets/workspaces.mp4) · 2 min 53 sec · Animated examples with English narration and captions
-
-Send Notes to workspace 2 while you keep reading in Safari. Then find Notes in the switcher and bring Safari along.
-
 <details>
-<summary><strong>Workspace shortcuts and video timestamps</strong></summary>
+<summary><strong>Workspace shortcuts</strong></summary>
 
 These examples use the starter settings. **⌥** is Option, **⌃** is Control, **⇧** is Shift and **⌘** is Command.
 

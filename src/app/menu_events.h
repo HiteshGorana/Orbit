@@ -53,23 +53,39 @@ static void stopMenuKeyTap(void) {
     }
 }
 
-static id selectionItem, undoItem;
+static id selectionItem, taskSelectionItem, undoItem;
 static unsigned menuGeneration;
 static pid_t selectionPID;
 
-static void saveSelectionPromptAction(id self, SEL action, id sender) {
+static void saveSelectionAction(id self, SEL action, id sender) {
     (void)self;
-    (void)action;
     id text = GET(sender, "representedObject");
     if (text && !quitting && !sessionLocked && !captureRunning() &&
-        selectionPID == MSG(pid_t, expansionApp(), "processIdentifier"))
-        promptOpenNewWithContent("", MSG(const char *, text, "UTF8String"));
+        selectionPID == MSG(pid_t, expansionApp(), "processIdentifier")) {
+        if (action == sel_registerName("selectionTask:")) {
+            if (tasks.edit)
+                return;
+            char *line = strdup(MSG(const char *, text, "UTF8String"));
+            if (!line)
+                return;
+            for (char *c = line; *c; c++)
+                if (*c == '\r' || *c == '\n')
+                    *c = ' ';
+            if (!tasks.visible)
+                taskOpen(NULL, NULL, NULL);
+            taskBegin(NULL, line);
+            free(line);
+        } else
+            promptOpenNewWithContent("", MSG(const char *, text, "UTF8String"));
+    }
 }
 
 static void refreshMenuContext(void) {
     unsigned generation = ++menuGeneration;
     ONE(void, selectionItem, "setRepresentedObject:", id, NULL);
+    ONE(void, taskSelectionItem, "setRepresentedObject:", id, NULL);
     ONE(void, selectionItem, "setHidden:", BOOL, YES);
+    ONE(void, taskSelectionItem, "setHidden:", BOOL, YES);
     ONE(void, undoItem, "setHidden:", BOOL, YES);
     pid_t pid = MSG(pid_t, expansionApp(), "processIdentifier");
     if (pid <= 0 || pid == getpid() || sessionLocked || IsSecureEventInputEnabled())
@@ -96,7 +112,9 @@ static void refreshMenuContext(void) {
             if (text && text[strspn(text, " \t\r\n")] && strlen(text) <= PromptContentMax) {
                 selectionPID = pid;
                 ONE(void, selectionItem, "setRepresentedObject:", id, STR(text));
+                ONE(void, taskSelectionItem, "setRepresentedObject:", id, STR(text));
                 ONE(void, selectionItem, "setHidden:", BOOL, NO);
+                ONE(void, taskSelectionItem, "setHidden:", BOOL, NO);
             }
             if (valid && expansion.original && expansion.undo.expected == undo.expected)
                 ONE(void, undoItem, "setHidden:", BOOL, NO);
@@ -172,8 +190,10 @@ static void menuDidClose(id self, SEL action, id menu) {
         unsigned generation = ++menuGeneration;
         // AppKit dispatches the selected action after menuDidClose.
         dispatch_async(dispatch_get_main_queue(), ^{
-          if (generation == menuGeneration)
+          if (generation == menuGeneration) {
               ONE(void, selectionItem, "setRepresentedObject:", id, NULL);
+              ONE(void, taskSelectionItem, "setRepresentedObject:", id, NULL);
+          }
         });
     }
 }

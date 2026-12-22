@@ -221,6 +221,19 @@ checks Accessibility ranges before posting literal Unicode to the target PID. Ve
 of the resulting text precedes cursor movement and undo. Lock clears the observer and
 undo record. Scratchpad passes selected text through a manager callback.
 
+## Tasks
+
+The manager creates the [Tasks panel](src/tasks/panel.h) lazily. It shares OrbitPanel,
+the menu’s selection snapshot and the existing Pomodoro timer. Voice Typing routes
+transcripts to the focused task field. Closing cancels the file and directory dispatch
+sources, releases the document and undo snapshot and restores shortcuts.
+[The file module](src/tasks/todo.c) indexes original UTF-8 lines and sorts a separate
+array of pointers. Writes validate the snapshot and use a same-directory exclusive
+rename or swap. Archive publishes done.txt before removing completed lines.
+Conflict drafts live in the channel’s task-drafts.plist, keyed by file path.
+Recovery opens a new task against a fresh snapshot. Completion commits before
+the short animation. Undo cancels the animation without waiting for it to finish.
+
 ## Scratchpad
 
 The manager creates the panel on first use and retains it while hidden. The main

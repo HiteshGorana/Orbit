@@ -151,6 +151,25 @@ Recording is on by default. Toggle **Record Clipboard** in the menu bar to pause
 | Delete selected | Forward Delete with empty search, Backspace with empty search and no chips, or `⌘ Delete` |
 | Leave preview, clear group, then close | `Esc` |
 
+## Tasks
+
+Open [Tasks](docs/tasks.md) globally with **⌃ ⌥ T**. Set a standalone binding such as
+`ctrl-alt-g = "tasks"` in `[mode.main.binding]` to replace the default.
+
+| Action | Shortcut |
+| --- | --- |
+| New task | ⌘ N |
+| Move through tasks or suggestions | ↑ / ↓ |
+| Edit, save or toggle Completed | Return |
+| Complete or reopen | ⌘ Return |
+| Save and add another | ⇧ Return |
+| Accept suggestion | Tab |
+| Duplicate | ⌘ D |
+| Delete | ⌘ Delete |
+| Undo last task change | ⌘ Z |
+| Remove last chip with empty search | Backspace |
+| Back, clear filters or dismiss | Esc |
+
 ## Prompt Manager (`⌃ ⌥ P`)
 
 [Text Expander](docs/text-expander.md) opens the same library with `⌃ ⌥ S` and uses the keys below.

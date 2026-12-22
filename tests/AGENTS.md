@@ -14,6 +14,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 | `architecture-test` | Clang dependencies and private header ownership in `architecture/architecture.awk` |
 | `test` | Architecture and the seven feature targets below, including a signed build |
 | `config-test` | Signed CLI plus sanitizer checks for malformed TOML, bounds, rule saves, stale edits and reload |
+| `tasks-test` | Foreground Tasks fixture with temporary files, private pasteboard, completion sounds, both appearance captures over macOS wallpapers under `build/tasks-review`, draft recovery, and 100 to 10,000 row fixture measurements. Requires Screen Recording access. |
 | `scratchpad-test` | Temporary note files, UTF-8 counts, size limits and failed reads and writes |
 | `expander-bench` | Isolated trigger checks and sorted index measurements at four scales |
 | `expander-profile` | Foreground AppKit fixture with a temporary home, private pasteboard and a permission-dependent event tap for idle measurements |

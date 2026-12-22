@@ -27,6 +27,7 @@ static void stop(void) {
     clipClosePanel(false);
     switcherClosePanel(false);
     pmClosePanel(false);
+    taskClose();
     closeRules();
     scratchpadClose();
     stopMenuKeyTap();
@@ -49,6 +50,7 @@ static void quitNotice(id self, SEL action, id note) {
     clipClosePanel(false);
     switcherClosePanel(false);
     pmClosePanel(false);
+    taskClose();
     closeRules();
     scratchpadClose();
     stopClipboard();
@@ -288,6 +290,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       clipClosePanel(false);
       switcherClosePanel(false);
       pmClosePanel(false);
+      taskClose();
       closeRules();
       scratchpadClose();
       stopClipboard();

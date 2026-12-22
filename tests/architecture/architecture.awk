@@ -16,6 +16,8 @@ BEGIN {
     module["app"] = module["clipboard"] = module["pomodoro"] = "main"
     shared["src/prompts/trigger.h"] = "main store trigger"
     shared["src/prompts/store.h"] = "main store"
+    module["tasks"] = "main"
+    shared["src/tasks/todo.h"] = "main todo"
     module["prompts"] = "main"
     shared["src/scratchpad/scratch_note.h"] = "scratchpad scratch_note"
     module["scratchpad"] = "scratchpad"
