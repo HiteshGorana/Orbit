@@ -534,7 +534,10 @@ int promptsDuplicateItem(PromptStore *s, int index, int64_t now) {
     const PromptItem *src = &s->items[index];
     char title[PromptTitleMax];
     snprintf(title, sizeof title, "%s Copy", src->title);
-    return promptsCreateItem(s, title, src->folderId, src->content, src->icon, false, now);
+    int dup = promptsCreateItem(s, title, src->folderId, src->content, src->icon, false, now);
+    if (dup >= 0)
+        s->items[dup].isSnippet = src->isSnippet;
+    return dup;
 }
 
 bool promptsDeleteItem(PromptStore *s, int index) {
@@ -1156,6 +1159,8 @@ static char *serializeStoreJSON(const PromptStore *s, int singleIndex, size_t *o
         bufAppendStr(&b, ",\n      \"content\": ");
         bufAppendJSONStr(&b, it->content ? it->content : "", it->contentLen);
         writeRule(&b, &it->trigger);
+        if (it->isSnippet)
+            bufAppendStr(&b, ",\n      \"isSnippet\": true");
         bufAppendStr(&b, ",\n      \"pinned\": ");
         bufAppendStr(&b, it->pinned ? "true" : "false");
         char meta[192];
@@ -1262,6 +1267,7 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
     char *content = NULL;
     size_t contentLen = 0;
     TriggerRule rule = {0};
+    bool isSnippet = false;
     bool pinned = false;
     int64_t createdAt = now, updatedAt = now, lastUsedAt = 0, useCount = 0;
 
@@ -1328,6 +1334,8 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
             }
         } else if (readRule(j, key, &rule)) {
             // Trigger settings only become active on local load.
+        } else if (!strcmp(key, "isSnippet")) {
+            jParseBool(j, &isSnippet);
         } else if (!strcmp(key, "pinned")) {
             jParseBool(j, &pinned);
         } else if (!strcmp(key, "createdAt")) {
@@ -1373,9 +1381,12 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
                 }
         }
         int idx = promptsCreateItem(s, title, resolvedFolder, content ? content : "", icon, pinned, now);
-        if (idx >= 0 && rule.keys[0]) {
-            rule.flags |= TriggerOff;
-            s->items[idx].trigger = rule;
+        if (idx >= 0) {
+            s->items[idx].isSnippet = isSnippet;
+            if (rule.keys[0]) {
+                rule.flags |= TriggerOff;
+                s->items[idx].trigger = rule;
+            }
         }
         free(content);
         return idx >= 0 ? 1 : 0;
@@ -1401,6 +1412,7 @@ static int parsePromptObject(JParser *j, PromptStore *s, bool importMode, char o
     it->content = copy;
     it->contentLen = clampedLen;
     it->trigger = rule;
+    it->isSnippet = isSnippet;
     it->pinned = pinned;
     it->createdAt = createdAt;
     it->updatedAt = updatedAt;
@@ -1617,6 +1629,8 @@ bool promptsDraftSaveFile(const PromptDraft *d, const char *path) {
     bufAppendStr(&b, ",\"content\":");
     bufAppendJSONStr(&b, d->content ? d->content : "", d->contentLen);
     writeRule(&b, &d->trigger);
+    if (d->isSnippet)
+        bufAppendStr(&b, ",\"isSnippet\":true");
     char tail[64];
     snprintf(tail, sizeof tail, ",\"savedAt\":%lld}\n", (long long)d->savedAt);
     bufAppendStr(&b, tail);
@@ -1685,6 +1699,8 @@ bool promptsDraftLoadFile(PromptDraft *d, const char *path) {
             }
         } else if (readRule(&j, key, &d->trigger)) {
             // Restored when the editor reopens.
+        } else if (!strcmp(key, "isSnippet")) {
+            jParseBool(&j, &d->isSnippet);
         } else if (!strcmp(key, "savedAt")) {
             jParseInt64(&j, &d->savedAt);
         } else {

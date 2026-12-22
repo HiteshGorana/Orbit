@@ -344,35 +344,99 @@ int main(int argc, char **argv) {
     ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":sig, :bye"));
     pmSyncChipsFromField();
     pmSetEditorDraftState();
+    setAppearanceDark(true);
     capturePanel(captureDir, "13_snippet.png");
+    capturePanel(captureDir, "te_editor_dark.png");
+    setAppearanceDark(false);
+    capturePanel(captureDir, "te_editor_light.png");
     pmAction(NULL, sel_registerName("pmAdvanced:"), NULL);
     assert(pm.advanced && !MSG(BOOL, pm.options[0], "isHidden"));
     ONE(void, pm.options[1], "setState:", long, 1);
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_advanced_dark.png");
     setAppearanceDark(false);
     capturePanel(captureDir, "14_advanced.png");
+    capturePanel(captureDir, "te_advanced_light.png");
     pmSaveEditor();
     assert(pm.page == PmPageLibrary);
     int saved = pmSelectedStoreIndex();
-    assert(saved >= 0 && pm.store.items[saved].trigger.flags == TriggerWord);
+    assert(saved >= 0 && pm.store.items[saved].isSnippet && pm.store.items[saved].trigger.flags == TriggerWord);
+    // Add realistic snippet-only entries to verify separation from Prompt Manager entries.
+    int fWork = promptsCreateFolder(&pm.store, "Work");
+    int fPersonal = promptsCreateFolder(&pm.store, "Personal");
+    int fUtil = promptsCreateFolder(&pm.store, "Utilities");
+    assert(fWork >= 0 && fPersonal >= 0 && fUtil >= 0);
+    const char *wId = pm.store.folders[fWork].id;
+    const char *pId = pm.store.folders[fPersonal].id;
+    const char *uId = pm.store.folders[fUtil].id;
+    int sEmail = promptsCreateItem(&pm.store, "Work Email", wId, "hello@example.com", NULL, false, 2);
+    int sMeet = promptsCreateItem(&pm.store, "Meeting Link", wId, "https://cal.example.com/meet", NULL, false, 3);
+    int sAddr = promptsCreateItem(&pm.store, "Home Address", pId, "221B Baker Street", NULL, false, 4);
+    int sDate = promptsCreateItem(&pm.store, "Today's Date", uId, "{{date}}", NULL, false, 5);
+    int sPlain = promptsCreateItem(&pm.store, "Quick Signoff", pId, "Talk soon!", NULL, false, 6);
+    assert(sEmail >= 0 && sMeet >= 0 && sAddr >= 0 && sDate >= 0 && sPlain >= 0);
+    pm.store.items[sEmail].isSnippet = true;
+    strlcpy(pm.store.items[sEmail].trigger.keys, ":email", sizeof pm.store.items[sEmail].trigger.keys);
+    pm.store.items[sMeet].isSnippet = true;
+    strlcpy(pm.store.items[sMeet].trigger.keys, ":meet, :call", sizeof pm.store.items[sMeet].trigger.keys);
+    pm.store.items[sAddr].isSnippet = true;
+    strlcpy(pm.store.items[sAddr].trigger.keys, ":addr", sizeof pm.store.items[sAddr].trigger.keys);
+    pm.store.items[sDate].isSnippet = true;
+    strlcpy(pm.store.items[sDate].trigger.keys, ":date", sizeof pm.store.items[sDate].trigger.keys);
+    pm.store.items[sPlain].isSnippet = true;
+    strlcpy(pm.store.items[saved].folderId, wId, sizeof pm.store.items[saved].folderId);
+    // Verify Text Expander library contains ONLY snippets (no Prompt Manager entries).
+    pmRebuildFilter(pm.store.items[saved].id);
+    assert(pm.matchCount == 6);
+    for (int i = 0; i < pm.matchCount; i++)
+        assert(pm.store.items[pm.matches[i].index].isSnippet);
     pmLayoutPanel();
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_library_dark.png");
+    setAppearanceDark(false);
     capturePanel(captureDir, "15_badge.png");
+    capturePanel(captureDir, "te_library_light.png");
+    // Verify trigger search + folder filter chip.
+    pmFilterFolder(wId);
+    strlcpy(pm.query, ":meet", sizeof pm.query);
+    pmRebuildFilter(NULL);
+    assert(pm.matchCount == 1 && pmSelectedStoreIndex() == sMeet);
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_filtered_dark.png");
+    setAppearanceDark(false);
+    capturePanel(captureDir, "te_filtered_light.png");
+    pm.filterId[0] = 0;
+    pm.query[0] = 0;
+    pmRebuildFilter(pm.store.items[saved].id);
+    // Verify disabled snippet preserves trigger badge text and shows subtle Off indicator.
     pmOpenEditorForIndex(saved, false);
     assert(!pm.editorDirty && !pm.advanced);
     pmAction(NULL, sel_registerName("pmAdvanced:"), NULL);
     ONE(void, pm.options[3], "setState:", long, 1);
     pmSaveEditor();
     assert(pm.store.items[saved].trigger.flags == (TriggerWord | TriggerOff));
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_disabled_dark.png");
+    setAppearanceDark(false);
     capturePanel(captureDir, "18_disabled.png");
+    capturePanel(captureDir, "te_disabled_light.png");
     pmOpenEditorForIndex(saved, false);
     ONE(void, pm.options[3], "setState:", long, 0);
     pmSaveEditor();
     assert(pm.store.items[saved].trigger.flags == TriggerWord);
+    // Verify single inline conflict warning (no duplicate footer hint).
     pmOpenEditorForNew("Conflict", "body", "", false);
     ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":SIG"));
     pmSyncChipsFromField();
     pmSaveEditor();
     assert(pm.page == PmPageEditor);
+    assert(!MSG(BOOL, pm.conflictLabel, "isHidden"));
+    assert(!MSG(unsigned long, GET(pm.editorStatus, "stringValue"), "length"));
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_conflict_dark.png");
+    setAppearanceDark(false);
     capturePanel(captureDir, "16_conflict.png");
+    capturePanel(captureDir, "te_conflict_light.png");
     pmSetEditorDraftState();
     assert(pm.ruleConflict && pm.draft.active && !MSG(BOOL, pm.editorSaveBtn, "isEnabled"));
     pmAction(NULL, sel_registerName("pmEditorKeepDraft:"), NULL);
@@ -418,6 +482,10 @@ int main(int argc, char **argv) {
     pmHandleKey(kVK_Tab, 0, false);
     assert(pm.page == PmPagePreview &&
            !strcmp(MSG(const char *, GET(pm.fullPreviewText, "string"), "UTF8String"), "Hi Maya 😀!"));
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_preview_dark.png");
+    setAppearanceDark(false);
+    capturePanel(captureDir, "te_preview_light.png");
     pmHandleKey(kVK_Escape, 0, false);
     assert(pm.scrollOffset == offset && pmSelectedStoreIndex() == scoped && !strcmp(pm.filterId, work) &&
            !strcmp(pm.query, ":é"));
@@ -432,6 +500,10 @@ int main(int argc, char **argv) {
     assert(pm.page == PmPagePreview && pm.visible && insertCount == previousInserts);
     assert(!strcmp(MSG(const char *, GET(pm.fullPreviewText, "string"), "UTF8String"), "É Hi Maya 😀!"));
     assert(MSG(PmRange, pm.fullPreviewText, "selectedRange").location == 12);
+    setAppearanceDark(true);
+    capturePanel(captureDir, "te_test_dark.png");
+    setAppearanceDark(false);
+    capturePanel(captureDir, "te_test_light.png");
     pmHandleKey(kVK_Escape, 0, false);
     assert(!pm.testing && !pm.testIndex.entries);
     id action = GET(CLS("NSMenuItem"), "new");
@@ -446,7 +518,14 @@ int main(int argc, char **argv) {
     int form = promptsCreateItem(&pm.store, "Named", "", "Hi {{input:name}}, {{input:topic}} for {{input:name}}", NULL,
                                  false, 1);
     assert(form >= 0);
+    // Verify Prompt Manager never shows Text Expander snippets and vice versa.
+    pmToggleLibrary(false);
+    for (int i = 0; i < pm.matchCount; i++)
+        assert(!pm.store.items[pm.matches[i].index].isSnippet);
+    pmClosePanel(false);
     pmToggleLibrary(true);
+    for (int i = 0; i < pm.matchCount; i++)
+        assert(pm.store.items[pm.matches[i].index].isSnippet);
     strlcpy(pm.query, "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz",
             sizeof pm.query);
     ONE(void, pm.searchField, "setStringValue:", id, STR(pm.query));
@@ -530,7 +609,8 @@ int main(int argc, char **argv) {
     togglePrompts();
     for (int i = 0; i < 7; i++)
         pmHandleKey(kVK_DownArrow, 0, false);
-    int selected = pm.selected, offset = pm.scrollOffset;
+    int selected = pm.selected;
+    offset = pm.scrollOffset;
     assert(offset > 0);
     pmHandleKey(kVK_Tab, 0, false);
     pmHandleKey(kVK_Escape, 0, false);

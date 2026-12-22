@@ -45,6 +45,7 @@ typedef struct {
     char *content;
     size_t contentLen;
     TriggerRule trigger;
+    bool isSnippet;
     bool pinned;
     int64_t createdAt;
     int64_t updatedAt;
@@ -55,6 +56,7 @@ typedef struct {
 typedef struct {
     TriggerRule trigger;
     bool active;
+    bool isSnippet;
     char targetId[PromptIdLen]; // empty for new prompt draft
     char title[PromptTitleMax];
     char folderId[PromptIdLen];

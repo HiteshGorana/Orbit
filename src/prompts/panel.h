@@ -52,7 +52,7 @@ typedef struct {
     int scrollOffset;
     double scrollRemainder;
     int hoverRow;
-    id triggerAttrs, chipRemove[16], appMode, conflictLabel;
+    id triggerAttrs, triggerOffAttrs, chipRemove[16], appMode, conflictLabel;
     TriggerIndex testIndex;
     PmRange testRange;
     id previewDestination;
@@ -305,7 +305,7 @@ static void pmCaptureContext(id prevApp) {
 
 // --- Styling & cached resources ---
 static void pmRebuildAttrs(void) {
-    id *slots[] = {&pm.triggerAttrs, &pm.titleAttrs,   &pm.titleSelAttrs, &pm.folderAttrs, &pm.emptyAttrs,
+    id *slots[] = {&pm.triggerAttrs, &pm.triggerOffAttrs, &pm.titleAttrs,   &pm.titleSelAttrs, &pm.folderAttrs, &pm.emptyAttrs,
                    &pm.createAttrs,  &pm.previewAttrs, &pm.metaAttrs,     &pm.pillAttrs,   &pm.pinAttrs};
     for (size_t i = 0; i < sizeof slots / sizeof *slots; i++) {
         if (*slots[i]) {
@@ -321,6 +321,9 @@ static void pmRebuildAttrs(void) {
         (id)CLS("NSFont"), sel_registerName("monospacedSystemFontOfSize:weight:"), 11.5, 0.);
     ((void (*)(id, SEL, id, id))objc_msgSend)(pm.triggerAttrs, sel_registerName("setObject:forKey:"), mono,
                                               NSFontAttributeName);
+    pm.triggerOffAttrs = MSG(id, pm.triggerAttrs, "mutableCopy");
+    ((void (*)(id, SEL, id, id))objc_msgSend)(pm.triggerOffAttrs, sel_registerName("setObject:forKey:"),
+                                              uiInkColor(.48), NSForegroundColorAttributeName);
     pm.emptyAttrs = clipAttrsRetained(12.5, -0.05, uiInkColor(0.55), false);
     pm.createAttrs = clipAttrsRetained(12.0, 0.15, GET(CLS("NSColor"), "whiteColor"), false);
     pm.previewAttrs = clipAttrsRetained(12., -0.05, uiInkColor(0.76), false);
@@ -968,6 +971,13 @@ static void pmSyncScroller(void) {
 
 static void pmRebuildFilter(const char *keepId) {
     pm.matchCount = promptsFilter(&pm.store, pm.query, pm.matches, PromptMaxItems);
+    {
+        int count = 0;
+        for (int i = 0; i < pm.matchCount; i++)
+            if (pm.store.items[pm.matches[i].index].isSnippet == pm.snippets)
+                pm.matches[count++] = pm.matches[i];
+        pm.matchCount = count;
+    }
     if (pm.filterId[0] && !promptsFolderName(&pm.store, pm.filterId)[0])
         pm.filterId[0] = 0;
     if (pm.filterId[0]) {
@@ -1270,9 +1280,9 @@ static CGRect pmFolderBadge(const char *name, double width, double mid) {
     return CGRectMake(width - 18 - w, mid - 10, w, 20);
 }
 static double pmTriggerBadge(const char *key, double x, double mid, bool off) {
-    double w = fmin(155, ceil(ONE(CGSize, STR(key), "sizeWithAttributes:", id, pm.triggerAttrs).width) + 14);
-    orbitWorkspaceBadge(CGRectMake(x, mid - 10, w, 20), off ? uiInkColor(.08) : orbitPanelBlue(.16), key,
-                        pm.triggerAttrs);
+    id attrs = off ? pm.triggerOffAttrs : pm.triggerAttrs;
+    double w = fmin(155, ceil(ONE(CGSize, STR(key), "sizeWithAttributes:", id, attrs).width) + 14);
+    orbitWorkspaceBadge(CGRectMake(x, mid - 10, w, 20), off ? uiInkColor(.06) : orbitPanelBlue(.16), key, attrs);
     return w;
 }
 
@@ -1433,8 +1443,14 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
         }
 
         // Title
-        id tAttrs = isSel ? pm.titleSelAttrs : pm.titleAttrs;
-        double left = 48;
+        bool rowOff = pm.snippets && (it->trigger.flags & TriggerOff);
+        if (rowOff) {
+            double ow = ceil(ONE(CGSize, STR("Off"), "sizeWithAttributes:", id, pm.metaAttrs).width);
+            clipDrawText("Off", CGRectMake(rightEdge - ow, midY - 6.5, ow + 2, 14), pm.metaAttrs, false);
+            rightEdge -= ow + 10;
+        }
+        id tAttrs = rowOff ? pm.emptyAttrs : isSel ? pm.titleSelAttrs : pm.titleAttrs;
+        double left = pm.snippets ? 18 : 48;
         if (pm.snippets) {
             const char *keys = it->trigger.keys;
             const char *sep = ", \t";
@@ -1444,20 +1460,18 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
             for (const char *q = keys + len; *(q += strspn(q, sep)); q += strcspn(q, sep))
                 extra++;
             char badge[160];
-            bool off = it->trigger.flags & TriggerOff;
-            snprintf(badge, sizeof badge, "%s%.*s", off ? "Off · " : "", (int)len, len ? keys : "");
             double w = 0;
-            if (len || off) {
-                if (!len)
-                    strlcpy(badge, "Off", sizeof badge);
-                w = pmTriggerBadge(badge, 18, midY, off);
+            if (len) {
+                snprintf(badge, sizeof badge, "%.*s", (int)len, keys);
+                w = pmTriggerBadge(badge, 18, midY, rowOff);
+                if (extra) {
+                    snprintf(badge, sizeof badge, "+%d", extra);
+                    clipDrawText(badge, CGRectMake(23 + w, midY - 7, 30, 16), rowOff ? pm.metaAttrs : pm.folderAttrs,
+                                 false);
+                    w += 30;
+                }
+                left = fmax(96, 32 + w);
             }
-            if (extra) {
-                snprintf(badge, sizeof badge, "+%d", extra);
-                clipDrawText(badge, CGRectMake(23 + w, midY - 7, 30, 16), pm.folderAttrs, false);
-                w += 30;
-            }
-            left = fmax(124, 32 + w);
         }
         clipDrawText(it->title, CGRectMake(left, midY - 8, fmax(0.0, rightEdge - left), 17), tAttrs, false);
     }
@@ -2235,6 +2249,7 @@ static void pmSetEditorDraftState(void) {
     if (pm.editorDirty) {
         pm.draft.trigger = rule;
         pm.draft.active = true;
+        pm.draft.isSnippet = pm.snippets;
         strlcpy(pm.draft.targetId, pm.editingId, sizeof pm.draft.targetId);
         strlcpy(pm.draft.title, title ? title : "", sizeof pm.draft.title);
         strlcpy(pm.draft.folderId, pm.editorFolderId, sizeof pm.draft.folderId);
@@ -2370,7 +2385,10 @@ static void pmSaveEditor(void) {
     if (!pmReadRule(&rule) || pmRuleConflict(&rule, pm.editingId)) {
         pmSyncChipsFromField();
         pmRefreshEditorSaveBtn();
-        pmSetHint("Duplicate, conflicting or oversized trigger", true);
+        if (pm.snippets && pm.ruleConflict)
+            pmSetHint("", false);
+        else
+            pmSetHint("Duplicate, conflicting or oversized trigger", true);
         return;
     }
     char *title = pmCopyNSString(GET(pm.editorTitle, "stringValue"));
@@ -2414,6 +2432,8 @@ static void pmSaveEditor(void) {
         return;
     }
     PromptItem *saved = &pm.store.items[index];
+    if (pm.editorIsNew)
+        saved->isSnippet = pm.snippets;
     bool changed = memcmp(&saved->trigger, &rule, sizeof rule) != 0;
     saved->trigger = rule;
     if (!promptsStoreSave(&pm.store, pmHome())) {
