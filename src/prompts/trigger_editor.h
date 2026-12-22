@@ -34,15 +34,15 @@ static int pmParseTokenList(const char *src, char out[][64], int cap) {
     return count;
 }
 
-static void pmJoinTokenList(char tokens[][64], int count, char *out, size_t outSize) {
+static bool pmJoinTokenList(char tokens[][64], int count, char *out, size_t outSize) {
     out[0] = '\0';
     size_t pos = 0;
     for (int i = 0; i < count; i++) {
         if (!tokens[i][0])
             continue;
         size_t need = (pos ? 2 : 0) + strlen(tokens[i]);
-        if (pos + need + 1 >= outSize)
-            break;
+        if (pos + need >= outSize)
+            return false;
         if (pos) {
             out[pos++] = ',';
             out[pos++] = ' ';
@@ -52,37 +52,32 @@ static void pmJoinTokenList(char tokens[][64], int count, char *out, size_t outS
         pos += len;
         out[pos] = '\0';
     }
+    return true;
 }
 
-static bool pmChipConflicts(int chipIdx) {
-    if (chipIdx < 0 || chipIdx >= pm.chipCount || !pm.chips[chipIdx][0])
-        return false;
-    const char *key = pm.chips[chipIdx];
-    for (int j = 0; j < pm.chipCount; j++)
-        if (j != chipIdx && !strcasecmp(pm.chips[j], key))
-            return true;
-    TriggerRule single = {0};
-    strlcpy(single.keys, key, sizeof single.keys);
-    for (int i = 0; i < 4; i++)
-        if (pm.options[i] && MSG(long, pm.options[i], "state"))
-            single.flags |= 1u << i;
-    if (single.flags & TriggerOff)
-        return false;
-    TriggerIndex temp = {0};
-    bool ok = triggerAdd(&temp, &single, -1) && temp.count > 0;
-    for (int i = 0; ok && i < pm.store.count; i++) {
+static const char *pmRuleConflict(const TriggerRule *rule, const char *skip) {
+    if (!rule->keys[0])
+        return NULL;
+    const char *sep = ", \t";
+    if (!rule->keys[strspn(rule->keys, sep)] || strpbrk(rule->keys, "\r\n"))
+        return "Invalid trigger";
+    for (const char *p = rule->keys; *(p += strspn(p, sep)); p += strcspn(p, sep))
+        if (strcspn(p, sep) >= TriggerBytes)
+            return "Trigger too long";
+    if (triggerConflicts(rule, rule))
+        return "Duplicate or overlapping triggers";
+    for (int i = 0; i < pm.store.count; i++) {
         PromptItem *it = &pm.store.items[i];
-        if (strcmp(it->id, pm.editingId) && !(it->trigger.flags & TriggerOff))
-            ok = triggerAdd(&temp, &it->trigger, i);
+        if (strcmp(it->id, skip) && triggerConflicts(rule, &it->trigger))
+            return it->title;
     }
-    ok = ok && triggerCompile(&temp);
-    triggerFree(&temp);
-    return !ok;
+    return NULL;
 }
 
 static void pmWriteChipsToField(void) {
     char joined[sizeof((TriggerRule){0}).keys];
-    pmJoinTokenList(pm.chips, pm.chipCount, joined, sizeof joined);
+    if (!pmJoinTokenList(pm.chips, pm.chipCount, joined, sizeof joined))
+        return;
     ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(joined));
 }
 
@@ -126,7 +121,7 @@ static void pmRefreshChipPlaceholder(void) {
 static void pmRefreshRuleFields(void) {
     for (int i = 0; i < pm.chipCount; i++)
         if (pm.chipBtns[i])
-            pmStyleChipButton(pm.chipBtns[i], pmChipConflicts(i), i == pm.chipFocusIndex);
+            pmStyleChipButton(pm.chipBtns[i], pm.ruleConflict, i == pm.chipFocusIndex);
     if (pm.chipAddBtn)
         ONE(void, pm.chipAddBtn, "setContentTintColor:", id, uiInkColor(0.68));
     if (pm.chipEditBox) {
@@ -154,11 +149,12 @@ static void pmRefreshRuleFields(void) {
 static void pmLayoutChipStrip(void) {
     if (!pm.chipWrap)
         return;
-    double x = 0, h = 24, gap = 6;
+    double x = 0, gap = 6;
     for (int i = 0; i < 16; i++) {
         id b = pm.chipBtns[i];
         if (!b)
             continue;
+        ONE(void, pm.chipRemove[i], "setHidden:", BOOL, YES);
         bool visible = i < pm.chipCount && i != pm.chipEditIndex;
         ONE(void, b, "setHidden:", BOOL, !visible);
         if (i < pm.chipCount) {
@@ -166,8 +162,13 @@ static void pmLayoutChipStrip(void) {
             ONE(void, b, "setTitle:", id, title);
             MSG(void, b, "sizeToFit");
             double w = fmax(34, ceil(rect(b, "frame").size.width) + 14);
-            if (x + w > 344 && i > 0)
-                w = fmax(34, 344 - x);
+            id remove = pm.chipRemove[i];
+            ONE(void, remove, "setHidden:", BOOL, !visible || !pm.snippets);
+            if (pm.snippets && visible) {
+                w += 15;
+                ONE(void, remove, "setFrame:", CGRect, CGRectMake(x + w - 19, 1, 19, 22));
+                ONE(void, b, "setTitle:", id, ONE(id, title, "stringByAppendingString:", id, STR("   ")));
+            }
             if (visible)
                 ONE(void, b, "setFrame:", CGRect, CGRectMake(x, 1, w, 22));
             else if (i == pm.chipEditIndex && pm.chipEditBox) {
@@ -176,7 +177,7 @@ static void pmLayoutChipStrip(void) {
                 ONE(void, pm.chipEditField, "setFrame:", CGRect, CGRectMake(7, 3, ew - 14, 16));
                 w = ew;
             }
-            pmStyleChipButton(b, pmChipConflicts(i), i == pm.chipFocusIndex);
+            pmStyleChipButton(b, pm.ruleConflict, i == pm.chipFocusIndex);
             x += w + gap;
         }
     }
@@ -195,7 +196,13 @@ static void pmLayoutChipStrip(void) {
             ONE(void, pm.chipAddBtn, "setFrame:", CGRect, CGRectMake(x, 1, 22, 22));
         }
     }
-    (void)h;
+    id active = pm.chipEditIndex >= 0 ? pm.chipEditBox : pm.chipAddBtn;
+    double end = fmax(x, CGRectGetMaxX(rect(active, "frame")));
+    ONE(void, pm.chipWrap, "setFrameSize:", CGSize, CGSizeMake(fmax(pmWidth() - 98, end), 24));
+    if (pm.chipEditIndex >= 0 || pm.chipFocusIndex >= 0) {
+        id focus = pm.chipEditIndex >= 0 ? active : pm.chipBtns[pm.chipFocusIndex];
+        ONE(BOOL, pm.chipWrap, "scrollRectToVisible:", CGRect, rect(focus, "frame"));
+    }
 }
 
 static void pmRebuildTriggerChips(void) {
@@ -220,28 +227,41 @@ static void pmCommitChipEdit(bool cancel) {
     if (pm.chipEditIndex < 0)
         return;
     int idx = pm.chipEditIndex;
-    pm.chipEditIndex = -1;
     if (!cancel && pm.chipEditField) {
         const char *raw = MSG(const char *, GET(pm.chipEditField, "stringValue"), "UTF8String");
-        char parsed[8][64];
-        int n = pmParseTokenList(raw ? raw : "", parsed, 8);
-        if (idx < pm.chipCount) {
-            if (n == 0) {
-                for (int i = idx; i < pm.chipCount - 1; i++)
-                    strlcpy(pm.chips[i], pm.chips[i + 1], sizeof pm.chips[i]);
-                pm.chipCount--;
-            } else {
-                strlcpy(pm.chips[idx], parsed[0], sizeof pm.chips[idx]);
-                for (int k = 1; k < n && pm.chipCount < 16; k++)
-                    strlcpy(pm.chips[pm.chipCount++], parsed[k], sizeof pm.chips[0]);
-            }
-        } else {
-            for (int k = 0; k < n && pm.chipCount < 16; k++)
-                strlcpy(pm.chips[pm.chipCount++], parsed[k], sizeof pm.chips[0]);
+        char parsed[16][64];
+        int n = pmParseTokenList(raw, parsed, 16);
+        int count = pm.chipCount - (idx < pm.chipCount) + n;
+        size_t bytes = count ? 2 * (count - 1) : 0;
+        for (int i = 0; i < pm.chipCount; i++)
+            if (i != idx)
+                bytes += strlen(pm.chips[i]);
+        int tokens = 0;
+        const char *sep = ", \t\r\n";
+        for (const char *p = raw ? raw : ""; *(p += strspn(p, sep));) {
+            size_t len = strcspn(p, sep);
+            if (len >= TriggerBytes)
+                bytes = sizeof pm.originalRule.keys;
+            bytes += len;
+            tokens++;
+            p += len;
         }
+        if (tokens != n || count > 16 || bytes >= sizeof pm.originalRule.keys) {
+            pmSetHint("Use shorter or fewer triggers", true);
+            ONE(void, pm.editorSaveBtn, "setEnabled:", BOOL, NO);
+            return;
+        }
+        int tail = idx + (idx < pm.chipCount);
+        if (tail < pm.chipCount)
+            memmove(pm.chips + idx + n, pm.chips + tail, (pm.chipCount - tail) * sizeof pm.chips[0]);
+        memcpy(pm.chips + idx, parsed, n * sizeof parsed[0]);
+        pm.chipCount = count;
+        pm.chipEditIndex = -1;
+        pm.chipFocusIndex = -1;
         pmWriteChipsToField();
         pmSetEditorDraftState();
     }
+    pm.chipEditIndex = -1;
     ONE(void, pm.chipEditBox, "setHidden:", BOOL, YES);
     pmLayoutChipStrip();
     pmRefreshEditorSaveBtn();
@@ -374,60 +394,68 @@ static void pmToggleAppSelection(int fieldIdx, const char *bundleId) {
         strlcpy(ids[cnt++], bundleId, sizeof ids[0]);
     }
     char joined[sizeof((TriggerRule){0}).apps];
-    pmJoinTokenList(ids, cnt, joined, sizeof joined);
+    if (!pmJoinTokenList(ids, cnt, joined, sizeof joined)) {
+        pmSetHint("App list too long", true);
+        return;
+    }
     ONE(void, pm.ruleFields[fieldIdx], "setStringValue:", id, STR(joined));
     pmSyncAppPickerButtons();
     pmSetEditorDraftState();
 }
 
+static void pmAppSummary(const char *list, char *label, size_t size, id *icon) {
+    char ids[16][64];
+    int count = pmParseTokenList(list, ids, 16);
+    if (!count) {
+        strlcpy(label, "All Apps", size);
+        return;
+    }
+    if (icon)
+        *icon = pmAppIconForBundleId(ids[0]);
+    if (count > 1) {
+        snprintf(label, size, "%d apps", count);
+        return;
+    }
+    id url =
+        ONE(id, GET(CLS("NSWorkspace"), "sharedWorkspace"), "URLForApplicationWithBundleIdentifier:", id, STR(ids[0]));
+    id name = url ? GET(GET(url, "lastPathComponent"), "stringByDeletingPathExtension") : STR(ids[0]);
+    strlcpy(label, MSG(const char *, name, "UTF8String"), size);
+}
+
+static void pmScopeButton(id button, const char *apps, const char *excluded, bool preview) {
+    char included[256], except[256] = "", label[560], tip[320];
+    id icon = NULL;
+    pmAppSummary(apps, included, sizeof included, &icon);
+    if (excluded[0])
+        pmAppSummary(excluded, except, sizeof except, NULL);
+    snprintf(label, sizeof label, "%s%s%s%s", included, *except ? " except " : "", except, preview ? "" : " ▾");
+    snprintf(tip, sizeof tip, "%s%s%s", *apps ? apps : "All Apps", *excluded ? " except " : "", excluded);
+    ONE(void, button, "setTitle:", id, STR(label));
+    ONE(void, button, "setToolTip:", id, STR(tip));
+    id copy = MSG(id, icon, "copy");
+    ONE(void, copy, "setSize:", CGSize, CGSizeMake(pm.snippets ? 16 : 14, pm.snippets ? 16 : 14));
+    ONE(void, button, "setImage:", id, copy);
+    MSG(void, copy, "release");
+    ONE(void, button, "setImagePosition:", long, 2);
+    ONE(void, button, "setImageHugsTitle:", BOOL, YES);
+    ONE(void, button, "setContentTintColor:", id, uiInkColor(.86));
+    MSG(void, button, "sizeToFit");
+    ONE(void, button, "setFrameSize:", CGSize,
+        CGSizeMake(fmin(320, fmax(76, ceil(rect(button, "frame").size.width) + 6)), 22));
+}
+
 static void pmSyncAppPickerButtons(void) {
-    id btns[] = {pm.appsBtn, pm.excludeBtn};
-    const char *emptyLabels[] = {"All apps ▾", "None ▾"};
-    for (int k = 0; k < 2; k++) {
-        id b = btns[k];
-        if (!b)
-            continue;
-        int fieldIdx = k + 1;
-        const char *s =
-            pm.ruleFields[fieldIdx] ? MSG(const char *, GET(pm.ruleFields[fieldIdx], "stringValue"), "UTF8String") : "";
-        char ids[16][64];
-        int cnt = pmParseTokenList(s, ids, 16);
-        char label[128];
-        if (cnt == 0) {
-            strlcpy(label, emptyLabels[k], sizeof label);
-            ONE(void, b, "setImage:", id, NULL);
-        } else if (cnt == 1) {
-            id ws = GET(CLS("NSWorkspace"), "sharedWorkspace");
-            id url = ONE(id, ws, "URLForApplicationWithBundleIdentifier:", id, STR(ids[0]));
-            id name = url ? GET(GET(url, "lastPathComponent"), "stringByDeletingPathExtension") : STR(ids[0]);
-            snprintf(label, sizeof label, "%s ▾", MSG(const char *, name, "UTF8String"));
-            id icon = pmAppIconForBundleId(ids[0]);
-            if (icon) {
-                id copy = MSG(id, icon, "copy");
-                ONE(void, copy, "setSize:", CGSize, CGSizeMake(14, 14));
-                ONE(void, b, "setImage:", id, copy);
-                MSG(void, copy, "release");
-            }
-        } else {
-            snprintf(label, sizeof label, "%d apps ▾", cnt);
-            id icon = pmAppIconForBundleId(ids[0]);
-            if (icon) {
-                id copy = MSG(id, icon, "copy");
-                ONE(void, copy, "setSize:", CGSize, CGSizeMake(14, 14));
-                ONE(void, b, "setImage:", id, copy);
-                MSG(void, copy, "release");
-            }
-        }
-        ONE(void, b, "setTitle:", id, STR(label));
-        ONE(void, b, "setImagePosition:", long, 2);
-        ONE(void, b, "setImageHugsTitle:", BOOL, YES);
-        ONE(void, b, "setContentTintColor:", id, cnt ? uiInkColor(0.92) : uiInkColor(0.76));
-        ONE(void, b, "setToolTip:", id, STR(cnt ? s : (k ? "No excluded apps" : "All apps")));
-        MSG(void, b, "sizeToFit");
-        double bw = fmin(260, fmax(76, ceil(rect(b, "frame").size.width) + 6));
-        CGRect f = rect(b, "frame");
-        ONE(void, b, "setFrameSize:", CGSize, CGSizeMake(bw, 22));
-        (void)f;
+    if (!pm.appsBtn)
+        return;
+    const char *apps = MSG(const char *, GET(pm.ruleFields[1], "stringValue"), "UTF8String");
+    const char *excluded = MSG(const char *, GET(pm.ruleFields[2], "stringValue"), "UTF8String");
+    pmScopeButton(pm.appsBtn, apps, pm.snippets ? excluded : "", false);
+    if (!pm.snippets) {
+        pmScopeButton(pm.excludeBtn, excluded, "", false);
+        if (!*excluded)
+            ONE(void, pm.excludeBtn, "setTitle:", id, STR("None ▾"));
+        if (!*apps)
+            ONE(void, pm.appsBtn, "setTitle:", id, STR("All apps ▾"));
     }
 }
 
@@ -508,6 +536,8 @@ static void pmAppTableClick(id self, SEL cmd, id sender) {
     id row = ONE(id, pm.appFiltered, "objectAtIndex:", unsigned long, (unsigned long)rowIdx);
     const char *bid = MSG(const char *, ONE(id, row, "objectForKey:", id, STR("bundleId")), "UTF8String");
     if (bid) {
+        if (pm.snippets)
+            ONE(void, pm.appMode, "setSelectedSegment:", long, pm.appPickerTarget);
         pmToggleAppSelection(pm.appPickerTarget, bid);
         MSG(void, pm.appTable, "reloadData");
     }
@@ -582,7 +612,27 @@ static void pmOpenAppPicker(id sender, int fieldIdx) {
         MSG(void, root, "release");
         MSG(void, vc, "release");
     }
-    ONE(void, pm.appClearBtn, "setTitle:", id, STR(fieldIdx == 1 ? "All apps" : "Clear"));
+    id root = GET(GET(pm.appPopover, "contentViewController"), "view");
+    if (pm.snippets && !pm.appMode) {
+        id labels = GET(CLS("NSMutableArray"), "array");
+        ONE(void, labels, "addObject:", id, STR("All Apps"));
+        ONE(void, labels, "addObject:", id, STR("Include"));
+        ONE(void, labels, "addObject:", id, STR("Exclude"));
+        pm.appMode = ((id (*)(id, SEL, id, long, id, SEL))objc_msgSend)(
+            (id)CLS("NSSegmentedControl"), sel_registerName("segmentedControlWithLabels:trackingMode:target:action:"),
+            labels, 0, pm.target, sel_registerName("pmAppMode:"));
+        ONE(void, pm.appMode, "setFrame:", CGRect, CGRectMake(8, 239, 236, 27));
+        ONE(void, root, "addSubview:", id, pm.appMode);
+    }
+    ONE(void, pm.appMode, "setHidden:", BOOL, !pm.snippets);
+    ONE(void, pm.appPopover, "setContentSize:", CGSize, CGSizeMake(252, pm.snippets ? 274 : 240));
+    if (pm.snippets) {
+        bool includes = MSG(unsigned long, GET(pm.ruleFields[1], "stringValue"), "length");
+        bool excludes = MSG(unsigned long, GET(pm.ruleFields[2], "stringValue"), "length");
+        pm.appPickerTarget = excludes && !includes ? 2 : 1;
+        ONE(void, pm.appMode, "setSelectedSegment:", long, includes || excludes ? pm.appPickerTarget : 0);
+    }
+    ONE(void, pm.appClearBtn, "setTitle:", id, STR(!pm.snippets && fieldIdx == 1 ? "All apps" : "Clear"));
     ONE(void, pm.appSearchField, "setStringValue:", id, STR(""));
     pmFilterAppCatalog();
     ((void (*)(id, SEL, CGRect, id, unsigned long))objc_msgSend)(
@@ -601,9 +651,15 @@ static void pmMakeTriggerEditor(id parent) {
         pm.ruleFields[i] = field;
     }
 
+    pm.conflictLabel = panelLabel(parent, STR(""), CGRectZero, GET(CLS("NSColor"), "systemOrangeColor"), 11);
+    ONE(void, pm.conflictLabel, "setHidden:", BOOL, YES);
     // Trigger chip strip
     id chipWrap = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectZero);
-    ONE(void, parent, "addSubview:", id, chipWrap);
+    pm.chipScroll = GET(CLS("NSScrollView"), "new");
+    ONE(void, pm.chipScroll, "setDrawsBackground:", BOOL, NO);
+    ONE(void, pm.chipScroll, "setDocumentView:", id, chipWrap);
+    ONE(void, parent, "addSubview:", id, pm.chipScroll);
+    MSG(void, pm.chipScroll, "release");
     pm.chipWrap = chipWrap;
     MSG(void, chipWrap, "release");
 
@@ -623,6 +679,11 @@ static void pmMakeTriggerEditor(id parent) {
         ONE(void, b, "setHidden:", BOOL, YES);
         ONE(void, chipWrap, "addSubview:", id, b);
         pm.chipBtns[i] = b;
+        id remove = pmMakeFlatButton(CGRectZero, "×", "pmRemoveChip:", 12, uiInkColor(.8));
+        ONE(void, remove, "setTag:", long, i);
+        ONE(void, remove, "setAccessibilityLabel:", id, STR("Remove trigger"));
+        ONE(void, chipWrap, "addSubview:", id, remove);
+        pm.chipRemove[i] = remove;
     }
     id addBtn = pmMakeFlatButton(CGRectZero, "+", "pmChipAdd:", 15.0, uiInkColor(0.68));
     ONE(void, addBtn, "setToolTip:", id, STR("Add trigger"));
@@ -693,7 +754,7 @@ static void pmRuleLayout(double height) {
         CGRectMake(pmWidth() - 16 - 130, round(titleMidY - 11), 130, 22));
 
     bool collapsed = !pm.snippets && !pm.advanced;
-    id controls[] = {pm.ruleLabels[0], pm.ruleLabels[1], pm.chipWrap, pm.appsBtn};
+    id controls[] = {pm.ruleLabels[0], pm.ruleLabels[1], pm.chipWrap, pm.chipScroll, pm.appsBtn};
     for (size_t i = 0; i < sizeof controls / sizeof *controls; i++)
         ONE(void, controls[i], "setHidden:", BOOL, collapsed);
     // Triggers row
@@ -701,12 +762,12 @@ static void pmRuleLayout(double height) {
     MSG(void, pm.ruleLabels[0], "sizeToFit");
     double lh = ceil(rect(pm.ruleLabels[0], "frame").size.height);
     ONE(void, pm.ruleLabels[0], "setFrame:", CGRect, CGRectMake(16, round(trigMidY - lh * 0.5), 62, lh));
-    ONE(void, pm.chipWrap, "setFrame:", CGRect, CGRectMake(82, round(trigMidY - 12), pmWidth() - 98, 24));
+    ONE(void, pm.chipScroll, "setFrame:", CGRect, CGRectMake(82, round(trigMidY - 12), pmWidth() - 98, 24));
     pmLayoutChipStrip();
 
     // Apps row + right-aligned Advanced toggle
-    double appsMidY = trigMidY - 28;
-    pmSyncAppPickerButtons();
+    ONE(void, pm.conflictLabel, "setFrame:", CGRect, CGRectMake(82, trigMidY - 33, pmWidth() - 100, 17));
+    double appsMidY = trigMidY - 28 - (pm.snippets && pm.ruleConflict ? 20 : 0);
     ONE(void, pm.ruleLabels[1], "setFrame:", CGRect, CGRectMake(16, round(appsMidY - lh * 0.5), 62, lh));
     ONE(void, pm.appsBtn, "setFrameOrigin:", CGPoint, CGPointMake(82, 0));
     pmCenterY(pm.appsBtn, appsMidY, 22);
@@ -720,13 +781,14 @@ static void pmRuleLayout(double height) {
         ONE(void, pm.ruleLabels[2], "setFrame:", CGRect, CGRectMake(16, round(exMidY - lh * 0.5), 62, lh));
         ONE(void, pm.excludeBtn, "setFrameOrigin:", CGPoint, CGPointMake(82, 0));
         pmCenterY(pm.excludeBtn, exMidY, 22);
-        double optY = exMidY - 36;
+        double optY = exMidY - (pm.snippets ? 10 : 36);
         for (int i = 0; i < 4; i++)
-            ONE(void, pm.options[i], "setFrame:", CGRect, CGRectMake(16 + i * 107, round(optY), 106, 22));
+            ONE(void, pm.options[i], "setFrame:", CGRect,
+                CGRectMake(16 + i * (pm.snippets ? 150 : 107), round(optY), pm.snippets ? 146 : 106, 22));
         sepY = optY - 10;
     }
-    ONE(void, pm.ruleLabels[2], "setHidden:", BOOL, !pm.advanced);
-    ONE(void, pm.excludeBtn, "setHidden:", BOOL, !pm.advanced);
+    ONE(void, pm.ruleLabels[2], "setHidden:", BOOL, pm.snippets || !pm.advanced);
+    ONE(void, pm.excludeBtn, "setHidden:", BOOL, pm.snippets || !pm.advanced);
     for (int i = 0; i < 4; i++)
         ONE(void, pm.options[i], "setHidden:", BOOL, !pm.advanced);
 
@@ -736,13 +798,15 @@ static void pmRuleLayout(double height) {
         double scrollH = fmax(60, round(sepY) - 46);
         ONE(void, pm.editorScroll, "setFrame:", CGRect, CGRectMake(12, 36, pmWidth() - 24, scrollH));
         if (pm.editorPlaceholder)
-            ONE(void, pm.editorPlaceholder, "setFrame:", CGRect,
-                CGRectMake(8, pm.snippets ? scrollH - 22 : 6, pmWidth() - 44, 18));
+            ONE(void, pm.editorPlaceholder, "setFrame:", CGRect, CGRectMake(8, 6, pmWidth() - 44, 18));
     }
 }
 
 static void pmLoadRule(TriggerRule rule) {
     pm.advanced = false;
+    pm.ruleConflict = false;
+    ONE(void, pm.conflictLabel, "setHidden:", BOOL, YES);
+    ONE(void, pm.options[2], "setTitle:", id, STR(pm.snippets ? "Expand after space" : "After Space"));
     pm.chipEditIndex = -1;
     pm.chipFocusIndex = -1;
     pmCloseAppPicker();
@@ -752,6 +816,7 @@ static void pmLoadRule(TriggerRule rule) {
     for (int i = 0; i < 4; i++)
         ONE(void, pm.options[i], "setState:", long, (rule.flags >> i) & 1);
     pmSyncChipsFromField();
+    ONE(void, pm.chipWrap, "scrollPoint:", CGPoint, CGPointZero);
     pmSyncAppPickerButtons();
 }
 
@@ -767,19 +832,4 @@ static bool pmReadRule(TriggerRule *rule) {
         if (MSG(long, pm.options[i], "state"))
             rule->flags |= 1u << i;
     return true;
-}
-
-static bool pmValidateRule(const TriggerRule *rule) {
-    if (!rule->keys[0])
-        return true;
-    TriggerIndex temp = {0};
-    bool valid = triggerAdd(&temp, rule, -1) && temp.count;
-    for (int i = 0; valid && i < pm.store.count; i++) {
-        PromptItem *it = &pm.store.items[i];
-        if (strcmp(it->id, pm.editingId) && !(it->trigger.flags & TriggerOff) && !(rule->flags & TriggerOff))
-            valid = triggerAdd(&temp, &it->trigger, i);
-    }
-    valid = valid && triggerCompile(&temp);
-    triggerFree(&temp);
-    return valid;
 }

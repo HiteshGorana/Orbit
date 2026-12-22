@@ -21,6 +21,25 @@ bool triggerAllows(const TriggerRule *rule, const char *bundle) {
            !listed(rule->excluded, bundle);
 }
 
+bool triggerScopesOverlap(const TriggerRule *a, const TriggerRule *b) {
+    if ((a->flags | b->flags) & TriggerOff)
+        return false;
+    const char *p = a->apps[0] ? a->apps : b->apps;
+    if (!*p)
+        return true;
+    while (*p) {
+        p += strspn(p, ", \t");
+        size_t n = strcspn(p, ", \t");
+        char bundle[sizeof a->apps];
+        memcpy(bundle, p, n);
+        bundle[n] = 0;
+        if (n && triggerAllows(a, bundle) && triggerAllows(b, bundle))
+            return true;
+        p += n;
+    }
+    return false;
+}
+
 static unsigned char fold(unsigned char c) { return c >= 'A' && c <= 'Z' ? c + 'a' - 'A' : c; }
 
 static int compareKeys(const char *a, const char *b) {
@@ -64,16 +83,41 @@ bool triggerAdd(TriggerIndex *index, const TriggerRule *rule, int item) {
     return true;
 }
 
+static bool clash(const char *a, size_t na, unsigned fa, const char *b, size_t nb, unsigned fb) {
+    size_t n = na < nb ? na : nb;
+    if (na != nb && ((na < nb ? fa : fb) & TriggerSpace))
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (a[i] != b[i] && ((fa & fb & TriggerCase) || fold(a[i]) != fold(b[i])))
+            return false;
+    return true;
+}
+
+// Compare only the edited aliases. Existing unrelated entries cannot invalidate an edit.
+bool triggerConflicts(const TriggerRule *a, const TriggerRule *b) {
+    if (!a->keys[0] || !b->keys[0] || (a != b && !triggerScopesOverlap(a, b)))
+        return false;
+    const char *sep = ", \t";
+    for (const char *p = a->keys; *(p += strspn(p, sep));) {
+        size_t n = strcspn(p, sep);
+        for (const char *q = a == b ? p + n : b->keys; *(q += strspn(q, sep));) {
+            size_t m = strcspn(q, sep);
+            if (clash(p, n, a->flags, q, m, b->flags))
+                return true;
+            q += m;
+        }
+        p += n;
+    }
+    return false;
+}
+
 bool triggerCompile(TriggerIndex *index) {
     if (index->count < 2)
         return true;
     qsort(index->entries, index->count, sizeof(TriggerEntry), compareEntries);
     for (size_t i = 1; i < index->count; i++) {
         TriggerEntry *a = &index->entries[i - 1], *b = a + 1;
-        size_t n = strlen(a->key);
-        if (!strncasecmp(a->key, b->key, n) &&
-            ((!compareKeys(a->key, b->key) && (!(a->flags & b->flags & TriggerCase) || !strcmp(a->key, b->key))) ||
-             (strlen(b->key) > n && !(a->flags & TriggerSpace))))
+        if (clash(a->key, strlen(a->key), a->flags, b->key, strlen(b->key), b->flags))
             return false;
     }
     return true;

@@ -17,7 +17,7 @@ static struct {
     AXObserverRef observer;
     AXUIElementRef field;
     pid_t pid;
-    bool layout, started, secure;
+    bool layout, started, secure, scoped;
     uint64_t generation;
     ExpansionTarget form, undo;
     CFStringRef original;
@@ -149,6 +149,19 @@ static void expansionEnableManualAX(pid_t pid, id front) {
     CFRelease(app);
 }
 
+// Reuse index capacity on activation only when aliases need app-specific disambiguation.
+static bool expansionCompile(const char *bundle, bool scoped) {
+    expansion.index.count = 0;
+    memset(expansion.index.starts, 0, sizeof expansion.index.starts);
+    for (int i = 0; i < pm.store.count; i++) {
+        const TriggerRule *rule = &pm.store.items[i].trigger;
+        if (!(rule->flags & TriggerOff) && (!scoped || triggerAllows(rule, bundle)) &&
+            !triggerAdd(&expansion.index, rule, i))
+            return false;
+    }
+    return triggerCompile(&expansion.index);
+}
+
 static void expansionActivate(void) {
     expansionDetach();
     if (!expansion.tap || sessionLocked || quitting)
@@ -157,6 +170,8 @@ static void expansionActivate(void) {
     pid_t pid = MSG(pid_t, front, "processIdentifier");
     if (pid <= 0 || pid == getpid())
         return;
+    if (expansion.scoped && !expansionCompile(MSG(const char *, GET(front, "bundleIdentifier"), "UTF8String"), true))
+        expansion.index.count = 0;
     expansion.pid = pid;
     expansionEnableManualAX(pid, front);
     expansionRefreshFocus();
@@ -815,6 +830,10 @@ static void expansionSubmit(const char *resolved, size_t cursor) {
     });
 }
 
+static bool expansionBoundaryChar(UniChar c) {
+    return c != '_' && !CFStringIsSurrogateLowCharacter(c) &&
+           !CFCharacterSetIsCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric), c);
+}
 static bool expansionWordBoundary(AXUIElementRef field, CFIndex pos) {
     if (!pos)
         return true;
@@ -823,8 +842,7 @@ static bool expansionWordBoundary(AXUIElementRef field, CFIndex pos) {
         return false;
     UniChar c = CFStringGetLength(left) ? CFStringGetCharacterAtIndex(left, 0) : '_';
     CFRelease(left);
-    return c != '_' && !CFStringIsSurrogateLowCharacter(c) &&
-           !CFCharacterSetIsCharacterMember(CFCharacterSetGetPredefined(kCFCharacterSetAlphaNumeric), c);
+    return expansionBoundaryChar(c);
 }
 
 static bool expansionTextUnavailable(AXUIElementRef field, CFRange range) {
@@ -1060,17 +1078,9 @@ static void expansionRebuild(void) {
     if (!expansion.started)
         return;
     expansionReset();
-    triggerFree(&expansion.index);
-    for (int i = 0; i < pm.store.count; i++) {
-        const TriggerRule *rule = &pm.store.items[i].trigger;
-        if (!(rule->flags & TriggerOff) && !triggerAdd(&expansion.index, rule, i)) {
-            triggerFree(&expansion.index);
-            break;
-        }
-    }
-    if (!triggerCompile(&expansion.index))
-        triggerFree(&expansion.index);
+    expansion.scoped = !expansionCompile(NULL, false);
     if (!expansion.index.count) {
+        triggerFree(&expansion.index);
         expansionForget();
         expansionDetach();
         if (expansion.tap) {
@@ -1080,7 +1090,12 @@ static void expansionRebuild(void) {
         }
         return;
     }
-    if (expansion.tap || !AXIsProcessTrusted() || !CGPreflightListenEventAccess())
+    if (expansion.tap) {
+        if (expansion.scoped)
+            expansionActivate();
+        return;
+    }
+    if (!AXIsProcessTrusted() || !CGPreflightListenEventAccess())
         return;
     CGEventMask mask = CGEventMaskBit(kCGEventKeyDown) | CGEventMaskBit(kCGEventLeftMouseDown) |
                        CGEventMaskBit(kCGEventRightMouseDown) | CGEventMaskBit(kCGEventOtherMouseDown);

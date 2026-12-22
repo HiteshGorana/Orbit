@@ -30,6 +30,21 @@ static int order(const void *a, const void *b) {
     return (x > y) - (x < y);
 }
 static void cases(void) {
+    TriggerRule mail = {.keys = ":sig, :bye", .apps = "mail, chat", .excluded = "chat"};
+    TriggerRule other = {.keys = ":SIG", .excluded = "MAIL"};
+    assert(!triggerConflicts(&mail, &other) && !triggerConflicts(&other, &mail));
+    other = (TriggerRule){.keys = ":sig", .apps = "chat, MAIL"};
+    assert(triggerConflicts(&mail, &other));
+    other.flags = TriggerOff;
+    assert(!triggerConflicts(&mail, &other));
+    other = (TriggerRule){.keys = ":byeNow"};
+    assert(triggerConflicts(&mail, &other));
+    mail.flags = TriggerSpace;
+    assert(!triggerConflicts(&mail, &other));
+    mail = (TriggerRule){.keys = ":Hi :hi", .flags = TriggerCase};
+    assert(!triggerConflicts(&mail, &mail));
+    mail.flags = 0;
+    assert(triggerConflicts(&mail, &mail));
     TriggerIndex index = {0};
     TriggerBuffer b = {0};
     TriggerRule rule = {.keys = ":é, :x",

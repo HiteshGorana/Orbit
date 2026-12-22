@@ -164,7 +164,6 @@ int main(int argc, char **argv) {
 
     // 3. Hover state showing ••• contextual button
     pm.hoverRow = 0;
-    pm.hoverDots = false;
     ONE(void, pm.listView, "setNeedsDisplay:", BOOL, YES);
     capturePanel(captureDir, "03_hover_dots.png");
     pm.hoverRow = -1;
@@ -340,7 +339,7 @@ int main(int argc, char **argv) {
     clip.visible = true;
     assert(clipHandleKey(kVK_ANSI_S, (1UL << 20) | (1UL << 17), false));
     assert(pm.snippets && pm.visible && !pm.advanced);
-    assert(rect(pm.panel, "frame").size.width == 460 && !MSG(BOOL, pm.chipWrap, "isHidden"));
+    assert(rect(pm.panel, "frame").size.width == 640 && !MSG(BOOL, pm.chipWrap, "isHidden"));
     pmLoadEditorFields("Email signature", "", "Best regards,\nParth {{cursor}}");
     ONE(void, pm.ruleFields[0], "setStringValue:", id, STR(":sig, :bye"));
     pmSyncChipsFromField();
@@ -374,6 +373,74 @@ int main(int argc, char **argv) {
     pmSaveEditor();
     assert(pm.page == PmPageEditor);
     capturePanel(captureDir, "16_conflict.png");
+    pmSetEditorDraftState();
+    assert(pm.ruleConflict && pm.draft.active && !MSG(BOOL, pm.editorSaveBtn, "isEnabled"));
+    pmAction(NULL, sel_registerName("pmEditorKeepDraft:"), NULL);
+    pmOpenEditorForNew("", "", "", true);
+    assert(pm.editorHasRestoredDraft && pm.ruleConflict && !strcmp(pm.chips[0], ":SIG"));
+    pmAction(NULL, sel_registerName("pmEditorDiscard:"), NULL);
+
+    // Alias resolution is scoped before feeding events. Both aliases stay in the same shared store.
+    strlcpy(pm.store.items[saved].trigger.apps, "com.apple.mail", 128);
+    const char *work = pm.store.folders[0].id;
+    pmOpenEditorForNew("Scoped reply", "Hi {{input:Name|Maya}} 😀{{cursor}}!", work, false);
+    pmToggleAppSelection(1, "com.apple.Safari");
+    pmBeginChipEdit(0);
+    ONE(void, pm.chipEditField, "setStringValue:", id, STR(":sig, :é, :remove"));
+    pmHandleKey(kVK_Return, 0, false);
+    assert(pm.chipCount == 3);
+    pmAction(NULL, sel_registerName("pmRemoveChip:"), pm.chipRemove[2]);
+    assert(pm.chipCount == 2 && !pm.ruleConflict);
+    pmToggleAppSelection(1, "com.apple.mail");
+    assert(pm.ruleConflict);
+    pmToggleAppSelection(2, "com.apple.mail");
+    assert(!pm.ruleConflict);
+    pmHandleKey(kVK_ANSI_S, 1UL << 20, false);
+    int scoped = pmSelectedStoreIndex();
+    assert(scoped >= 0 && scoped != saved && pm.page == PmPageLibrary);
+    assert(!expansionCompile(NULL, false));
+    const char *bundles[] = {"com.apple.mail", "com.apple.Safari", "other"};
+    for (int i = 0; i < 3; i++) {
+        assert(expansionCompile(bundles[i], true));
+        TriggerBuffer b = {0};
+        const TriggerEntry *hit = NULL;
+        for (const char *key = ":SIG"; *key; key++)
+            hit = triggerFeed(&expansion.index, &b, (char[]){*key, 0});
+        assert(i == 2 ? !hit : hit && hit->item == (i ? scoped : saved));
+    }
+    triggerFree(&expansion.index);
+
+    pmFilterFolder(work);
+    strlcpy(pm.query, ":é", sizeof pm.query);
+    pmRebuildFilter(NULL);
+    assert(pm.matchCount == 1 && pmSelectedStoreIndex() == scoped);
+    int offset = pm.scrollOffset;
+    pmHandleKey(kVK_Tab, 0, false);
+    assert(pm.page == PmPagePreview &&
+           !strcmp(MSG(const char *, GET(pm.fullPreviewText, "string"), "UTF8String"), "Hi Maya 😀!"));
+    pmHandleKey(kVK_Escape, 0, false);
+    assert(pm.scrollOffset == offset && pmSelectedStoreIndex() == scoped && !strcmp(pm.filterId, work) &&
+           !strcmp(pm.query, ":é"));
+    int previousInserts = insertCount;
+    pmAction(NULL, sel_registerName("pmTest:"), NULL);
+    assert(pm.testing);
+    ONE(void, pm.fullPreviewText, "setString:", id, STR("É :é"));
+    ONE(void, pm.fullPreviewText, "setSelectedRange:", PmRange, ((PmRange){4, 0}));
+    MSG(void, pm.fullPreviewText, "didChangeText");
+    assert(pm.page == PmPageInput && pm.testing);
+    pmHandleKey(kVK_Return, 0, false);
+    assert(pm.page == PmPagePreview && pm.visible && insertCount == previousInserts);
+    assert(!strcmp(MSG(const char *, GET(pm.fullPreviewText, "string"), "UTF8String"), "É Hi Maya 😀!"));
+    assert(MSG(PmRange, pm.fullPreviewText, "selectedRange").location == 12);
+    pmHandleKey(kVK_Escape, 0, false);
+    assert(!pm.testing && !pm.testIndex.entries);
+    id action = GET(CLS("NSMenuItem"), "new");
+    ONE(void, action, "setTag:", long, scoped);
+    pmAction(NULL, sel_registerName("pmToggleEnabled:"), action);
+    pmAction(NULL, sel_registerName("pmTest:"), NULL);
+    assert(!pm.testing && (pm.store.items[scoped].trigger.flags & TriggerOff));
+    MSG(void, action, "release");
+    assert(promptsDeleteItem(&pm.store, scoped));
     pmClearEditorDraft();
     pmClosePanel(false);
     int form = promptsCreateItem(&pm.store, "Named", "", "Hi {{input:name}}, {{input:topic}} for {{input:name}}", NULL,
@@ -393,7 +460,7 @@ int main(int argc, char **argv) {
     ONE(void, pm.inputText, "setString:", id, STR("Maya"));
     pmHandleKey(kVK_Return, 0, false);
     assert(pm.page == PmPageInput && !strcmp(pm.currentAnswer->name, "topic"));
-    ONE(void, pm.inputText, "setString:", id, STR("{{date}}"));
+    ONE(void, pmAnswerField(pm.currentAnswer), "setString:", id, STR("{{date}}"));
     pmHandleKey(kVK_Return, 0, false);
     assert(!pm.visible && !strcmp(lastInserted, "Hi Maya, {{date}} for Maya") && !pm.answers);
     togglePrompts();

@@ -30,3 +30,5 @@ bool triggerAdd(TriggerIndex *index, const TriggerRule *rule, int item);
 bool triggerCompile(TriggerIndex *index);
 void triggerFree(TriggerIndex *index);
 const TriggerEntry *triggerFeed(const TriggerIndex *index, TriggerBuffer *buffer, const char *scalar);
+bool triggerScopesOverlap(const TriggerRule *a, const TriggerRule *b);
+bool triggerConflicts(const TriggerRule *a, const TriggerRule *b);
