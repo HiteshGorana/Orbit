@@ -53,6 +53,64 @@ static void stopMenuKeyTap(void) {
     }
 }
 
+static id selectionItem, undoItem;
+static unsigned menuGeneration;
+static pid_t selectionPID;
+
+static void saveSelectionPromptAction(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    id text = GET(sender, "representedObject");
+    if (text && !quitting && !sessionLocked && !captureRunning() &&
+        selectionPID == MSG(pid_t, expansionApp(), "processIdentifier"))
+        promptOpenNewWithContent("", MSG(const char *, text, "UTF8String"));
+}
+
+static void refreshMenuContext(void) {
+    unsigned generation = ++menuGeneration;
+    ONE(void, selectionItem, "setRepresentedObject:", id, NULL);
+    ONE(void, selectionItem, "setHidden:", BOOL, YES);
+    ONE(void, undoItem, "setHidden:", BOOL, YES);
+    pid_t pid = MSG(pid_t, expansionApp(), "processIdentifier");
+    if (pid <= 0 || pid == getpid() || sessionLocked || IsSecureEventInputEnabled())
+        return;
+    ExpansionTarget undo = expansion.undo;
+    bool checkUndo = expansion.original && undo.pid == pid;
+    if (checkUndo) {
+        CFRetain(undo.field);
+        CFRetain(undo.expected);
+    }
+    dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+      AXUIElementRef focus = pmFocusedElement(pid);
+      CFTypeRef subrole = expansionAttr(focus, kAXSubroleAttribute);
+      bool secure = subrole && CFEqual(subrole, CFSTR("AXSecureTextField"));
+      if (subrole)
+          CFRelease(subrole);
+      char *text = secure ? NULL : pmSelectedText(focus);
+      bool valid = checkUndo && focus && !secure && expansionMatches(&undo, focus);
+      if (focus)
+          CFRelease(focus);
+      CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
+        if (generation == menuGeneration && !quitting && !sessionLocked && !IsSecureEventInputEnabled() &&
+            pid == MSG(pid_t, expansionApp(), "processIdentifier")) {
+            if (text && text[strspn(text, " \t\r\n")] && strlen(text) <= PromptContentMax) {
+                selectionPID = pid;
+                ONE(void, selectionItem, "setRepresentedObject:", id, STR(text));
+                ONE(void, selectionItem, "setHidden:", BOOL, NO);
+            }
+            if (valid && expansion.original && expansion.undo.expected == undo.expected)
+                ONE(void, undoItem, "setHidden:", BOOL, NO);
+        }
+        if (checkUndo) {
+            CFRelease(undo.field);
+            CFRelease(undo.expected);
+        }
+        free(text);
+      });
+      CFRunLoopWakeUp(CFRunLoopGetMain());
+    });
+}
+
 static void menuWillOpen(id self, SEL action, id menu) {
     (void)action;
     if (menu == GET(item, "menu")) {
@@ -68,6 +126,7 @@ static void menuWillOpen(id self, SEL action, id menu) {
             return;
         }
         dismissTimerPopover();
+        refreshMenuContext();
         if (!menuKeyTap) {
             menuKeyTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionListenOnly,
                                           CGEventMaskBit(kCGEventKeyDown), menuKeyCallback, NULL);
@@ -110,5 +169,11 @@ static void menuDidClose(id self, SEL action, id menu) {
     (void)action;
     if (menu == GET(item, "menu")) {
         stopMenuKeyTap();
+        unsigned generation = ++menuGeneration;
+        // AppKit dispatches the selected action after menuDidClose.
+        dispatch_async(dispatch_get_main_queue(), ^{
+          if (generation == menuGeneration)
+              ONE(void, selectionItem, "setRepresentedObject:", id, NULL);
+        });
     }
 }

@@ -204,16 +204,24 @@ static char *pmCopyNSString(id ns) {
 }
 
 // --- Context capture (selection, clipboard, app name) ---
-static char *pmCaptureAXSelectedText(pid_t pid) {
+static AXUIElementRef pmFocusedElement(pid_t pid) {
     if (pid <= 0 || pid == getpid())
         return NULL;
     AXUIElementRef appEl = AXUIElementCreateApplication(pid);
     if (!appEl)
         return NULL;
+    AXUIElementSetMessagingTimeout(appEl, .08);
     AXUIElementRef focused = NULL;
+    AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute, (CFTypeRef *)&focused);
+    CFRelease(appEl);
+    if (focused)
+        AXUIElementSetMessagingTimeout(focused, .08);
+    return focused;
+}
+
+static char *pmSelectedText(AXUIElementRef focused) {
     char *result = NULL;
-    if (AXUIElementCopyAttributeValue(appEl, kAXFocusedUIElementAttribute, (CFTypeRef *)&focused) == kAXErrorSuccess &&
-        focused) {
+    if (focused) {
         CFTypeRef val = NULL;
         if (AXUIElementCopyAttributeValue(focused, kAXSelectedTextAttribute, &val) == kAXErrorSuccess && val) {
             if (CFGetTypeID(val) == CFStringGetTypeID()) {
@@ -229,9 +237,7 @@ static char *pmCaptureAXSelectedText(pid_t pid) {
             }
             CFRelease(val);
         }
-        CFRelease(focused);
     }
-    CFRelease(appEl);
     return result;
 }
 
@@ -247,8 +253,12 @@ static void pmCaptureContext(id prevApp) {
     pmClearCapturedContext();
     if (prevApp) {
         pid_t pid = MSG(pid_t, prevApp, "processIdentifier");
-        if (pm.pendingIndex < 0)
-            pm.capturedSelection = pmCaptureAXSelectedText(pid);
+        if (pm.pendingIndex < 0) {
+            AXUIElementRef focused = pmFocusedElement(pid);
+            pm.capturedSelection = pmSelectedText(focused);
+            if (focused)
+                CFRelease(focused);
+        }
         id name = GET(prevApp, "localizedName");
         if (name) {
             const char *u = MSG(const char *, name, "UTF8String");
@@ -3621,35 +3631,9 @@ static void promptOpenNewWithContent(const char *initialTitle, const char *initi
     pmOpenEditorForNew(initialTitle ? initialTitle : "", initialContent ? initialContent : "", "", false);
 }
 
-static void saveSelectionAsPrompt(void) {
-    if (quitting || sessionLocked || captureRunning())
-        return;
-    id prev = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
-    char *sel = prev ? pmCaptureAXSelectedText(MSG(pid_t, prev, "processIdentifier")) : NULL;
-    if (!sel || !sel[0]) {
-        pm.snippets = false;
-        free(sel);
-        pmEnsureLoaded();
-        pmEnsurePanel();
-        pmOpenInternal(false);
-        pmOpenEditorForNew("", "", "", pm.draft.active && !pm.draft.targetId[0]);
-        pmSetHint("No selected text found.", true);
-        return;
-    }
-    promptOpenNewWithContent("", sel);
-    free(sel);
-}
-
 static void promptsAction(id self, SEL action, id sender) {
     (void)self;
     (void)action;
     (void)sender;
     togglePrompts();
-}
-
-static void saveSelectionPromptAction(id self, SEL action, id sender) {
-    (void)self;
-    (void)action;
-    (void)sender;
-    saveSelectionAsPrompt();
 }

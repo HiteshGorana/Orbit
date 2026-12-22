@@ -103,13 +103,6 @@ static void populateBrowserMenu(id target) {
         ONE(void, entry, "setRepresentedObject:", id, url);
         if (isCurrent)
             ONE(void, entry, "setState:", long, 1);
-        id icon = ONE(id, ws, "iconForFile:", id, p);
-        if (icon) {
-            id small = MSG(id, icon, "copy");
-            ONE(void, small, "setSize:", CGSize, CGSizeMake(16, 16));
-            ONE(void, entry, "setImage:", id, small);
-            MSG(void, small, "release");
-        }
         ONE(void, entries, "addObject:", id, entry);
         MSG(void, entry, "release");
     }
@@ -214,6 +207,56 @@ static void updateShortcutWarning(id target) {
 }
 
 #include "app/rules_window.h"
+static id menuTools[BuiltinCount];
+
+static id menuTool(id menu, id target, const char *title, const char *action, const Binding *binding) {
+    id entry = menuEntry(menu, target, title, action);
+    for (int i = 0; i < BuiltinCount; i++)
+        if (builtinKeys[i].binding == binding)
+            menuTools[i] = entry;
+    return entry;
+}
+
+static void updateToolKeys(void) {
+    static const char *const special[] = {[kVK_Space] = " ",
+                                          [kVK_Return] = "\r",
+                                          [kVK_Tab] = "\t",
+                                          [kVK_Delete] = "\b",
+                                          [kVK_Escape] = "\033",
+                                          [kVK_LeftArrow] = "\uF702",
+                                          [kVK_RightArrow] = "\uF703",
+                                          [kVK_UpArrow] = "\uF700",
+                                          [kVK_DownArrow] = "\uF701",
+                                          [kVK_ANSI_Equal] = "=",
+                                          [kVK_ANSI_Minus] = "-",
+                                          [kVK_ANSI_LeftBracket] = "[",
+                                          [kVK_ANSI_RightBracket] = "]",
+                                          [kVK_ANSI_Quote] = "'",
+                                          [kVK_ANSI_Semicolon] = ";",
+                                          [kVK_ANSI_Backslash] = "\\",
+                                          [kVK_ANSI_Comma] = ",",
+                                          [kVK_ANSI_Slash] = "/",
+                                          [kVK_ANSI_Period] = ".",
+                                          [kVK_ANSI_Grave] = "`"};
+    for (int i = 0; i < BuiltinCount; i++) {
+        const Binding *b = *builtinKeys[i].ref ? builtinKeys[i].binding : NULL;
+        if (!b && builtinKeys[i].binding == &promptsBinding)
+            for (int j = 0; j < cfg.count && !b; j++)
+                if (refs[j])
+                    for (int k = 0; k < cfg.binds[j].count; k++)
+                        if (!strcmp(cfg.binds[j].cmd[k], "prompt-manager"))
+                            b = &cfg.binds[j];
+        const char *key = b ? bindingKeyName(b->key) : NULL;
+        if (key && key[1] && b->key < sizeof special / sizeof *special)
+            key = special[b->key];
+        unsigned mods = b ? b->mods : 0;
+        unsigned long mask = (mods & shiftKey ? 1UL << 17 : 0) | (mods & controlKey ? 1UL << 18 : 0) |
+                             (mods & optionKey ? 1UL << 19 : 0) | (mods & cmdKey ? 1UL << 20 : 0);
+        ONE(void, menuTools[i], "setKeyEquivalent:", id, STR(key ? key : ""));
+        ONE(void, menuTools[i], "setKeyEquivalentModifierMask:", unsigned long, mask);
+    }
+}
+
 static void menuUpdate(id self, SEL action, id menu) {
     (void)action;
 #ifdef ORBIT_LOCAL
@@ -221,14 +264,16 @@ static void menuUpdate(id self, SEL action, id menu) {
 #endif
     if (menu == GET(item, "menu")) {
         updateShortcutWarning(self);
-        updateRuleShortcut();
+        updateToolKeys();
     }
+    if (menu == GET(ruleShortcut, "menu"))
+        updateRuleShortcut();
     if (menu == browserMenu) {
         populateBrowserMenu(self);
         return;
     }
 #ifdef ORBIT_RELEASE
-    if (menu == GET(item, "menu")) {
+    if (menu == GET(updateItem, "menu")) {
         BOOL ready = MSG(BOOL, GET(updateController, "updater"), "canCheckForUpdates");
         ONE(void, updateItem, "setEnabled:", BOOL, ready);
     }
@@ -245,16 +290,6 @@ static id menuEntry(id menu, id target, const char *title, const char *action) {
         ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(menu, sel_registerName("addItemWithTitle:action:keyEquivalent:"),
                                                      STR(title), action ? sel_registerName(action) : NULL, STR(""));
     ONE(void, entry, "setTarget:", id, target);
-    return entry;
-}
-
-static id toolEntry(id menu, id target, const char *title, const char *action, const char *key,
-                    unsigned long modifiers) {
-    id entry = menuEntry(menu, target, title, action);
-    if (key) {
-        ONE(void, entry, "setKeyEquivalent:", id, STR(key));
-        ONE(void, entry, "setKeyEquivalentModifierMask:", unsigned long, modifiers);
-    }
     return entry;
 }
 
@@ -341,6 +376,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("menuWillOpen:"), (IMP)menuWillOpen, "v@:@");
     class_addMethod(cls, sel_registerName("menuDidClose:"), (IMP)menuDidClose, "v@:@");
     class_addMethod(cls, sel_registerName("menuNeedsUpdate:"), (IMP)menuUpdate, "v@:@");
+    class_addMethod(cls, sel_registerName("openPomodoro:"), (IMP)openPomodoro, "v@:@");
     class_addMethod(cls, sel_registerName("pomodoro:"), (IMP)pomodoroAction, "v@:@");
     class_addMethod(cls, sel_registerName("popoverWillClose:"), (IMP)timerWillClose, "v@:@");
     class_addMethod(cls, sel_registerName("popoverDidClose:"), (IMP)timerClosed, "v@:@");
@@ -363,51 +399,35 @@ static void menu(void) {
     loadPanelPreferences();
     ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, menu, "setDelegate:", id, target);
-#if defined(ORBIT_LOCAL) || defined(ORBIT_RELEASE)
-    id info = GET(GET(CLS("NSBundle"), "mainBundle"), "infoDictionary");
-#ifdef ORBIT_LOCAL
-    id revision = ONE(id, info, "objectForKey:", id, STR("OrbitRevision"));
-#else
-    id revision = ONE(id, info, "objectForKey:", id, STR("CFBundleShortVersionString"));
-#endif
-#ifndef ORBIT_LOCAL
-    char label[96];
-    snprintf(label, sizeof label, ORBIT_NAME "   ·   %s",
-             revision ? MSG(const char *, revision, "UTF8String") : "Local");
-    id heading = ONE(id, CLS("NSMenuItem"), "sectionHeaderWithTitle:", id, STR(label));
-    ONE(void, menu, "addItem:", id, heading);
-#endif
-#endif
-    // AppKit menu equivalents are local to this menu. Carbon owns the global shortcuts.
-    const unsigned long shift = 1UL << 17, control = 1UL << 18, option = 1UL << 19, command = 1UL << 20;
-    toolEntry(menu, target, "Workspace Switcher", "switcher:", " ", option);
+    menuTool(menu, target, "Workspace Switcher", "switcher:", &switcherBinding);
     menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
-    menuEntry(menu, target, "Application Rules…", "showRules:");
-    ruleShortcut = menuEntry(menu, target, "Create Rule for Focused Window…", "quickRule:");
-    updateRuleShortcut();
+    id rules = GET(CLS("NSMenu"), "new");
+    ONE(void, rules, "setDelegate:", id, target);
+    ONE(void, rules, "setAutoenablesItems:", BOOL, NO);
+    ONE(void, menuEntry(menu, NULL, "Application Rules", NULL), "setSubmenu:", id, rules);
+    menuEntry(rules, target, "Manage Rules…", "showRules:");
+    ruleShortcut = menuTool(rules, target, "Create Rule for Focused Window…", "quickRule:", &createRuleBinding);
+    MSG(void, rules, "release");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    toolEntry(menu, target, "Capture Screenshot", "capture:", "x", shift | command);
-    toolEntry(menu, target, "Clipboard History", "clipboard:", "v", control | option);
-    toolEntry(menu, target, "Text Expander", "snippets:", "s", control | option);
-    menuEntry(menu, target, "Undo Last Expansion", "undoExpansion:");
-    toolEntry(menu, target, "Prompt Manager", "prompts:", "p", control | option);
-    menuEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:");
-    toolEntry(menu, target, "Scratchpad", "scratchpad:", "n", control | option);
-    id timerEntry = menuEntry(menu, target, "Pomodoro", "pomodoro:");
-    ONE(void, timerEntry, "setTag:", long, TimerVisible);
+    menuTool(menu, target, "Capture Screenshot", "capture:", &captureBinding);
+    menuTool(menu, target, "Clipboard History", "clipboard:", &clipboardBinding);
+    menuTool(menu, target, "Text Expander", "snippets:", &snippetBinding);
+    undoItem = menuEntry(menu, target, "Undo Last Expansion", "undoExpansion:");
+    ONE(void, undoItem, "setHidden:", BOOL, YES);
+    menuTool(menu, target, "Prompt Manager", "prompts:", &promptsBinding);
+    selectionItem = menuEntry(menu, target, "Save Selection as Prompt…", "saveSelectionPrompt:");
+    ONE(void, selectionItem, "setHidden:", BOOL, YES);
+    menuTool(menu, target, "Scratchpad", "scratchpad:", &scratchpadBinding);
+    updateToolKeys();
+    menuEntry(menu, target, "Pomodoro", "openPomodoro:");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
+    // Fn is a modifier. AppKit interprets a "Fn" key equivalent as Shift-F.
     id voiceToggle = menuEntry(menu, target, "Voice Typing (Fn)", "toggleVoiceTyping:");
     ONE(void, voiceToggle, "setState:", long, voiceTypingEnabled());
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    shortcutWarning = menuEntry(menu, NULL, "Unavailable Shortcuts", NULL);
-    id conflicts = GET(CLS("NSMenu"), "new");
-    ONE(void, conflicts, "setAutoenablesItems:", BOOL, NO);
-    ONE(void, shortcutWarning, "setSubmenu:", id, conflicts);
-    MSG(void, conflicts, "release");
-    updateShortcutWarning(target);
-    id settings = menuEntry(menu, NULL, "Preferences", NULL);
+    id settings = menuEntry(menu, NULL, "Settings", NULL);
     id options = GET(CLS("NSMenu"), "new");
     ONE(void, options, "setDelegate:", id, target);
     ONE(void, options, "setAutoenablesItems:", BOOL, NO);
@@ -443,6 +463,8 @@ static void menu(void) {
     ONE(void, positionItem, "setEnabled:", BOOL, !hudDisabled);
     MSG(void, positions, "release");
     ONE(void, options, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    id timerEntry = menuEntry(options, target, "Show Pomodoro in Menu Bar", "pomodoro:");
+    ONE(void, timerEntry, "setTag:", long, TimerVisible);
     id browserItem = menuEntry(options, NULL, "Default Browser", NULL);
     browserMenu = GET(CLS("NSMenu"), "new");
     ONE(void, browserMenu, "setAutoenablesItems:", BOOL, NO);
@@ -451,20 +473,28 @@ static void menu(void) {
     MSG(void, browserMenu, "release");
     if (ORBIT_INSTALLABLE && CLS("SMAppService"))
         loginItem = menuEntry(options, target, "Start at Login", "toggleLogin:");
+    shortcutWarning = menuEntry(options, NULL, "Unavailable Shortcuts", NULL);
+    id conflicts = GET(CLS("NSMenu"), "new");
+    ONE(void, conflicts, "setAutoenablesItems:", BOOL, NO);
+    ONE(void, shortcutWarning, "setSubmenu:", id, conflicts);
+    MSG(void, conflicts, "release");
+    updateShortcutWarning(target);
     ONE(void, settings, "setSubmenu:", id, options);
-    MSG(void, options, "release");
 #ifdef ORBIT_LOCAL
-    developerMenu(menu, target, revision);
+    id info = GET(GET(CLS("NSBundle"), "mainBundle"), "infoDictionary");
+    developerMenu(menu, target, ONE(id, info, "objectForKey:", id, STR("OrbitRevision")));
 #else
-    menuEntry(menu, target, "Welcome to " ORBIT_NAME "…", "welcome:");
-#endif
+    ONE(void, options, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    menuEntry(options, target, "Welcome to " ORBIT_NAME "…", "welcome:");
 #ifdef ORBIT_RELEASE
-    addUpdates(menu);
+    addUpdates(options);
+    id version = ONE(id, GET(CLS("NSBundle"), "mainBundle"), "objectForInfoDictionaryKey:", id,
+                     STR("CFBundleShortVersionString"));
+    if (version)
+        ONE(void, menuEntry(options, NULL, MSG(const char *, version, "UTF8String"), NULL), "setEnabled:", BOOL, NO);
 #endif
-#ifdef ORBIT_LOCAL
-    if (stableInstalled())
-        menuEntry(menu, target, "Switch to Stable", "switchToStable:");
 #endif
+    MSG(void, options, "release");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     menuEntry(menu, target, "Quit " ORBIT_NAME, "quit:");
     ONE(void, item, "setMenu:", id, menu);

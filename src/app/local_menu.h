@@ -109,7 +109,7 @@ static void developerMenu(id menu, id target, id revision) {
     ONE(void, sub, "setDelegate:", id, target);
     ONE(void, sub, "setAutoenablesItems:", BOOL, NO);
     if (revision)
-        ONE(void, sub, "addItem:", id, ONE(id, CLS("NSMenuItem"), "sectionHeaderWithTitle:", id, revision));
+        ONE(void, menuEntry(sub, NULL, MSG(const char *, revision, "UTF8String"), NULL), "setEnabled:", BOOL, NO);
     buildStatus = menuEntry(sub, NULL, "Build Ready", NULL);
     ONE(void, buildStatus, "setEnabled:", BOOL, NO);
     rebuildItem = menuEntry(sub, target, "Rebuild & Restart", "rebuildLocal:");
@@ -121,6 +121,8 @@ static void developerMenu(id menu, id target, id revision) {
     menuEntry(sub, target, "Open Configuration", "openLocalConfig:");
     menuEntry(sub, target, "Open Runtime Log", "openLocalLog:");
     ONE(void, sub, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    if (stableInstalled())
+        menuEntry(sub, target, "Switch to Stable", "switchToStable:");
     menuEntry(sub, target, "Reset Local Preferences…", "resetLocal:");
     ONE(void, entry, "setSubmenu:", id, sub);
     MSG(void, sub, "release");

@@ -37,6 +37,8 @@ static void setTimerTitle(id button) {
 }
 static CGRect timerRect(id button) {
     CGRect frame = rect(button, "bounds");
+    if (!countdown[0])
+        return frame;
     frame.origin.x = fmax(0, frame.size.width - scratchpadWidth() - timerWidth);
     frame.size.width = timerWidth;
     return frame;
@@ -56,7 +58,7 @@ static void openTimer(id self, id sender) {
         buildTimerToolbar(self);
     expandTimer(self, false);
     timerControls();
-    ONE(void, pomo.time, "setStringValue:", id, STR(countdown));
+    showTimerValue();
     ((void (*)(id, SEL, CGRect, id, long))objc_msgSend)(
         pomo.popover, sel_registerName("showRelativeToRect:ofView:preferredEdge:"), timerRect(sender), sender, 1);
     if (MSG(BOOL, pomo.popover, "isShown") && !pomo.outsideMonitor) {

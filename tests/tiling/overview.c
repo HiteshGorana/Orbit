@@ -184,10 +184,10 @@ static void checkTimerColor(id expected) {
     assert(ONE(BOOL, expected, "isEqual:", id, tint));
     assert(ONE(BOOL, expected, "isEqual:", id, GET(pomo.time, "textColor")));
 }
-static void checkPomodoro(id entries, long index) {
-    id entry = ONE(id, entries, "itemAtIndex:", long, index);
+static void checkPomodoro(id entries, id options, long index) {
+    id entry = ONE(id, options, "itemAtIndex:", long, index);
     assert(!MSG(long, entry, "state") && !countdown[0] && !pomo.source);
-    ONE(void, entries, "performActionForItemAtIndex:", long, index);
+    ONE(void, options, "performActionForItemAtIndex:", long, index);
     waitForDisplay(.05);
     assert(MSG(long, entry, "state") && countdown[0] && !pomo.source);
     assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("25:00")));
@@ -422,7 +422,7 @@ static void checkPomodoro(id entries, long index) {
     assert(pomo.settings[ShortBreak] == 7);
     assert(!pomo.popover && !pomo.outsideMonitor && pomo.source && pomo.deadline == deadline);
     openTimer(target, button);
-    ONE(void, entries, "performActionForItemAtIndex:", long, index);
+    ONE(void, options, "performActionForItemAtIndex:", long, index);
     assert(!pomo.clickMonitor && !pomo.outsideMonitor && !countdown[0] && !pomo.popover && !pomo.source &&
            !MSG(long, entry, "state"));
     assert(GET(item, "menu") == entries);
@@ -492,13 +492,14 @@ static void checkScratchpad(id entries) {
     assert(runBuiltin(&scratchpadBinding));
     waitForDisplay(.1);
     assert(MSG(BOOL, panel, "isVisible"));
-    long timerIndex = menuActionIndex(entries, "pomodoro:");
-    ONE(void, entries, "performActionForItemAtIndex:", long, timerIndex);
+    id options = GET(ONE(id, entries, "itemWithTitle:", id, STR("Settings")), "submenu");
+    long timerIndex = menuActionIndex(options, "pomodoro:");
+    ONE(void, options, "performActionForItemAtIndex:", long, timerIndex);
     waitForDisplay(.08);
     id button = GET(item, "button");
     assert(countdown[0] && scratchpadWidth() > 0 && timerWidth > 0);
     assert(CGRectGetMaxX(timerRect(button)) <= rect(button, "bounds").size.width - scratchpadWidth() + .01);
-    ONE(void, entries, "performActionForItemAtIndex:", long, timerIndex);
+    ONE(void, options, "performActionForItemAtIndex:", long, timerIndex);
     assert(!countdown[0] && scratchpadVisible());
     ONE(void, GET(text, "delegate"), "scratchpadClear:", id, NULL);
     assert(!MSG(unsigned long, GET(text, "string"), "length"));
@@ -522,7 +523,7 @@ static void checkRuleEditor(id entries) {
     bool starter = useStarter;
     useStarter = false;
     assert(!cfg.ruleCount);
-    assert(ONE(id, entries, "itemWithTitle:", id, STR("Application Rules…")));
+    assert(ONE(id, entries, "itemWithTitle:", id, STR("Application Rules")));
     openRules(false);
     id panel = rulesUI.panel.panel;
     assert(rulesUI.page == RulesPicker && !MSG(BOOL, rulesUI.browse, "isHidden") && !GET(panel, "attachedSheet"));
@@ -768,9 +769,10 @@ int main(void) {
     queueHUD(NULL);
     waitForDisplay(0.05);
     assert(!hud);
+    assert(bindMode(&cfg, "main"));
     menu();
     id entries = GET(item, "menu");
-    id settings = ONE(id, entries, "itemWithTitle:", id, STR("Preferences"));
+    id settings = ONE(id, entries, "itemWithTitle:", id, STR("Settings"));
     id options = GET(settings, "submenu");
     assert(options && !GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
     long first = menuActionIndex(options, "toggleHUD:");
@@ -818,30 +820,35 @@ int main(void) {
     assert(MSG(BOOL, ONE(id, options, "itemAtIndex:", long, first + 2), "isSeparatorItem"));
     long last = MSG(long, entries, "numberOfItems") - 1;
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 1), "isSeparatorItem"));
-    assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last - 2), "action") == sel_registerName("welcome:"));
+    assert(ONE(id, entries, "itemAtIndex:", long, last - 2) == settings);
+    assert(menuActionIndex(options, "welcome:") >= 0);
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
-    const char *group1[] = {"switcher:", "toggleTiling:", "showRules:", "quickRule:"};
-    for (long i = 0; i < 4; ++i)
+    id rules = GET(ONE(id, entries, "itemAtIndex:", long, 2), "submenu");
+    assert(menuActionIndex(rules, "showRules:") == 0 && menuActionIndex(rules, "quickRule:") == 1);
+    assert(MSG(BOOL, undoItem, "isHidden") && MSG(BOOL, selectionItem, "isHidden"));
+    assert(GET(shortcutWarning, "menu") == options);
+    const char *group1[] = {"switcher:", "toggleTiling:"};
+    for (long i = 0; i < 2; ++i)
         assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, i), "action") == sel_registerName(group1[i]));
     assert(
         ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
     assert(MSG(unsigned long, ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalentModifierMask") == (1UL << 19));
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 4), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 3), "isSeparatorItem"));
     const char *tools[] = {"capture:", "clipboard:",           "snippets:",   "undoExpansion:",
-                           "prompts:", "saveSelectionPrompt:", "scratchpad:", "pomodoro:"};
+                           "prompts:", "saveSelectionPrompt:", "scratchpad:", "openPomodoro:"};
     const char *keys[] = {"x", "v", "s", "", "p", "", "n", ""};
     const unsigned long masks[] = {(1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
     for (long i = 0; i < 8; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 5 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 4 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 13), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 14);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 15);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 16), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 12), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 13);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 14);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 15), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
@@ -927,6 +934,8 @@ int main(void) {
     assert(MSG(BOOL, shortcutWarning, "isHidden"));
     rejectedSlot = KeySlots + 3;
     assert(bindMode(&cfg, "main") && !switcherKey);
+    updateToolKeys();
+    assert(!MSG(long, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "length"));
     retryShortcuts(NULL, NULL, NULL);
     assert(!switcherKey && shortcutFailures[rejectedSlot].error == eventHotKeyExistsErr);
     rejectedSlot = -1;
@@ -948,8 +957,24 @@ int main(void) {
     assert(bindMode(&cfg, "main") && !defaultAvailable[2] && !refs[KEYS + 2]);
     cfg.count--;
     assert(bindMode(&cfg, "main") && defaultAvailable[2]);
+    cfg.binds[cfg.count++] = (Binding){
+        .mode = "main", .key = kVK_ANSI_Comma, .mods = cmdKey | optionKey, .count = 1, .cmd = {"prompt-manager"}};
+    assert(bindMode(&cfg, "main"));
+    updateToolKeys();
+    id prompts = ONE(id, entries, "itemAtIndex:", long, menuActionIndex(entries, "prompts:"));
+    assert(ONE(BOOL, GET(prompts, "keyEquivalent"), "isEqualToString:", id, STR(",")));
+    assert(MSG(unsigned long, prompts, "keyEquivalentModifierMask") == (3UL << 19));
+    cfg.count--;
+    assert(bindMode(&cfg, "main"));
+    updateToolKeys();
+    assert(ONE(BOOL, GET(prompts, "keyEquivalent"), "isEqualToString:", id, STR("p")));
     checkScratchpad(entries);
-    checkPomodoro(entries, menuActionIndex(entries, "pomodoro:"));
+    ONE(void, entries, "performActionForItemAtIndex:", long, menuActionIndex(entries, "openPomodoro:"));
+    waitForDisplay(.05);
+    assert(MSG(BOOL, pomo.popover, "isShown") && !countdown[0]);
+    dismissTimerPopover();
+    waitForDisplay(.05);
+    checkPomodoro(entries, options, menuActionIndex(options, "pomodoro:"));
     testServiceModeHotkeys();
     setTilingPaused(true);
     assert(!boundMode[0] && manualForID(0) == ManualCount);

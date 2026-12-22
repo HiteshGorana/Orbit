@@ -93,11 +93,14 @@ static void timerControls(void) {
 }
 static void showTimerValue(void) {
     int seconds = (int)((pomo.remaining + NSEC_PER_SEC - 1) / NSEC_PER_SEC);
-    snprintf(countdown, sizeof countdown, "%02d:%02d", seconds / 60, seconds % 60);
-    if (indicatorTitle[0])
+    char value[sizeof countdown];
+    snprintf(value, sizeof value, "%02d:%02d", seconds / 60, seconds % 60);
+    if (pomo.settings[TimerVisible])
+        strlcpy(countdown, value, sizeof countdown);
+    if (pomo.settings[TimerVisible] && indicatorTitle[0])
         setTimerTitle(GET(item, "button"));
-    if (MSG(BOOL, pomo.popover, "isShown"))
-        ONE(void, pomo.time, "setStringValue:", id, STR(countdown));
+    if (pomo.time)
+        ONE(void, pomo.time, "setStringValue:", id, STR(value));
 }
 static void tickPomodoro(uint64_t now) {
     if (!pomo.source)
@@ -155,6 +158,11 @@ static void playPomodoro(void) {
 #include "pomodoro/views.h"
 #include "pomodoro/popover.h"
 #include "pomodoro/menu_bar.h"
+static void openPomodoro(id self, SEL action, id sender) {
+    (void)action;
+    (void)sender;
+    openTimer(self, GET(item, "button"));
+}
 static void displayPomodoro(id entry) {
     ONE(void, entry, "setState:", long, pomo.settings[TimerVisible]);
     indicatorTitle[0] = 0;

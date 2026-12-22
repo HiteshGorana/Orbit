@@ -28,17 +28,18 @@ static id ruleIcon(id bundle) {
     return url ? ONE(id, rulesWorkspace(), "iconForFile:", id, GET(url, "path")) : indicatorImage();
 }
 static void updateRuleShortcut(void) {
-    WindowRule rule;
-    bool available = focusedRule(&rule, NULL, 0);
+    id front = GET(rulesWorkspace(), "frontmostApplication");
+    id bundle = GET(front, "bundleIdentifier");
+    bool available = MSG(unsigned long, bundle, "length") && MSG(pid_t, front, "processIdentifier") != getpid();
+    ONE(void, ruleShortcut, "setRepresentedObject:", id, available ? front : NULL);
     id label = STR("Create Rule for Focused Window…");
     if (available) {
-        label = ONE(id, STR("Create Rule for "), "stringByAppendingString:", id, ruleAppName(STR(rule.app)));
+        id name = GET(front, "localizedName");
+        label = ONE(id, STR("Create Rule for "), "stringByAppendingString:", id, name ? name : bundle);
         label = ONE(id, label, "stringByAppendingString:", id, STR("…"));
     }
     ONE(void, ruleShortcut, "setTitle:", id, label);
     ONE(void, ruleShortcut, "setEnabled:", BOOL, available);
-    ONE(void, ruleShortcut, "setKeyEquivalent:", id, STR(createRuleKey ? "r" : ""));
-    ONE(void, ruleShortcut, "setKeyEquivalentModifierMask:", unsigned long, (1UL << 18) | (1UL << 19));
 }
 static id ruleView(const char *name, id parent, CGRect r) {
     id v = ONE(id, GET(CLS(name), "alloc"), "initWithFrame:", CGRect, r);
@@ -692,12 +693,22 @@ static void makeRulesWindow(void) {
     ONE(void, rulesUI.save, "setAccessibilityLabel:", id, STR("Save Rule"));
     ONE(void, rulesUI.back, "setAccessibilityLabel:", id, STR("Back"));
 }
-static void openRules(bool focused) {
+static void openRulesForApp(bool focused, id front) {
     if (quitting || sessionLocked || captureRunning())
         return;
     WindowRule draft = {0};
     char title[128] = {0};
-    if (focused && !focusedRule(&draft, title, sizeof title)) {
+    if (front) {
+        const char *bundle = MSG(const char *, GET(front, "bundleIdentifier"), "UTF8String");
+        if (!bundle || !*bundle || strlen(bundle) >= sizeof draft.app)
+            return;
+        if (!focusedRule(&draft, title, sizeof title) || strcmp(draft.app, bundle)) {
+            draft = (WindowRule){.layout = "tiling"};
+            strlcpy(draft.app, bundle, sizeof draft.app);
+            strlcpy(draft.workspace, cfg.names[current], sizeof draft.workspace);
+            title[0] = 0;
+        }
+    } else if (focused && !focusedRule(&draft, title, sizeof title)) {
         MSG(void, CLS("NSSound"), "beep");
         return;
     }
@@ -745,10 +756,10 @@ static void openRules(bool focused) {
           return handleRuleKey(key, MSG(unsigned long, ev, "modifierFlags")) ? NULL : ev;
         });
 }
+static void openRules(bool focused) { openRulesForApp(focused, NULL); }
 static void rulesMenuAction(id self, SEL sel, id sender) {
     (void)self;
-    (void)sender;
-    openRules(sel == sel_registerName("quickRule:"));
+    openRulesForApp(sel == sel_registerName("quickRule:"), GET(sender, "representedObject"));
 }
 static void registerRuleActions(Class cls) {
     const struct {

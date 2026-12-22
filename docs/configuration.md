@@ -78,7 +78,7 @@ alt-shift-k = ["join-with up", "mode main"]
 alt-shift-l = ["join-with right", "mode main"]
 ```
 
-If another app already uses a shortcut in main mode, Orbit keeps the other shortcuts active. Open the workspace menu and look for **Unavailable Shortcuts**. It lists the keys and actions that failed to register. Change the conflicting shortcut in the other app or System Settings, then choose **Retry Shortcuts**. The warning disappears the next time you open the menu if all keys are available. Close Clipboard History, Workspace Switcher or screenshot capture before retrying. If a temporary mode cannot register its bindings, Orbit returns to main mode.
+If another app already uses a shortcut in main mode, Orbit keeps the other shortcuts active. Open the workspace menu and look under **Settings → Unavailable Shortcuts**. It lists the keys and actions that failed to register. Change the conflicting shortcut in the other app or System Settings, then choose **Retry Shortcuts**. The warning disappears the next time you open the menu if all keys are available. Close Clipboard History, Workspace Switcher or screenshot capture before retrying. If a temporary mode cannot register its bindings, Orbit returns to main mode.
 
 If you import a configuration, include at least one shortcut in `[mode.main.binding]`. To inspect the parsed bindings without registering shortcuts, run this from the repository root after building.
 
@@ -88,7 +88,7 @@ build/Orbit.app/Contents/MacOS/Orbit --check-config
 
 ## Window rules
 
-Choose **Application Rules…** from the Orbit menu. To start with the focused window’s app, workspace and layout, press **⌃ ⌥ R** or choose **Create Rule for …**. A custom shortcut takes precedence. Orbit suggests the current title only when you turn on the title filter.
+Choose **Application Rules → Manage Rules…** from the Orbit menu. To start with the focused window’s app, workspace and layout, press **⌃ ⌥ R** or choose **Application Rules → Create Rule for …**. A custom shortcut takes precedence. Orbit suggests the current title only when you turn on the title filter.
 
 Application Rules opens in one floating panel. If there are no rules, it shows running apps. Otherwise, select **+ Add Rule** to open the app picker.
 
@@ -133,7 +133,7 @@ Set `focus-border-width` and `drag-tiles` at the top of the file, before any tab
 
 ## Menu bar and login
 
-On macOS 13 or later, click the workspace label and choose **Preferences → Start at Login** to launch Orbit automatically when you sign in. If macOS asks for approval, enable Orbit in Login Items. Choose the checked menu item again to turn it off. Keep the app in the location where you enabled it.
+On macOS 13 or later, click the workspace label and choose **Settings → Start at Login** to launch Orbit automatically when you sign in. If macOS asks for approval, enable Orbit in Login Items. Choose the checked menu item again to turn it off. Keep the app in the location where you enabled it.
 
 The build includes `resources/Orbit.icns` as the Finder icon for `Orbit.app`. The menu bar badge pairs a blue and silver tiling icon with the active workspace label in Light and Dark Mode. Orbit displays `dev` (in any capitalization) as `D` in the badge and switching HUD. The configuration keeps the full workspace name.
 
@@ -141,7 +141,7 @@ The badge shows the final workspace by the time each shortcut finishes, even if 
 
 ## Menu bar display settings
 
-Click the workspace label in the menu bar to change these settings. The main menu shows shortcuts beside the tools. Open **Preferences** for workspace HUD settings. Changes take effect immediately and persist across restarts.
+Click the workspace label in the menu bar to change these settings. The main menu shows shortcuts beside the tools. With text selected in an app that supports Accessibility, choose **Save Selection as Prompt…** below **Prompt Manager**. After expanding a snippet, **Undo Last Expansion** appears below **Text Expander** while the field, caret and expanded text still match. Open **Settings** for workspace HUD settings. Changes take effect immediately and persist across restarts.
 
 | Menu item | What it controls | Default |
 | --- | --- | --- |
@@ -149,7 +149,7 @@ Click the workspace label in the menu bar to change these settings. The main men
 | HUD Position | Top Left, Top Center or Top Right | Top Center |
 | Pomodoro | Show the countdown beside the workspace | Off |
 
-Open **Preferences → HUD Position** to see a checkmark beside the current position. The submenu opens on either side of Preferences, with a small gap when space allows.
+Open **Settings → HUD Position** to see a checkmark beside the current position. The submenu opens on either side of Settings, with a small gap when space allows.
 
 Turning off the HUD dims **HUD Position** and keeps your selection for next time. Workspace shortcuts and the menu bar badge continue to work with the HUD off.
 
@@ -173,4 +173,4 @@ Orbit saves the note locally in `~/Library/Application Support/Orbit/scratchpad.
 
 ## Default Browser
 
-Choose **Preferences → Default Browser** in the menu bar and select a browser. Confirm the change in macOS if prompted.
+Choose **Settings → Default Browser** in the menu bar and select a browser. Confirm the change in macOS if prompted.

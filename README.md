@@ -138,7 +138,7 @@ These examples use the starter settings. **⌥** is Option, **⌃** is Control, 
 2. Open Orbit from Applications. This build is locally signed and **not notarized by Apple**. If macOS cannot verify the developer, only continue if you trust the download. After trying to open it, use **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
 3. Follow [First launch](#first-launch). You may need to grant Accessibility again when replacing another build.
 
-Stable releases check GitHub daily via Sparkle and ask before installing. Click the workspace number → **Check for Updates…** to check manually. Source builds require manual updates.
+Stable releases check GitHub daily via Sparkle and ask before installing. Click the workspace number → **Settings → Check for Updates…** to check manually. Source builds require manual updates.
 
 ### Build from source
 
@@ -161,9 +161,9 @@ For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local
 3. If prompted, turn on Orbit in **System Settings → Privacy & Security → Accessibility**. Setup advances to the ready screen once access is granted.
 4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.
 
-Press **Option + Space** to see your workspaces. Click the workspace number in the menu bar to **Pause Tiling**, replay **Welcome to Orbit…** or quit.
+Press **Option + Space** to see your workspaces. Click the workspace number in the menu bar to **Pause Tiling**, replay **Settings → Welcome to Orbit…** or quit.
 
-> **Privacy** — [Clipboard recording](docs/clipboard.md) starts enabled. Unmarked secrets can appear in history. Orbit saves encrypted copies for seven days by default. Change retention or disable saving under **Preferences → Clipboard Storage**. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](docs/screenshots.md).
+> **Privacy** — [Clipboard recording](docs/clipboard.md) starts enabled. Unmarked secrets can appear in history. Orbit saves encrypted copies for seven days by default. Change retention or disable saving under **Settings → Clipboard Storage**. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](docs/screenshots.md).
 
 ## Essential shortcuts
 

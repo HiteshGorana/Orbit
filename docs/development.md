@@ -32,7 +32,7 @@ You can also replay onboarding, reset preferences or open the configuration. Ope
 
 The system pasteboard remains shared. Each channel has separate [clipboard history](clipboard.md), optional encrypted storage, Keychain key and temporary image mappings.
 Only Stable supports Start at Login. To switch, open the other app and confirm after setup.
-Choose **Switch to Stable** in Local to reopen an installed copy of Orbit.
+Choose **Developer → Switch to Stable** in Local to reopen an installed copy of Orbit.
 
 ## Build and test
 

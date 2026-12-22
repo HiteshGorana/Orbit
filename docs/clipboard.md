@@ -24,7 +24,7 @@ For a single image without a PNG or TIFF representation, Orbit can also offer a 
 
 ### Save history across restarts
 
-On the last setup screen, choose whether to **Save clipboard history**. Saving is on by default. Turn it off to keep copies only until you quit. You can change this later under **Preferences → Clipboard Storage → Save Future Copies**. If you re-enable it, only future copies are saved. Completed writes survive quits, rebuilds, updates, Mac restarts and unexpected exits in the same channel. A crash can lose queued changes. Stable and Local have separate databases and keys.
+On the last setup screen, choose whether to **Save clipboard history**. Saving is on by default. Turn it off to keep copies only until you quit. You can change this later under **Settings → Clipboard Storage → Save Future Copies**. If you re-enable it, only future copies are saved. Completed writes survive quits, rebuilds, updates, Mac restarts and unexpected exits in the same channel. A crash can lose queued changes. Stable and Local have separate databases and keys.
 
 Choose **1, 7, 30 or 90 days** in the same submenu. The default is 7 days from capture. Expiration applies to pinned copies too. Orbit checks on startup and once a minute while running. Shortening retention removes expired entries. **Clear Clipboard History** clears the panel and saved history, including pins, and keeps the current recording and saving settings. Turning off **Save Future Copies** also clears both. Neither action changes the system clipboard. Pause **Record Clipboard** to keep existing history without recording new copies.
 

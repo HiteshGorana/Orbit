@@ -209,20 +209,25 @@ static CFStringRef expansionRead(AXUIElementRef field, CFRange range) {
     return result;
 }
 
-static bool expansionVerify(const ExpansionTarget *t) {
-    AXUIElementRef focus = expansionFocus(t->pid);
-    if (!focus)
-        return false;
+static bool expansionMatches(const ExpansionTarget *t, AXUIElementRef focus) {
     CFRange current;
     bool ok =
         CFEqual(focus, t->field) && expansionRange(focus, &current) && !current.length && current.location == t->caret;
-    CFRelease(focus);
     if (!ok)
         return false;
     CFStringRef text = expansionRead(t->field, t->range);
     ok = text && CFEqual(text, t->expected);
     if (text)
         CFRelease(text);
+    return ok;
+}
+
+static bool expansionVerify(const ExpansionTarget *t) {
+    AXUIElementRef focus = expansionFocus(t->pid);
+    if (!focus)
+        return false;
+    bool ok = expansionMatches(t, focus);
+    CFRelease(focus);
     return ok;
 }
 

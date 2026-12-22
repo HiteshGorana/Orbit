@@ -4,7 +4,7 @@
 
 <img src="assets/pomodoro.png" width="291" alt="Focus timer and break settings">
 
-Choose **Pomodoro** in the workspace menu. Right-click or Control-click anywhere on the Orbit badge to open the timer and press Play. A single ordinary click anywhere on the badge opens the workspace menu. Click outside the toolbar or settings to dismiss both and leave the countdown running. Pause preserves the remaining time. Reset, switching modes or changing the current duration returns the selected mode to its full duration and pauses it.
+Choose **Pomodoro** in the workspace menu to open the timer. Use **Settings → Show Pomodoro in Menu Bar** to control countdown visibility. With the countdown visible, right-click or Control-click anywhere on the Orbit badge to open the timer and press Play. A single ordinary click anywhere on the badge opens the workspace menu. Click outside the toolbar or settings to dismiss both and leave the countdown running. Pause preserves the remaining time. Reset, switching modes or changing the current duration returns the selected mode to its full duration and pauses it.
 
 Use the single chevron beside the current mode to choose Focus, Short break or Long break. The gear turns blue while settings are open. Blue switches are on and gray switches are off. Click **−** or **+** for one step. Hold either button to repeat, accelerating to five at a time. You can also click the blue number, type a value and press Return or click away. Changes save automatically. Invalid entries restore the previous value.
 
