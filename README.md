@@ -132,6 +132,12 @@ These examples use the starter settings. **⌥** is Option, **⌃** is Control, 
 
 ## Quick start
 
+### Install with Homebrew
+
+```sh
+brew install --cask hiteshgorana/tap/orbit
+```
+
 ### Download for macOS 14 or later
 
 1. [Download Orbit.zip](https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip) for Apple silicon or Intel. Double-click the ZIP and drag Orbit into **Applications**. Quit any older copy before replacing it.

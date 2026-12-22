@@ -1,6 +1,8 @@
 """Package locally. Only the release target publishes to GitHub."""
+import base64
 from dataclasses import dataclass
 import hashlib
+import json
 import os
 from pathlib import Path
 import plistlib
@@ -175,6 +177,23 @@ def build_local():
         app.rename(target)
 
 
+def update_cask(version, archive):
+    digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+    tap = "HiteshGorana/homebrew-tap"
+    path = "Casks/orbit.rb"
+    current = json.loads(output("gh", "api", f"repos/{tap}/contents/{path}"))
+    text = base64.b64decode(current["content"]).decode()
+    text = re.sub(r'version "[^"]+"', f'version "{version}"', text, count=1)
+    text = re.sub(r'sha256 "[0-9a-f]+"', f'sha256 "{digest}"', text, count=1)
+    payload = json.dumps({
+        "message": f"Update orbit to {version}",
+        "content": base64.b64encode(text.encode()).decode(),
+        "sha": current["sha"],
+    })
+    subprocess.run(["gh", "api", "--method", "PUT", f"repos/{tap}/contents/{path}", "--input", "-"],
+                   input=payload, text=True, check=True)
+
+
 def main():
     if sys.argv[1:] == ["local"]:
         return build_local()
@@ -210,6 +229,7 @@ def main():
         run("gh", "release", "create", f"v{version}", "--repo", REPO, "--target", head,
             "--title", f"Orbit {version}", "--notes-file", notes,
             "--latest", BUILD / "Orbit.zip", BUILD / "appcast.xml")
+        update_cask(version, BUILD / "Orbit.zip")
 
 
 if __name__ == "__main__":
