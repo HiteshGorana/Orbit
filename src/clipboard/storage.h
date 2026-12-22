@@ -38,7 +38,8 @@ static void clipInsertItem(ClipItem *incoming, uint64_t keepID) {
         if (clipItemsEqual(&clip.items[i], incoming)) {
             // Identical bytes can come from another app. Keep the matching
             // metadata while the selected row depends on it for visibility.
-            if (clip.items[i].id == keepID && clip.query[0] && !clipMatches(incoming, STR(clip.query))) {
+            if (clip.items[i].id == keepID && ((clip.source[0] && strcasecmp(clip.source, incoming->appName)) ||
+                                               (clip.query[0] && !clipMatches(incoming, STR(clip.query))))) {
                 if (clip.items[i].deferred) {
                     // Use the newly captured bytes for rollback, retaining the matching label.
                     char *label = incoming->text;

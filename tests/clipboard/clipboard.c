@@ -519,6 +519,89 @@ static void testPanelIsolation(void) {
     assert(MSG(long, testPBRef, "changeCount") == before);
 }
 
+static void clipFixtureQuery(const char *query) {
+    ONE(void, clip.searchField, "setStringValue:", id, STR(query));
+    clipSearchChanged(NULL, NULL, NULL);
+}
+
+static void clickFirstResult(double x) {
+    CGPoint pt = CGPointMake(x, CGRectGetMaxY(rect(clip.listView, "frame")) - 4 - ClipRowH / 2);
+    id click =
+        ((id (*)(id, SEL, unsigned long, CGPoint, unsigned long, double, long, id, long, long, float))objc_msgSend)(
+            (id)CLS("NSEvent"),
+            sel_registerName("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:"
+                             "clickCount:pressure:"),
+            1UL, pt, 0UL, 0.0, MSG(long, clip.panel, "windowNumber"), NULL, 2L, 1L, 1.0f);
+    ONE(void, clip.listView, "mouseDown:", id, click);
+}
+
+static void testClipFilters(void) {
+    clearHistory();
+    clip.paused = true;
+    ClipItem image = makeImageItem(7);
+    clipInsertItem(&image, 0);
+    ClipItem link = makeTextItem("https://example.org", ClipKindURL, "Safari");
+    clipInsertItem(&link, 0);
+    const char *code = "int main(void) {\n\treturn 0;\n}";
+    ClipItem text = makeTextItem(code, ClipKindText, "Code Editor");
+    text.appIcon = MSG(id, indicatorImage(), "retain");
+    clipInsertItem(&text, 0);
+    toggleClipboard();
+    clickFirstResult(CGRectGetMidX(clipTagRect(0)));
+    assert(clip.filteredCount == 1 && clip.filterCount == 1 && !clip.copyBusy);
+    CGRect field = rect(clip.searchField, "frame");
+    assert(field.size.height == ceil(MSG(CGSize, clip.searchField, "intrinsicContentSize").height));
+    assert(CGRectGetMidY(field) == CGRectGetMidY(rect(clip.chips[0], "frame")));
+    clickFirstResult(26);
+    assert(clip.filterCount == 2 && !strcmp(clip.source, "Code Editor"));
+    uint64_t chosen = clipSelectedID();
+    ClipItem duplicate = makeTextItem(code, ClipKindText, "Another Editor");
+    clipInsertItem(&duplicate, chosen);
+    clipRebuildFilter(chosen);
+    assert(clipSelectedID() == chosen && !strcmp(clip.items[clip.filtered[0]].appName, "Code Editor"));
+    clipToggleMark();
+    uint64_t first = clipSelectedID();
+    clipItemAction(NULL, NULL, ONE(id, clipActionsMenu(), "itemAtIndex:", long, 1));
+    clipFixtureQuery("pin: return");
+    assert(clip.filterCount == 3 && clip.filteredCount == 1 && !strcmp(clip.query, "return"));
+    clipHandleKey(kVK_Tab, 0, false);
+    id view = GET(clip.previewScroll, "documentView");
+    assert(ONE(BOOL, GET(view, "string"), "isEqualToString:", id, STR(code)));
+    clipHandleKey(kVK_Escape, 0, false);
+    assert(clipSelectedID() == first && !strcmp(clip.query, "return") && GET(clip.searchField, "currentEditor"));
+    clipTogglePin();
+    assert(!clip.filteredCount && clip.marked == 1);
+    clipFixtureQuery("");
+    clipHandleKey(kVK_Delete, 0, false);
+    assert(!clip.pinnedOnly && clip.filterCount == 2 && clip.count == 3);
+    clipFilterAction(NULL, NULL, clip.chips[0]);
+    assert(clip.filterCount == 1 && !clip.typeFilter);
+    clipHandleKey(kVK_Delete, 0, false);
+    clipFixtureQuery("url:absent");
+    assert(!clip.filteredCount && MSG(BOOL, clip.moreButton, "isHidden"));
+    assert(ONE(BOOL, GET(clip.hintLabel, "stringValue"), "isEqualToString:", id, STR("Esc Clear Search")));
+    clipHandleKey(kVK_Escape, 0, false);
+    assert(clip.visible && clip.filteredCount == 3 && !clip.filterCount && !clip.query[0] && clip.marked == 1);
+    clipFixtureQuery("app:Code");
+    assert(clip.filteredCount == 1);
+    clipFixtureQuery("app:\"Code Editor\" txt: main");
+    assert(clip.filteredCount == 1 && clipSelectedID() == first);
+    clipFixtureQuery("");
+    while (clip.filterCount)
+        clipFilterAction(NULL, NULL, NULL);
+    id staleDelete = ONE(id, clipActionsMenu(), "itemAtIndex:", long, 4);
+    clipFixtureQuery("url:example");
+    clipItemAction(NULL, NULL, staleDelete);
+    assert(clip.count == 3);
+    assert(clip.filteredCount == 1 && clip.items[clip.filtered[0]].kind == ClipKindURL);
+    clipToggleMark();
+    clipFixtureQuery("img:");
+    assert(clip.filteredCount == 1 && clip.items[clip.filtered[0]].kind == ClipKindImage);
+    assert(clip.marked == 2 && clip.marks[0] == first && clipMarkedRow(1) == 1);
+    clipClosePanel(false);
+    clearHistory();
+}
+
 static void testClipRanges(void) {
     clearHistory();
     clip.paused = true;
@@ -533,6 +616,10 @@ static void testClipRanges(void) {
     ONE(void, clip.scroller, "setDoubleValue:", double, 1.0);
     clipScrollerChanged(clip.listView, NULL, clip.scroller);
     assert(clip.scrollOffset == 2 && clip.selected == 2 && !clip.marked);
+    clipHandleKey(kVK_Tab, 0, false);
+    clipHandleKey(kVK_UpArrow, 0, false);
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(clip.scrollOffset == 2 && clip.selected == 2 && GET(clip.searchField, "currentEditor"));
     CGEventRef wheel = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitLine, 1, 3);
     assert(wheel);
     id event = ONE(id, CLS("NSEvent"), "eventWithCGEvent:", CGEventRef, wheel);
@@ -561,6 +648,10 @@ static void testClipRanges(void) {
         clipHandleKey(kVK_DownArrow, shift, true);
     assert(MSG(double, clip.scroller, "doubleValue") == 1);
     assert(clip.selected == 9 && clip.scrollOffset == 2 && clip.marked == 8 && clipMarkedRow(7) == 9);
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(clip.combined && !MSG(BOOL, clip.backButton, "isHidden"));
+    ONE(void, clip.backButton, "performClick:", id, NULL);
+    assert(!clip.preview && clip.selected == 9 && clip.scrollOffset == 2 && clip.marked == 8);
     clipHandleKey(kVK_Escape, 0, false);
     clipMoveSelection(-9);
     CGRect list = rect(clip.listView, "frame");
@@ -648,6 +739,15 @@ static void testImageSequence(void) {
     clearHistory(); // Pending paste owns the sequence independently of history.
     for (int i = 0; clip.imagePastePID && i < 160; i++)
         pump(.05);
+    if (clip.imagePastePID || stubPasteCount != ClipMaxPasteImages) {
+        id front = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
+        fprintf(stderr,
+                "Image sequence completed %d/%d, pending pid %d, fixture frontmost %d, pasteboard generation %ld "
+                "expected %ld\n",
+                stubPasteCount, ClipMaxPasteImages, clip.imagePastePID,
+                MSG(pid_t, front, "processIdentifier") == getpid(), MSG(long, testPBRef, "changeCount"),
+                clip.selfChangeCount);
+    }
     assert(!clip.imagePastePID && stubPasteCount == ClipMaxPasteImages);
     clip.pasteFn = stubPaste;
     for (int i = 0; i < ClipMaxPasteImages; i++) {
@@ -674,15 +774,35 @@ static void testPasteTogether(void) {
     clipHandleKey(kVK_Return, 1UL << 20, false);
     assert(clip.marked == 2 && clipMarkedRow(0) == 1 && clipMarkedRow(1) == 0);
     ONE(void, clip.customField, "setStringValue:", id, STR(" → "));
+    clipFixtureQuery("txt:second");
+    uint64_t selected = clipSelectedID();
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(clip.combined && clip.filterCount == 1 && clip.filteredCount == 1);
+    assert(ONE(BOOL, GET(clip.clearButton, "title"), "isEqualToString:", id, STR("Copy")));
+    id preview = GET(clip.previewScroll, "documentView");
     const char *expected[] = {"first😀\nsecond",   "first😀 second", "first😀, second",
                               "first😀\n\nsecond", "first😀second",  "first😀 → second"};
     for (int i = 0; i <= ClipCustomSeparator; i++) {
-        clipSelectSeparator(i);
+        ONE(void, clip.separatorBar, "selectItemAtIndex:", long, i);
+        clipGroupAction(NULL, NULL, clip.separatorBar);
+        assert(clip.separatorIndex == i);
         id objects = clipGroupObjects();
         id text = ONE(id, GET(objects, "firstObject"), "stringForType:", id, STR("public.utf8-plain-text"));
         assert(ONE(BOOL, text, "isEqualToString:", id, STR(expected[i])));
+        assert(ONE(BOOL, GET(preview, "string"), "isEqualToString:", id, text));
         MSG(void, objects, "release");
     }
+    id note = ((id (*)(id, SEL, id, id, id))objc_msgSend)(
+        (id)CLS("NSNotification"), sel_registerName("notificationWithName:object:userInfo:"),
+        STR("NSControlTextDidChangeNotification"), clip.customField, NULL);
+    ONE(void, clip.customField, "setStringValue:", id, STR(" / "));
+    clipSearchChanged(NULL, NULL, note);
+    assert(ONE(BOOL, GET(preview, "string"), "isEqualToString:", id, STR("first😀 / second")));
+    ONE(void, clip.customField, "setStringValue:", id, STR(" → "));
+    clipSearchChanged(NULL, NULL, note);
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(!clip.preview && clipSelectedID() == selected && clip.filterCount == 1 && !strcmp(clip.query, "second"));
+    assert(clip.marked == 2 && GET(clip.searchField, "currentEditor"));
     setPrivateText(testPBRef, "untouched");
     long before = MSG(long, testPBRef, "changeCount");
     clipCommitSelection(false);
@@ -694,7 +814,12 @@ static void testPasteTogether(void) {
     ONE(void, clip.searchField, "setStringValue:", id, STR("missing"));
     clipSearchChanged(NULL, NULL, NULL);
     assert(!clip.filteredCount);
-    clipHandleKey(kVK_ANSI_C, 1UL << 20, false);
+    clipHandleKey(kVK_Tab, 0, false);
+    assert(clip.combined && ONE(BOOL, GET(preview, "string"), "isEqualToString:", id, STR(expected[5])));
+    clipHandleKey(kVK_Escape, 0, false);
+    assert(!clip.preview && !clip.filteredCount && clip.marked == 2);
+    clipHandleKey(kVK_Tab, 0, false);
+    ONE(void, clip.clearButton, "performClick:", id, NULL);
     awaitCopy();
     id result = ONE(id, testPBRef, "stringForType:", id, STR("public.utf8-plain-text"));
     assert(!clip.visible && !clip.marked && ONE(BOOL, result, "isEqualToString:", id, STR("first😀 → second")));
@@ -1066,6 +1191,7 @@ static void testInteractivePanel(void) {
 
     testSelectionRaces();
     testPanelIsolation();
+    testClipFilters();
     testClipRanges();
     testPasteTogether();
     testImageSequence();
@@ -1534,6 +1660,7 @@ static void testPrivatePasteboard(void) {
     clip.selected = 0;
     clipDeleteSelected();
     assert(clip.count == 0 && clip.filteredCount == 0 && !clip.preview);
+    assert(ONE(BOOL, GET(clip.hintLabel, "stringValue"), "isEqualToString:", id, STR("Esc Close")));
     MSG(void, clip.listView, "display");
 
     // 16. Repeated writeObjects: restore into private pasteboard preserves all formats twice.
@@ -1737,7 +1864,32 @@ static void measureImageHistory(void) {
     reportMemory("after image clear");
 }
 
+static void measureSearch(void) {
+    for (int i = 0; i < ClipMax; i++) {
+        char text[96];
+        snprintf(text, sizeof text, "Project meeting notes and release checklist %d", i);
+        clip.items[clip.count++] = makeTextItem(text, ClipKindText, "Notes");
+    }
+    double samples[100];
+    const char *queries[] = {"meeting", "notes", "999", "missing", "checklist 2"};
+    clock_t start = clock();
+    for (int i = 0; i < 100; i++) {
+        id pool = GET(CLS("NSAutoreleasePool"), "new");
+        strlcpy(clip.query, queries[i % 5], sizeof clip.query);
+        uint64_t begin = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        clipRebuildFilter(0);
+        samples[i] = (clock_gettime_nsec_np(CLOCK_MONOTONIC) - begin) / 1e6;
+        MSG(void, pool, "drain");
+    }
+    double cpu = 1000. * (clock() - start) / CLOCKS_PER_SEC;
+    qsort(samples, 100, sizeof *samples, compareTime);
+    printf("%d rows 100 searches cpu=%.3f ms median=%.3f ms p95=%.3f ms ", ClipMax, cpu, samples[49], samples[94]);
+    reportMemory("search");
+    clearHistory();
+}
+
 static void measureClipboard(char *exe) {
+    measureSearch();
     testPBRef = GET(CLS("NSPasteboard"), "pasteboardWithUniqueName");
     assert(testPBRef);
     clip.pasteboardFn = getTestPB;

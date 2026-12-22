@@ -696,14 +696,7 @@ static void switcherEnsurePanel(void) {
     objc_registerClassPair(viewCls);
     sw.chrome =
         makeOrbitPanel(viewCls, sw.target, sel_registerName("closePanel:"), "Switch workspace or app…", swDefaultHint);
-    id attrs = clipAttrsRetained(13.5, -.05, uiInkColor(.72), false);
-    id placeholder = ((id (*)(id, SEL, id, id))objc_msgSend)(GET(CLS("NSAttributedString"), "alloc"),
-                                                             sel_registerName("initWithString:attributes:"),
-                                                             STR("Switch workspace or app…"), attrs);
-    ONE(void, sw.chrome.searchField, "setPlaceholderAttributedString:", id, placeholder);
-    MSG(void, placeholder, "release");
-    MSG(void, attrs, "release");
-    ONE(void, sw.chrome.hintLabel, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11.));
+    styleOrbitSearch(sw.chrome);
 }
 
 static void switcherShowList(void) {

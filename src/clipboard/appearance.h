@@ -66,14 +66,11 @@ static id clipTagTextColor(int kind) {
 static void clipEnsureAttrs(void) {
     if (clip.titleAttrs)
         return;
-    id labelCol = uiInkColor(0.90);
-    id secCol = uiInkColor(0.45);
-    id accent = GET(CLS("NSColor"), "systemBlueColor");
-    clip.titleAttrs = clipAttrsRetained(12.5, -0.10, labelCol, false);
+    id labelCol = uiInkColor(0.95);
+    id secCol = uiInkColor(0.66);
+    clip.titleAttrs = clipAttrsRetained(12., -0.05, labelCol, false);
     clip.metaAttrs = clipAttrsRetained(10.5, 0., secCol, true);
-    clip.badgeAttrs = clipAttrsRetained(8.5, 0.4, uiInkColor(.96), true);
-    clip.pinAttrs = clipAttrsRetained(9.5, 0.25, accent, false);
-    clip.previewAttrs = clipAttrsRetained(12., -0.05, labelCol, false);
+    clip.badgeAttrs = clipAttrsRetained(8.5, 0.4, GET(CLS("NSColor"), "whiteColor"), true);
     clip.emptyAttrs = clipAttrsRetained(12.5, -0.05, secCol, false);
     for (int k = 0; k < ClipKindCount; k++)
         clip.tagAttrs[k] = clipAttrsRetained(9., 0.25, clipTagTextColor(k), false);
@@ -100,24 +97,14 @@ static CGRect clipVisibleFrameFor(CGPoint pt) {
     return n > 0 ? rect(GET(CLS("NSScreen"), "mainScreen"), "visibleFrame") : CGRectZero;
 }
 
+static void clipStyleFilters(void);
 static void clipRefreshLayerColors(void) {
-    if (!clip.panel || !clip.fxView)
+    if (!clip.panel || !clipSurface.fxView)
         return;
     id appearance = GET(clip.panel, "effectiveAppearance");
     void (^apply)(void) = ^{
-      id border = uiInkColor(0.10);
-      ONE(void, GET(clip.fxView, "layer"), "setBorderColor:", CGColorRef, MSG(CGColorRef, border, "CGColor"));
-      CGColorRef sepCG = MSG(CGColorRef, uiInkColor(0.07), "CGColor");
-      if (clip.headerSep)
-          ONE(void, GET(clip.headerSep, "layer"), "setBackgroundColor:", CGColorRef, sepCG);
-      if (clip.footSep)
-          ONE(void, GET(clip.footSep, "layer"), "setBackgroundColor:", CGColorRef, sepCG);
-      if (clip.headerPipe)
-          ONE(void, GET(clip.headerPipe, "layer"), "setBackgroundColor:", CGColorRef,
-              MSG(CGColorRef, uiInkColor(0.14), "CGColor"));
-      if (clip.closeBtn)
-          ONE(void, clip.closeBtn, "setContentTintColor:", id, uiInkColor(0.55));
-      clipSelectSeparator(clip.separatorIndex);
+      refreshOrbitPanel(clipSurface);
+      clipStyleFilters();
       clipStyleCustomField();
       // blendedColorWithFraction: is static; rebuild tag text attrs under active appearance.
       if (clip.titleAttrs) {
@@ -143,4 +130,11 @@ static void clipDrawText(const char *s, CGRect r, id attrs, bool wrap) {
     unsigned long opts = wrap ? 1UL : (1UL | 1UL << 5);
     ((void (*)(id, SEL, CGRect, unsigned long, id, id))objc_msgSend)(
         ns, sel_registerName("drawWithRect:options:attributes:context:"), r, opts, attrs, NULL);
+}
+
+static void clipAppearanceChanged(id self, SEL cmd) {
+    struct objc_super sup = {self, CLS("NSView")};
+    ((void (*)(struct objc_super *, SEL))objc_msgSendSuper)(&sup, cmd);
+    clipRefreshLayerColors();
+    ONE(void, self, "setNeedsDisplay:", BOOL, YES);
 }

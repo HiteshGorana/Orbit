@@ -3,6 +3,8 @@
 static void clipShowError(const char *msg) {
     if (!clip.hintLabel)
         return;
+    ONE(void, clip.groupBar, "setHidden:", BOOL, YES);
+    ONE(void, clip.hintLabel, "setHidden:", BOOL, NO);
     ONE(void, clip.hintLabel, "setStringValue:", id, STR(msg));
     ONE(void, clip.hintLabel, "setTextColor:", id, GET(CLS("NSColor"), "systemOrangeColor"));
 }
@@ -10,11 +12,13 @@ static void clipShowError(const char *msg) {
 static void clipResetHint(void) {
     if (!clip.hintLabel)
         return;
-    const char *hint = clip.preview  ? "↵ Paste   •   Tab/Esc Back"
-                       : clip.marked ? "⇧↑↓ Range   •   ⇧↵ Toggle   •   ⌘C Copy   •   Esc Clear"
-                                     : clipDefaultHint;
+    const char *hint = clipDefaultHint;
+    if (clip.preview)
+        hint = clip.previewFailed ? "Tab / Esc Back" : "↵ Paste          ⌘C Copy          Tab / Esc Back";
+    else if (!clip.filteredCount)
+        hint = clip.count ? "Esc Clear Search" : "Esc Close";
     ONE(void, clip.hintLabel, "setStringValue:", id, STR(hint));
-    ONE(void, clip.hintLabel, "setTextColor:", id, uiInkColor(.45));
+    ONE(void, clip.hintLabel, "setTextColor:", id, uiInkColor(.72));
 }
 
 static bool clipPasteHover;
@@ -32,9 +36,15 @@ static void clipClosePanel(bool restoreApp) {
         return;
     clip.visible = false;
     clip.marked = 0;
+    while (clip.filterCount)
+        clipRemoveFilter(clip.filterCount - 1);
     clipSelectSeparator(0);
     ONE(void, clip.customField, "setStringValue:", id, STR(""));
-    clip.preview = false;
+    clip.preview = clip.combined = clip.previewFailed = false;
+    if (clip.previewID) {
+        ONE(void, GET(clip.previewScroll, "documentView"), "setString:", id, STR(""));
+        clip.previewID = 0;
+    }
     clip.openGen++;
     if (clip.keyMonitor) {
         ONE(void, CLS("NSEvent"), "removeMonitor:", id, clip.keyMonitor);

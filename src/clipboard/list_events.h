@@ -47,6 +47,53 @@ static void clipScrollerChanged(id self, SEL cmd, id sender) {
         clipScrollTo((int)round(MSG(double, sender, "doubleValue") * (clip.filteredCount - ClipVisibleRows)));
 }
 
+static bool clipCanSaveText(const ClipItem *it) {
+    return it->text && it->text[0] && it->kind != ClipKindImage && it->kind != ClipKindFile &&
+           it->kind != ClipKindDir && it->kind != ClipKindMulti;
+}
+
+static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat);
+
+static void clipItemAction(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    static const unsigned short codes[] = {kVK_ANSI_C, kVK_ANSI_P, kVK_ANSI_S, kVK_ANSI_S, kVK_Delete};
+    long index = MSG(long, sender, "tag");
+    if (clip.visible && clipSelectedID() == MSG(uint64_t, GET(sender, "representedObject"), "unsignedLongLongValue") &&
+        index >= 0 && index < 5)
+        clipHandleKey(codes[index], (1UL << 20) | (index == 3 ? 1UL << 17 : 0), false);
+}
+
+static id clipActionsMenu(void) {
+    id menu = MSG(id, GET(CLS("NSMenu"), "new"), "autorelease");
+    ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
+    const ClipItem *it = &clip.items[clip.filtered[clip.selected]];
+    id identity = ONE(id, CLS("NSNumber"), "numberWithUnsignedLongLong:", uint64_t, it->id);
+    const char *labels[] = {clip.marked ? "Copy Selection" : "Copy", it->pinned ? "Unpin" : "Pin", "Save as Prompt",
+                            "Save as Snippet", "Delete"};
+    for (int i = 0; i < 5; i++) {
+        id item = ((id (*)(id, SEL, id, SEL, id))objc_msgSend)(
+            menu, sel_registerName("addItemWithTitle:action:keyEquivalent:"), STR(labels[i]),
+            sel_registerName("itemAction:"), STR(""));
+        ONE(void, item, "setTag:", long, i);
+        ONE(void, item, "setTarget:", id, clip.target);
+        ONE(void, item, "setRepresentedObject:", id, identity);
+        if (i == 2 || i == 3)
+            ONE(void, item, "setEnabled:", BOOL, clipCanSaveText(it));
+    }
+    return menu;
+}
+
+static void clipMoreActions(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    if (!clip.filteredCount)
+        return;
+    clip.userMoved = true;
+    ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(
+        clipActionsMenu(), sel_registerName("popUpMenuPositioningItem:atLocation:inView:"), NULL, CGPointZero, sender);
+}
+
 static void clipListMouseDown(id self, SEL cmd, id event) {
     (void)cmd;
     if (clip.preview)
@@ -64,6 +111,27 @@ static void clipListMouseDown(id self, SEL cmd, id event) {
     int fi = clip.scrollOffset + row;
     if (row >= 0 && row < ClipVisibleRows && fi >= 0 && fi < clip.filteredCount) {
         unsigned long mods = MSG(unsigned long, event, "modifierFlags");
+        if (MSG(long, event, "type") == 3 || (mods & (1UL << 18))) {
+            clipSelectRow(fi, false);
+            ((void (*)(id, SEL, id, id, id))objc_msgSend)((id)CLS("NSMenu"),
+                                                          sel_registerName("popUpContextMenu:withEvent:forView:"),
+                                                          clipActionsMenu(), event, self);
+            return;
+        }
+        ClipItem *it = &clip.items[clip.filtered[fi]];
+        double midY = bounds.size.height - 4 - (row + .5) * ClipRowH;
+        if (!(mods & ((1UL << 17) | (1UL << 20)))) {
+            if (CGRectContainsPoint(clipTagRect(midY), pt)) {
+                clipSetFilter(ClipTypeFilter, it->kind, NULL);
+                clipApplySearch();
+                return;
+            }
+            if (it->appIcon && it->appName[0] && CGRectContainsPoint(clipAppRect(midY), pt)) {
+                clipSetFilter(ClipAppFilter, 0, it->appName);
+                clipApplySearch();
+                return;
+            }
+        }
         if (mods & (1UL << 17)) {
             clipSelectRow(fi, true);
             return;
@@ -126,6 +194,8 @@ static void clipSearchChanged(id self, SEL cmd, id note) {
     (void)cmd;
     if (note && clip.customField && GET(note, "object") == clip.customField) {
         clip.marksGen++;
+        if (clip.visible && clip.combined)
+            clipLayoutPreview();
         return;
     }
     if (!clip.searchField)
@@ -141,15 +211,13 @@ static void clipSearchChanged(id self, SEL cmd, id note) {
         s = GET(clip.searchField, "stringValue");
     const char *utf8 = s ? MSG(const char *, s, "UTF8String") : "";
     clipUtf8Copy(utf8 ? utf8 : "", clip.query, sizeof clip.query, false);
-    clip.userMoved = true;
-    clip.selected = 0;
-    clip.scrollOffset = 0;
-    clip.scrollRemainder = 0;
-    clip.hoverRow = -1;
-    clip.preview = false;
-    clipResetHint();
-    clipRebuildFilter(0);
-    clipLayoutPanel();
-    if (clip.listView)
-        ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
+    if (!MSG(BOOL, GET(clip.searchField, "currentEditor"), "hasMarkedText") && clipParsePrefixes(clip.query)) {
+        ONE(void, clip.searchField, "setStringValue:", id, STR(clip.query));
+        id editor = GET(clip.searchField, "currentEditor");
+        if (editor) {
+            ONE(void, editor, "setString:", id, STR(clip.query));
+            ONE(void, editor, "setSelectedRange:", CFRange, CFRangeMake(MSG(long, GET(editor, "string"), "length"), 0));
+        }
+    }
+    clipApplySearch();
 }

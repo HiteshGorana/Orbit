@@ -132,7 +132,9 @@ Recording is on by default. Toggle **Record Clipboard** in the menu bar to pause
 
 | Action | Shortcut |
 | --- | --- |
-| Search / filter | Type immediately |
+| Search / filter | Type a phrase or start with `img:`, `txt:`, `url:`, `app:` or `pin:` |
+| Remove the last filter | `Backspace` with an empty search |
+| Open item actions | Right-click a row or click ••• |
 | Move selection | `↑` / `↓` or `⌃ P` / `⌃ N` |
 | Paste a single row | `Return` or click |
 | Toggle an individual entry | `⇧ Return`, `⌘ Return` or `⌘ Click` |
@@ -144,8 +146,9 @@ Recording is on by default. Toggle **Record Clipboard** in the menu bar to pause
 | Toggle pin | `⌘ P` |
 | Save selected text item as snippet | `⌘ ⇧ S` |
 | Save selected text item as prompt | `⌘ S` |
-| Toggle full preview | `Tab` |
-| Delete selected | `Delete` / `Backspace` (when search empty) or `⌘ Delete` |
+| Preview an item or combined text selection and return | `Tab` |
+| Clear search and filters when no results match | `Esc` |
+| Delete selected | Forward Delete with empty search, Backspace with empty search and no chips, or `⌘ Delete` |
 | Leave preview, clear group, then close | `Esc` |
 
 ## Prompt Manager (`⌃ ⌥ P`)

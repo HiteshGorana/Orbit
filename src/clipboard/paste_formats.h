@@ -113,68 +113,75 @@ static id clipImageWrite(id templates, unsigned long index) {
     return ONE(id, CLS("NSArray"), "arrayWithObject:", id, copy);
 }
 
-static bool clipTextGroup(void) {
+static enum ClipPriority clipGroupKind(void) {
+    enum ClipPriority group = ClipCustomData;
     for (int i = 0; i < clip.marked; i++) {
         int row = clipMarkedRow(i);
         if (row < 0 || !clip.items[row].snapCount)
-            return false;
+            return ClipCustomData;
         const ClipItem *it = &clip.items[row];
-        for (int j = 0; j < it->snapCount; j++)
-            if (clipSnapKind(&it->snaps[j], NULL) != ClipTextData)
-                return false;
+        for (int j = 0; j < it->snapCount; j++) {
+            enum ClipPriority kind = clipSnapKind(&it->snaps[j], NULL);
+            if (kind == ClipCustomData || (group != ClipCustomData && group != kind))
+                return ClipCustomData;
+            group = kind;
+        }
     }
-    return true;
+    return group;
 }
 
 // Borrow original formats only while building the outgoing pasteboard on the main queue.
-static id clipGroupObjects(void) {
-    enum ClipPriority group = ClipCustomData;
-    id text = NULL, objects = NULL, sep = NULL;
+// Preview reads the same composed bytes without creating pasteboard items.
+static id clipGroupText(void) {
+    int choice = clip.separatorIndex;
+    id delimiter = choice >= 0 && choice < ClipCustomSeparator ? STR(clipSeparators[choice])
+                                                               : GET(clip.customField, "stringValue");
+    id sep = ONE(id, delimiter, "dataUsingEncoding:", unsigned long, 4);
+    if (!sep)
+        return NULL;
+    id text = NULL;
     for (int i = 0; i < clip.marked; i++) {
         int row = clipMarkedRow(i);
         if (row < 0 || !clip.items[row].snapCount)
             return NULL;
-        ClipItem *it = &clip.items[row];
+        const ClipItem *it = &clip.items[row];
         for (int j = 0; j < it->snapCount; j++) {
-            ClipItemSnap *snap = &it->snaps[j];
             id plain = NULL;
-            enum ClipPriority kind = clipSnapKind(snap, &plain);
-            if (kind == ClipCustomData || (group != ClipCustomData && group != kind))
+            if (clipSnapKind(&it->snaps[j], &plain) != ClipTextData || !plain)
                 return NULL;
-            group = kind;
-            if (kind == ClipTextData) {
-                if (!sep) {
-                    long choice = clip.separatorIndex;
-                    id delimiter = choice >= 0 && choice < ClipCustomSeparator ? STR(clipSeparators[choice])
-                                                                               : GET(clip.customField, "stringValue");
-                    sep = ONE(id, delimiter, "dataUsingEncoding:", unsigned long, 4);
-                }
-                if (!plain || !sep)
-                    return NULL;
-                size_t n = MSG(unsigned long, text, "length");
-                size_t gap = text ? MSG(unsigned long, sep, "length") : 0;
-                if (gap > ClipMaxTotalBytes - n || MSG(unsigned long, plain, "length") > ClipMaxTotalBytes - n - gap)
-                    return NULL;
-                if (text)
-                    ONE(void, text, "appendData:", id, sep);
-                else
-                    text = GET(CLS("NSMutableData"), "data");
-                ONE(void, text, "appendData:", id, plain);
-            }
-        }
-        if (group != ClipTextData) {
-            if (!objects)
-                objects = GET(CLS("NSMutableArray"), "array");
-            id part = clipBuildWriteObjects(it);
-            if (!part)
+            size_t n = MSG(unsigned long, text, "length");
+            size_t gap = text ? MSG(unsigned long, sep, "length") : 0;
+            if (gap > ClipMaxTotalBytes - n || MSG(unsigned long, plain, "length") > ClipMaxTotalBytes - n - gap)
                 return NULL;
-            ONE(void, objects, "addObjectsFromArray:", id, part);
-            MSG(void, part, "release");
+            if (text)
+                ONE(void, text, "appendData:", id, sep);
+            else
+                text = GET(CLS("NSMutableData"), "data");
+            ONE(void, text, "appendData:", id, plain);
         }
     }
-    if (objects)
-        return MSG(id, objects, "retain");
-    ClipFormat format = {.type = "public.utf8-plain-text", .data = text};
-    ClipItemSnap joined = {&format, 1};
-    return clipBuildWriteObjectsFromSnaps(&joined, 1);
+    return text;
+}
+
+static id clipGroupObjects(void) {
+    enum ClipPriority kind = clipGroupKind();
+    if (kind == ClipCustomData)
+        return NULL;
+    if (kind == ClipTextData) {
+        id text = clipGroupText();
+        if (!text)
+            return NULL;
+        ClipFormat format = {.type = "public.utf8-plain-text", .data = text};
+        ClipItemSnap joined = {&format, 1};
+        return clipBuildWriteObjectsFromSnaps(&joined, 1);
+    }
+    id objects = GET(CLS("NSMutableArray"), "array");
+    for (int i = 0; i < clip.marked; i++) {
+        id part = clipBuildWriteObjects(&clip.items[clipMarkedRow(i)]);
+        if (!part)
+            return NULL;
+        ONE(void, objects, "addObjectsFromArray:", id, part);
+        MSG(void, part, "release");
+    }
+    return MSG(id, objects, "retain");
 }

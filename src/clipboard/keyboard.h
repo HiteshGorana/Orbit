@@ -1,5 +1,29 @@
 #pragma once
 
+static void clipTogglePreview(void) {
+    clip.userMoved = true;
+    if (clip.preview) {
+        for (int i = 0; i < clip.filteredCount; i++)
+            if (clip.items[clip.filtered[i]].id == clip.previewOrigin) {
+                clip.selected = i;
+                int first = i - clip.previewOffset;
+                clip.scrollOffset = first < 0 ? 0 : first;
+                int limit = clip.filteredCount - ClipVisibleRows;
+                if (clip.scrollOffset > limit)
+                    clip.scrollOffset = limit > 0 ? limit : 0;
+                break;
+            }
+        if (!GET(clip.searchField, "currentEditor"))
+            ONE(BOOL, clip.panel, "makeFirstResponder:", id, clip.searchField);
+    } else {
+        clip.previewOrigin = clipSelectedID();
+        clip.previewOffset = clip.selected - clip.scrollOffset;
+    }
+    clip.preview = !clip.preview;
+    clipLayoutPanel();
+    ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
+}
+
 static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat) {
     bool cmd = (mods & (1UL << 20)) != 0;
     bool ctrl = (mods & (1UL << 18)) != 0;
@@ -8,11 +32,15 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
 
     if (code == kVK_Escape) {
         if (clip.preview) {
-            clip.preview = false;
-            clipResetHint();
-            clipLayoutPanel();
-            if (clip.listView)
-                ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
+            clipTogglePreview();
+        } else if (!clip.filteredCount && clip.count) {
+            while (clip.filterCount)
+                clipRemoveFilter(clip.filterCount - 1);
+            clip.query[0] = 0;
+            ONE(void, clip.searchField, "setStringValue:", id, STR(""));
+            ONE(void, GET(clip.searchField, "currentEditor"), "setString:", id, STR(""));
+            clipApplySearch();
+            ONE(BOOL, clip.panel, "makeFirstResponder:", id, clip.searchField);
         } else if (clip.marked) {
             clipGroupAction(NULL, NULL, NULL);
         } else {
@@ -42,14 +70,9 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
         return true;
     }
     if (code == kVK_Tab) {
-        if (!isRepeat && clip.filteredCount > 0) {
-            clip.userMoved = true;
-            clip.preview = !clip.preview;
-            clipResetHint();
-            clipLayoutPanel();
-            if (clip.listView)
-                ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
-        }
+        if (!isRepeat &&
+            (clip.preview || clip.filteredCount > 0 || (clip.marked > 1 && clipGroupKind() == ClipTextData)))
+            clipTogglePreview();
         return true;
     }
     if (cmd && code == kVK_ANSI_C) {
@@ -65,8 +88,7 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
     if (cmd && code == kVK_ANSI_S) {
         if (!isRepeat && clip.selected >= 0 && clip.selected < clip.filteredCount) {
             const ClipItem *it = &clip.items[clip.filtered[clip.selected]];
-            if (it->text && it->text[0] && it->kind != ClipKindImage && it->kind != ClipKindFile &&
-                it->kind != ClipKindDir && it->kind != ClipKindMulti) {
+            if (clipCanSaveText(it)) {
                 char *copy = strdup(it->text);
                 if (copy) {
                     clipClosePanel(false);
@@ -80,6 +102,11 @@ static bool clipHandleKey(unsigned short code, unsigned long mods, bool isRepeat
                 clipShowError(shift ? "Select text to save as a snippet" : "Select a text item to save as prompt");
             }
         }
+        return true;
+    }
+    if (code == kVK_Delete && !cmd && emptyQuery && clip.filterCount) {
+        if (!isRepeat)
+            clipFilterAction(NULL, NULL, NULL);
         return true;
     }
     if ((code == kVK_Delete || code == kVK_ForwardDelete) && (cmd || emptyQuery)) {
@@ -123,9 +150,17 @@ static id clipMonitorKey(id ev, uint64_t gen, id keyWindow) {
         return ev;
     unsigned short code = MSG(unsigned short, ev, "keyCode");
     unsigned long mods = MSG(unsigned long, ev, "modifierFlags");
-    if (custom && code != kVK_Return && code != kVK_ANSI_KeypadEnter && code != kVK_Escape &&
+    if (custom && code != kVK_Tab && code != kVK_Return && code != kVK_ANSI_KeypadEnter && code != kVK_Escape &&
         !(code == kVK_ANSI_C && (mods & (1UL << 20))))
         return ev;
     bool isRepeat = MSG(BOOL, ev, "isARepeat");
     return clipHandleKey(code, mods, isRepeat) ? NULL : ev;
+}
+
+static void clipBackClicked(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    (void)sender;
+    if (clip.preview)
+        clipTogglePreview();
 }

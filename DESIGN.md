@@ -54,8 +54,7 @@ digits. Alpha is on the 0–1 scale. A bare semantic color keeps its native alph
 ## Floating panels
 
 Use `makeOrbitPanel`, `layoutOrbitPanel` and `refreshOrbitPanel` from
-[orbit_panel.h](src/app/orbit_panel.h) for compatible manager utilities. Clipboard has
-its own construction and `clipLayoutPanel` for the scroller, preview and group bar.
+[orbit_panel.h](src/app/orbit_panel.h) for compatible manager utilities. Clipboard uses the same factory and extends layout in `clipLayoutPanel` for filters, the scroller, preview and group bar.
 Both use a borderless nonactivating NSPanel (mask 1 << 7), clear nonopaque backing,
 native shadow, popup-menu level, all Spaces and full-screen auxiliary behavior. They
 allow key input and mouse movement. No title bar, traffic lights or extra modal shell.
@@ -80,16 +79,16 @@ Switcher opens centered on the pointer's screen, shifted up by .06 × visible he
 
 Both lists start 4 below the top. Content height is row height × clamped count + 8,
 plus any Switcher chip bar. Hit testing uses the full row. The highlight insets are
-8 horizontally and 2 vertically, radius 8 for Switcher and 6.5 for Clipboard. Use `orbitPanelFill` and `orbitPanelBlue`
+8 horizontally and 2 vertically, radius 8 for both. Use `orbitPanelFill` and `orbitPanelBlue`
 where available. Hover never changes geometry or commits the item.
 
 | Priority, highest first | Switcher | Clipboard |
 | --- | --- | --- |
-| Keyboard selection | Blue .18 | Blue .18 |
+| Keyboard selection | Blue .18, .32 with Increase Contrast | Blue .18, .32 with Increase Contrast |
 | Marked for group operation | — | Blue .065 and order badge |
 | Pointer hover | Ink .045 | Ink .045 |
 | Rest | No fill | No fill |
-| Row and visible count | 40, 1–10 | 34, 1–8 |
+| Row and visible count | 40, 1–10 | 40, 1–8 |
 
 Keep the selection visible during navigation. Separate focus, hover and persistent state.
 Use immediate pressed feedback on actionable controls and preserve disabled legibility.
@@ -154,41 +153,42 @@ for `clipEnsureAttrs`, `clipTagBg`, `clipTagTextColor` and `clipRefreshLayerColo
 
 | Role | Font | Foreground |
 | --- | --- | --- |
-| Title | 12.5 / −.10 | Ink .90 |
-| Age | 10.5 / 0 digits | Ink .45 |
-| Selection order | 8.5 / .4 digits | Ink .96 |
-| Pin star | 9.5 / .25 | Blue |
-| Preview | 12 / −.05 | Ink .90 |
-| Empty or no matches | 12.5 / −.05 | Ink .45 |
+| Title | 12 / −.05 | Ink .95 |
+| Age | 10.5 / 0 digits | Ink .66 |
+| Selection order | 8.5 / .4 digits | White on Blue |
+| Preview | System 12 / −.05, monospaced 12 for code or stored RTF | Label or stored color |
+| Empty or no matches | 12.5 / −.05 | Ink .66 |
 | Kind tag | 9 / .25 | Kind blend below |
 
-- Icon center x 27, title x 48. File and image thumbnails are 22 square. Images
-  aspect-fill with radius 5 and a 0.5 ink .10 outline. Multi-item icons are 17 square
-  at offsets (−11, −7) and (−6, −11) from the center, fractions .86 and 1.
-  Fallback kind symbols use 12.5 / .08 with hierarchical ink .68.
-- Order badge diameter 13, center offset (+8, −7), windowBackgroundColor with a .75
-  Blue .65 stroke. From right to left reserve 14 margin, 32 for age, 8 gap, 44 × 16
-  tag with radius 4.5, 10 gap, 14 square source icon, 8 gap and another 13 if pinned.
+- Reuse `styleOrbitSearch` for the Switcher placeholder and 11 point centered footer.
+  Center the search field at its native single-line height within the 22 point header slot.
+  Place removable filter buttons from x 48, height 20, radius 5, gap 5, maximum width 130.
+- Source icons are 20 square at x 16. Content starts at x 48. Images aspect-fill 58 × 26
+  with radius 5 and 0.5 ink .10 outline. Leave 10 before the title. Keep stacked file icons.
+  Without a source icon, start the thumbnail or fallback symbol in the leading column.
+- Order badges end at x 41, height 14, minimum width 14. Omit pin indicators.
+  Reserve 14 right margin, 32 for age, 8 gap and 44 × 18 for the badge with radius 5.
 - Image and directory use Blue, URL systemTealColor, file systemOrangeColor, multi
   systemPurpleColor. Fill alpha .18, text blends the base color .50 toward labelColor.
   Other kinds use ink .10 fill and ink .72 text.
-- Preview replaces the list with 220 height. Inset 10 horizontally and 8 vertically,
-  radius 8, quaternaryLabelColor .16, inner inset 10. Fit images without upscaling.
-  Wrap text with the 4096 byte preview limit. The list scroller uses AppKit's small
-  legacy width, y 4, height 8 × 34, a 5 wide knob of radius 2.5 in ink .36.
+- Empty history shows Esc Close. No matches shows Esc Clear Search. Hide the ellipsis in both states and in preview.
+- Preview replaces the mark with a 22 point Back button using chevron.left at 11 / .25, ink .62.
+  Show Paste, Copy and Back when available. For combined text, reuse the group bar with the
+  Back hint and Copy in place of count and Clear. Keep the separator editable.
+- Preview replaces the list with 220 height. Fit images without upscaling. Inset the
+  scrollable text view 16 horizontally and 14 vertically. Restore list focus on return.
+  Use AppKit's small legacy scroller for the list, y 4, height 8 × 40, knob width 5.
 
 ### Group bar and compact controls
 
-[Group bar](src/clipboard/group_bar.h) provides `clipMakeGroupBar`, `clipStyleSeparatorChip`,
-`clipStyleCustomField` and `clipStylePasteButton`. When marked, add 32 above the footer
-and 5 above the bar. Use system 11.5. Count (16, 8, 66, 16) and Clear (300, 4, 54, 24)
-use ink .62. Separator controls are for all-text groups only.
+[Group bar](src/clipboard/group_bar.h) replaces the hint and ellipsis with a 32 point footer.
+Use system 11.5. Count (12, 8, 86, 16) and Clear (300, 4, 54, 24) use ink .62.
 
 | Control | Geometry | Styling specific to this control |
 | --- | --- | --- |
-| Separator chips | Container (86, 5, 160, 22), 24 × 22, stride 27, radius 5, border 1 | Rest ink .06 fill, .08 border, .62 text. Space and comma baseline lifts 2 and 1.5 |
+| Separator menu | (99, 4, 146, 24) | Native small popup for text groups |
 | Custom separator | (249, 5, 48, 22), inner (4, 3, 40, 16), radius 5, border 1 | Ink .06 fill, sRGB (.38, .56, .76, .45) border |
-| Active chip and resting Paste | Paste (358, 4, 86, 24), radius 6, border 1 | White text, sRGB (.22, .37, .54, 1) fill, (.38, .56, .76, .25) border |
+| Paste | (358, 4, 86, 24), radius 6, border 1 | White text, sRGB (.22, .37, .54, 1) fill, (.38, .56, .76, .25) border |
 | Paste hover / press | Unchanged frame | Hover (.27, .43, .62, 1), border (.45, .63, .82, .35). Press (.18, .31, .47, 1) with resting border |
 
 ## Screenshot Toolbar
@@ -267,7 +267,7 @@ dialogs, nested cards, oversized buttons and permanent instructional paragraphs.
 | --- | --- |
 | Both lists | Up/Down or Control-P/N navigate. Hover and scroll independently. An unmodified digit shortcut requires empty search. Command-only digits also work with a query |
 | Switcher | Tab / Shift-Tab browse, Left/Right browse with empty search, 1–9 jump. Return or click commits, Shift with either moves the window. Escape clears search before canceling |
-| Clipboard | Tab previews, Return or click pastes, Shift-Return or Command-Return toggles marks. Command-click or clicking while marked toggles. Shift-click or Shift-arrows extend. 1–8 act on visible rows outside preview. Escape leaves preview, clears marks, then closes |
+| Clipboard | Tab previews, Return or title click pastes, source icons and tags filter, Backspace removes the last chip with empty search, Shift-Return or Command-Return toggles marks. Command-click or clicking while marked toggles. Shift-click or Shift-arrows extend. 1–8 act on visible rows outside preview. Escape leaves preview, clears a search with no matches, clears marks, then closes |
 | Screenshot tools | Use the key and tooltip map in toolbar.h. Keep direct tool shortcuts, Command-Z / Shift-Command-Z, Command-C and Escape available in their editor context |
 
 See [Clipboard keys](src/clipboard/keyboard.h), [pointer handling](src/clipboard/list_events.h),

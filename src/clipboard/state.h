@@ -14,13 +14,12 @@ enum {
     ClipThumbMax = 360,
     ClipW = 460,
     ClipHeaderH = 42,
-    ClipRowH = 34,
+    ClipRowH = 40,
     ClipVisibleRows = 8,
     ClipFootH = 28,
     ClipGroupBarH = 32,
-    ClipGroupTopGap = 5,
-    ClipPreviewH = 220,
-    ClipPreviewMax = 4096
+    ClipFilterCount = 3,
+    ClipPreviewH = 220
 };
 
 static struct {
@@ -32,7 +31,7 @@ static struct {
     int selected;
     uint64_t marks[ClipMax], marksGen;
     int marked, rangeAnchor, rangeBase;
-    id groupBar, countLabel, separatorBar, separatorBtns[6], customFieldBox, customField, pasteButton;
+    id groupBar, countLabel, separatorBar, customFieldBox, customField, pasteButton;
     int separatorIndex;
     int scrollOffset;
     double scrollRemainder;
@@ -56,13 +55,17 @@ static struct {
     dispatch_source_t pollTimer;
     dispatch_queue_t worker;
     id panel;
-    id fxView;
-    id headerSep;
-    id headerPipe;
-    id footSep;
-    id searchIcon;
+    id moreButton, chips[ClipFilterCount], previewScroll;
+    id backButton, clearButton;
+    bool combined, previewFailed, previewWasCombined;
+    uint64_t previewID, previewOrigin, previewGen;
+    int previewOffset;
+    bool filtersDirty;
+    int filters[ClipFilterCount], filterCount;
+    int typeFilter; // Zero for all kinds, otherwise ClipKind + 1.
+    char source[64];
+    bool pinnedOnly;
     id searchField;
-    id closeBtn;
     id listView;
     id hintLabel;
     id prevApp; // retained NSRunningApplication while panel is open
@@ -73,8 +76,7 @@ static struct {
     id target; // retained NSObject delegate
     id titleAttrs;
     id metaAttrs;
-    id pinAttrs, badgeAttrs;
-    id previewAttrs;
+    id badgeAttrs;
     id emptyAttrs;
     id tagAttrs[ClipKindCount];
     id kindIcons[ClipKindCount];

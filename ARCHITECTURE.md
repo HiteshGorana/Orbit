@@ -183,6 +183,13 @@ until the last history, rollback or paste reference is released. Digest and
 length checks avoid paging old image payloads into the manager during insertion.
 The history tracks mapped image and in-memory payload budgets separately.
 
+Clipboard History and Workspace Switcher share the OrbitPanel factory and search styling.
+The clipboard panel owns its filter chips and preview state. Selection order and preview
+navigation use item IDs so rebuilding the filtered list keeps them independent of row indices.
+Combined text previews and paste share `clipGroupText` in `clipboard/paste_formats.h`.
+The preview reads retained representations without writing to the pasteboard. It refreshes
+on selection and separator changes using the existing marks generation.
+
 Persistence defaults to seven days unless disabled or configured otherwise.
 When enabled, `clipboard/history.h` retains immutable representations on the main queue
 and sends them to a separate serial queue. `clipboard/History.swift` bridges to CryptoKit,

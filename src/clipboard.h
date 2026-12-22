@@ -12,7 +12,7 @@ static void clearKeysFrom(int first);
 
 #include "clipboard/state.h"
 
-static const char *const clipDefaultHint = "↵ Paste  ⇧↵ Select  ⌘C Copy  ⌘S Prompt  ⇧⌘S Snippet  Tab Preview  Esc";
+static const char *const clipDefaultHint = "↵ Paste          Tab Preview          ⇧↵ Select";
 
 static void clipLayoutPanel(void);
 static void clipClosePanel(bool restoreApp);
@@ -550,12 +550,18 @@ static void clipCommitSelection(bool paste) {
 }
 
 #include "clipboard/selection.h"
+#include "clipboard/panel_delegate.h"
+static void clipDrawText(const char *, CGRect, id, bool);
+static id clipAttrsRetained(double, double, id, bool);
+static id clipSymbol(const char *, const char *, double, double);
+#include "app/orbit_panel.h"
+static OrbitPanel clipSurface;
 #include "clipboard/appearance.h"
+#include "clipboard/filters.h"
 #include "clipboard/layout.h"
 #include "clipboard/render.h"
 #include "clipboard/list_events.h"
 #include "clipboard/position.h"
-#include "clipboard/panel_delegate.h"
 #include "clipboard/group_bar.h"
 #include "clipboard/keyboard.h"
 #include "clipboard/panel.h"

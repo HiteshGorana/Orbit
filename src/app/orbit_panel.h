@@ -149,6 +149,17 @@ static OrbitPanel makeOrbitPanel(Class viewCls, id target, SEL closeAction, cons
     return p;
 }
 
+static void styleOrbitSearch(OrbitPanel panel) {
+    id attrs = clipAttrsRetained(13.5, -.05, uiInkColor(.72), false);
+    id placeholder = ((id (*)(id, SEL, id, id))objc_msgSend)(GET(CLS("NSAttributedString"), "alloc"),
+                                                             sel_registerName("initWithString:attributes:"),
+                                                             GET(panel.searchField, "placeholderString"), attrs);
+    ONE(void, panel.searchField, "setPlaceholderAttributedString:", id, placeholder);
+    MSG(void, placeholder, "release");
+    MSG(void, attrs, "release");
+    ONE(void, panel.hintLabel, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11.));
+}
+
 static id orbitPanelBlue(double opacity) {
     return ONE(id, GET(CLS("NSColor"), "systemBlueColor"), "colorWithAlphaComponent:", double, opacity);
 }

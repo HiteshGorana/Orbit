@@ -44,7 +44,7 @@ requesting approval so the user knows which checks use the foreground desktop.
 - `idle-test` samples an existing manager and recovery worker.
 - `perf-report` includes live latency, scale, soak and optional idle measurements.
 - `history-bench` measures clean reopen, recovery and peak reader RSS with 1,000 synthetic rows including 100 image blobs. It skips Keychain, panel and pasteboard access.
-- `clipboard-bench` uses the clipboard harness, including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
+- `clipboard-bench` measures CPU, memory and filter latency over 100 searches of 1,000 rows, then runs the clipboard harness including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
 
 ## Scroll checks
 

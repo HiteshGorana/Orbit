@@ -7,11 +7,11 @@ pasteboard ownership checks, activation tracking and delayed paste.
 
 - `state.h` defines manager state. `item.c` owns image mappings, item cleanup, equality and search matching.
 - `snapshot.h` filters pasteboard types and copies immutable format data.
-- `storage.h` handles retention and deduplication. `search.h` filters the visible list.
+- `storage.h` handles retention and deduplication. `search.h` parses prefixes and filters the visible list. `filters.h` owns search chips.
 - `history.h` owns persistence preferences and lazy image requests. `History.swift` owns SQLite, Keychain and CryptoKit.
-- `paste_formats.h` builds pasteboard representations from stored items.
+- `paste_formats.h` builds pasteboard representations from stored items. Share `clipGroupText` between combined preview and paste.
 - `panel_lifecycle.h`, `keyboard.h` and `list_events.h` handle panel interactions.
-- `layout.h`, `render.h` and `thumbnail.h` control presentation.
+- `layout.h`, `render.h` and `thumbnail.h` control presentation. Use the shared OrbitPanel surface and keep preview navigation separate from paste order.
 
 ## Preserve these invariants
 

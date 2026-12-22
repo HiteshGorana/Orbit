@@ -2,7 +2,6 @@
 
 static void clipGroupChanged(void) {
     clip.marksGen++;
-    clipResetHint();
     clipLayoutPanel();
     ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
 }
@@ -30,6 +29,13 @@ static void clipTogglePin(void) {
     int idx = clip.filtered[clip.selected];
     clip.items[idx].pinned = !clip.items[idx].pinned;
     historyEdit(clip.items[idx].token, clip.items[idx].pinned);
+    if (clip.pinnedOnly) {
+        clipRebuildFilter(0);
+        if (!clip.filteredCount)
+            clip.preview = false;
+        clipLayoutPanel();
+    }
+    clipResetHint();
     if (clip.listView)
         ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
 }
@@ -91,10 +97,15 @@ static void clipSelectRow(int next, bool extend) {
         clip.scrollOffset = clip.selected;
     if (clip.selected >= clip.scrollOffset + ClipVisibleRows)
         clip.scrollOffset = clip.selected - ClipVisibleRows + 1;
-    clipSyncScroller();
-    if (extend)
+    if (extend) {
         clipGroupChanged();
-    else if (clip.listView)
+        return;
+    }
+    if (clip.preview)
+        clipLayoutPanel();
+    else
+        clipSyncScroller();
+    if (clip.listView)
         ONE(void, clip.listView, "setNeedsDisplay:", BOOL, YES);
 }
 

@@ -15,11 +15,7 @@ static void clipDrawScrollKnob(id self, SEL cmd) {
     double width = 5;
     knob.origin.x = round(CGRectGetMidX(knob) - width / 2);
     knob.size.width = width;
-    MSG(void, uiInkColor(.36), "setFill");
-    id path = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
-        (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), knob, width / 2,
-        width / 2);
-    MSG(void, path, "fill");
+    orbitPanelFill(knob, uiInkColor(.36), width / 2);
 }
 
 static void clipDrawScrollTrack(id self, SEL cmd, CGRect slot, BOOL highlight) {
@@ -30,6 +26,30 @@ static void clipDrawScrollTrack(id self, SEL cmd, CGRect slot, BOOL highlight) {
     (void)highlight;
 }
 
+static CGRect clipTagRect(double midY) {
+    double width = ClipW - (clip.filteredCount > ClipVisibleRows ? rect(clip.scroller, "frame").size.width : 0);
+    return CGRectMake(width - 14 - 32 - 8 - 44, midY - 9, 44, 18);
+}
+
+static CGRect clipAppRect(double midY) { return CGRectMake(16, midY - 10, 20, 20); }
+
+static id clipListValue(id self, SEL cmd) {
+    (void)self;
+    (void)cmd;
+    if (!clip.filteredCount)
+        return STR("No items");
+    const ClipItem *it = &clip.items[clip.filtered[clip.selected]];
+    int order = clipMarkIndex(it->id);
+    char value[384], title[160] = "", selection[48] = "";
+    clipUtf8Copy(it->text, title, sizeof title, true);
+    if (order >= 0)
+        snprintf(selection, sizeof selection, ", paste order %d", order + 1);
+    snprintf(value, sizeof value, "%d of %d, %s, %s, %s%s", clip.selected + 1, clip.filteredCount, it->appName,
+             clipKindTag(it->kind), title, selection);
+    return STR(value);
+}
+
+static bool workspaceHighContrast(void);
 static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
@@ -37,7 +57,7 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     id accent = GET(CLS("NSColor"), "systemBlueColor");
 
     clipEnsureAttrs();
-    if (clip.filteredCount == 0) {
+    if (clip.filteredCount == 0 && !clip.combined) {
         const char *msg = clip.count == 0 ? "Clipboard history is empty" : "No matching items";
         id ns = STR(msg);
         CGSize sz = ONE(CGSize, ns, "sizeWithAttributes:", id, clip.emptyAttrs);
@@ -48,15 +68,13 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     }
 
     if (clip.preview) {
-        int idx = clip.filtered[clip.selected];
-        ClipItem *it = &clip.items[idx];
-        historyRequestImages(it);
         CGRect pr = CGRectInset(bounds, 10, 8);
         id bg = ONE(id, GET(CLS("NSColor"), "quaternaryLabelColor"), "colorWithAlphaComponent:", double, 0.16);
-        MSG(void, bg, "setFill");
-        id path = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
-            (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), pr, 8., 8.);
-        MSG(void, path, "fill");
+        orbitPanelFill(pr, bg, 8.);
+        if (clip.combined)
+            return;
+        ClipItem *it = &clip.items[clip.filtered[clip.selected]];
+        historyRequestImages(it);
         if (it->kind == ClipKindImage && it->thumb) {
             CGSize sz = it->imageSize;
             CGRect ir = CGRectInset(pr, 10, 10);
@@ -68,12 +86,9 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
                 CGRectMake(ir.origin.x + (ir.size.width - w) * 0.5, ir.origin.y + (ir.size.height - h) * 0.5, w, h);
             ((void (*)(id, SEL, CGRect, CGRect, unsigned long, double))objc_msgSend)(
                 it->thumb, sel_registerName("drawInRect:fromRect:operation:fraction:"), dst, CGRectZero, 2, 1.0);
-        } else if (it->text) {
-            char buf[ClipPreviewMax + 1];
-            size_t n = clipUtf8Trim(it->text, it->textLen, ClipPreviewMax);
-            memcpy(buf, it->text, n);
-            buf[n] = '\0';
-            clipDrawText(buf, CGRectInset(pr, 10, 10), clip.previewAttrs, true);
+        } else if (it->kind == ClipKindImage) {
+            const char *message = it->loading ? "Loading image…" : "Image preview unavailable";
+            clipDrawText(message, CGRectInset(pr, 10, 10), clip.emptyAttrs, false);
         }
         return;
     }
@@ -81,8 +96,8 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     if (clip.filteredCount > ClipVisibleRows)
         bounds.size.width -= rect(clip.scroller, "frame").size.width;
     time_t now = time(NULL);
-    id focusBg = ONE(id, accent, "colorWithAlphaComponent:", double, .18);
-    id markedBg = clip.marked ? ONE(id, accent, "colorWithAlphaComponent:", double, .065) : NULL;
+    id focusBg = orbitPanelBlue(workspaceHighContrast() ? .32 : .18);
+    id markedBg = clip.marked ? orbitPanelBlue(.065) : NULL;
     id hoverBg = uiInkColor(0.045);
     id thumbBorder = uiInkColor(0.10);
     CGContextRef ctx = MSG(CGContextRef, GET(CLS("NSGraphicsContext"), "currentContext"), "CGContext");
@@ -97,17 +112,22 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
         CGRect rr = CGRectMake(8, y + 2, bounds.size.width - 16, ClipRowH - 4);
         int order = clipMarkIndex(it->id);
         id bg = fi == clip.selected ? focusBg : order >= 0 ? markedBg : fi == clip.hoverRow ? hoverBg : NULL;
-        if (bg) {
-            MSG(void, bg, "setFill");
-            id path = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
-                (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), rr, 6.5, 6.5);
-            MSG(void, path, "fill");
-        }
+        if (bg)
+            orbitPanelFill(rr, bg, 8);
 
         double midY = y + ClipRowH * 0.5;
-        double iconCenterX = 27;
+        double contentX = 48;
+        double iconCenterX = it->appIcon ? 59 : 26;
+        if (it->appIcon) {
+            ((void (*)(id, SEL, CGRect, CGRect, unsigned long, double))objc_msgSend)(
+                it->appIcon, sel_registerName("drawInRect:fromRect:operation:fraction:"), clipAppRect(midY), CGRectZero,
+                2, 1.);
+            if (it->thumb)
+                contentX += 32;
+        }
         if (it->kind == ClipKindImage && it->thumb) {
-            CGRect tr = CGRectMake(iconCenterX - 11, midY - 11, 22, 22);
+            CGRect tr = CGRectMake(it->appIcon ? 48 : 16, midY - 13, 58, 26);
+            contentX = CGRectGetMaxX(tr) + 10;
             id clipPath = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
                 (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), tr, 5., 5.);
             CGContextSaveGState(ctx);
@@ -136,7 +156,7 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
             CGRect fr = CGRectMake(iconCenterX - 11, midY - 11, 22, 22);
             ((void (*)(id, SEL, CGRect, CGRect, unsigned long, double))objc_msgSend)(
                 it->thumb, sel_registerName("drawInRect:fromRect:operation:fraction:"), fr, CGRectZero, 2, 1.0);
-        } else {
+        } else if (!it->appIcon) {
             int k = (it->kind >= 0 && it->kind < ClipKindCount) ? it->kind : ClipKindText;
             id sym = clip.kindIcons[k];
             if (sym) {
@@ -155,21 +175,14 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
             // Keep the thumbnail visible and leave room for two-digit selection order.
             char badge[12];
             snprintf(badge, sizeof badge, "%d", order + 1);
-            double cx = iconCenterX + 8, cy = midY - 7;
-            CGRect dot = CGRectMake(cx - 6.5, cy - 6.5, 13, 13);
-            CGContextSaveGState(ctx);
-            MSG(void, GET(CLS("NSColor"), "windowBackgroundColor"), "setFill");
-            CGContextFillEllipseInRect(ctx, dot);
-            MSG(void, ONE(id, accent, "colorWithAlphaComponent:", double, .65), "setStroke");
-            CGContextSetLineWidth(ctx, .75);
-            CGContextStrokeEllipseInRect(ctx, dot);
-            CGContextRestoreGState(ctx);
             CGSize size = ONE(CGSize, STR(badge), "sizeWithAttributes:", id, clip.badgeAttrs);
+            double width = fmax(14, ceil(size.width) + 5);
+            double cx = 41 - width / 2, cy = midY - 7;
+            CGRect dot = CGRectMake(cx - width / 2, cy - 7, width, 14);
+            orbitPanelFill(dot, accent, 7);
             clipDrawText(badge, CGRectMake(cx - size.width / 2, cy - size.height / 2, size.width + 1, size.height + 1),
                          clip.badgeAttrs, false);
         }
-
-        double contentX = 48;
 
         // Fixed-width metadata columns so app icons, tags, and timestamps align across all rows.
         char age[16];
@@ -184,31 +197,13 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
         int tk = (it->kind >= 0 && it->kind < ClipKindCount) ? it->kind : ClipKindText;
         const char *tag = clipKindTag(tk);
         CGSize tagSz = ONE(CGSize, STR(tag), "sizeWithAttributes:", id, clip.tagAttrs[tk]);
-        double tagW = 44;
-        double tagH = 16;
-        double tagX = ageX - 8 - tagW;
-        CGRect tagRect = CGRectMake(tagX, midY - tagH * 0.5, tagW, tagH);
-        MSG(void, clipTagBg(tk), "setFill");
-        id tagPath = ((id (*)(id, SEL, CGRect, double, double))objc_msgSend)(
-            (id)CLS("NSBezierPath"), sel_registerName("bezierPathWithRoundedRect:xRadius:yRadius:"), tagRect, 4.5, 4.5);
-        MSG(void, tagPath, "fill");
-        clipDrawText(
-            tag,
-            CGRectMake(tagX + (tagW - tagSz.width) * 0.5, midY - tagSz.height * 0.5, tagSz.width + 2, tagSz.height + 1),
-            clip.tagAttrs[tk], false);
-
-        double appX = tagX - 10 - 14;
-        if (it->appIcon) {
-            CGRect ir = CGRectMake(appX, midY - 7, 14, 14);
-            ((void (*)(id, SEL, CGRect, CGRect, unsigned long, double))objc_msgSend)(
-                it->appIcon, sel_registerName("drawInRect:fromRect:operation:fraction:"), ir, CGRectZero, 2, 1.0);
-        }
-
-        double metaLeft = appX - 8;
-        if (it->pinned) {
-            clipDrawText("★", CGRectMake(metaLeft - 11, midY - 6, 11, 13), clip.pinAttrs, false);
-            metaLeft -= 13;
-        }
+        CGRect tagRect = clipTagRect(midY);
+        orbitPanelFill(tagRect, clipTagBg(tk), 5);
+        clipDrawText(tag,
+                     CGRectMake(CGRectGetMidX(tagRect) - tagSz.width / 2, midY - tagSz.height / 2, tagSz.width + 2,
+                                tagSz.height + 1),
+                     clip.tagAttrs[tk], false);
+        double metaLeft = tagRect.origin.x - 10;
 
         char line[160];
         clipUtf8Copy(it->text, line, sizeof line, true);

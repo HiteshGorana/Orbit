@@ -25,44 +25,23 @@ static void clipStyleSeparatorChip(id button, int index, bool active) {
     ONE(void, layer, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, bg, "CGColor"));
     ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, border, "CGColor"));
     ONE(void, button, "setContentTintColor:", id, fg);
-    if (index == 1 || index == 2) {
-        double lift = index == 1 ? 2.0 : 1.5;
-        id keys[] = {STR("NSFont"), STR("NSColor"), STR("NSBaselineOffset")};
-        id vals[] = {GET(button, "font"), fg, ONE(id, CLS("NSNumber"), "numberWithDouble:", double, lift)};
-        id attrs = ((id (*)(id, SEL, id *, id *, unsigned long))objc_msgSend)(
-            (id)CLS("NSDictionary"), sel_registerName("dictionaryWithObjects:forKeys:count:"), vals, keys, 3);
-        id str = ((id (*)(id, SEL, id, id))objc_msgSend)(GET(CLS("NSAttributedString"), "alloc"),
-                                                         sel_registerName("initWithString:attributes:"),
-                                                         GET(button, "title"), attrs);
-        ONE(void, button, "setAttributedTitle:", id, str);
-        MSG(void, str, "release");
-    }
+    (void)index;
 }
 
 static void clipSelectSeparator(int index) {
     clip.separatorIndex = index;
-    for (int i = 0; i <= ClipCustomSeparator; i++) {
-        if (clip.separatorBtns[i])
-            clipStyleSeparatorChip(clip.separatorBtns[i], i, i == index);
-    }
+    ONE(void, clip.separatorBar, "selectItemAtIndex:", long, index);
 }
 
 static void clipGroupAction(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
-    if (sender && sender == clip.pasteButton) {
-        clipCommitSelection(true);
+    if (sender && (sender == clip.pasteButton || (clip.combined && sender == clip.clearButton))) {
+        clipCommitSelection(sender == clip.pasteButton);
         return;
     }
-    int sep = -1;
-    for (int i = 0; i <= ClipCustomSeparator; i++) {
-        if (sender && sender == clip.separatorBtns[i]) {
-            sep = i;
-            break;
-        }
-    }
-    if (sep >= 0) {
-        clipSelectSeparator(sep);
+    if (sender && sender == clip.separatorBar) {
+        clipSelectSeparator((int)MSG(long, sender, "indexOfSelectedItem"));
     } else {
         clip.rangeAnchor = -1;
         clip.marked = 0;
@@ -118,39 +97,30 @@ static void clipPasteMouseDown(id self, SEL cmd, id ev) {
 
 static void clipMakeGroupBar(id fx) {
     id bar = clip.groupBar =
-        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, ClipFootH, ClipW, ClipGroupBarH));
+        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, ClipW, ClipGroupBarH));
     ONE(void, bar, "setHidden:", BOOL, YES);
     ONE(void, fx, "addSubview:", id, bar);
     MSG(void, bar, "release");
     id font = ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 11.5);
     id count = clip.countLabel = ONE(id, CLS("NSTextField"), "labelWithString:", id, STR(""));
-    ONE(void, count, "setFrame:", CGRect, CGRectMake(16, 8, 66, 16));
+    ONE(void, count, "setFrame:", CGRect, CGRectMake(12, 8, 86, 16));
     ONE(void, count, "setFont:", id, font);
     ONE(void, count, "setTextColor:", id, uiInkColor(.62));
     ONE(void, bar, "addSubview:", id, count);
     SEL action = sel_registerName("groupAction:");
-    id sepBar = clip.separatorBar =
-        ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(86, 5, 160, 22));
+    id sepBar = clip.separatorBar = ((id (*)(id, SEL, CGRect, BOOL))objc_msgSend)(
+        GET(CLS("NSPopUpButton"), "alloc"), sel_registerName("initWithFrame:pullsDown:"), CGRectMake(99, 4, 146, 24),
+        NO);
+    const char *labels[] = {"New line", "Space", "Comma", "Paragraph", "No separator", "Custom separator"};
+    for (int i = 0; i <= ClipCustomSeparator; i++)
+        ONE(void, sepBar, "addItemWithTitle:", id, STR(labels[i]));
+    ONE(void, sepBar, "setControlSize:", long, 1);
+    ONE(void, sepBar, "setFont:", id, font);
+    ONE(void, sepBar, "setTarget:", id, clip.target);
+    ONE(void, sepBar, "setAction:", SEL, action);
+    ONE(void, sepBar, "setAccessibilityLabel:", id, STR("Paste separator"));
     ONE(void, bar, "addSubview:", id, sepBar);
     MSG(void, sepBar, "release");
-    const char *chips[] = {"↵", "␣", ",", "¶", "∅", "…"};
-    const char *labels[] = {"New Line", "Space", "Comma", "Blank Line", "None", "Custom"};
-    for (int i = 0; i <= ClipCustomSeparator; i++) {
-        id chip = ((id (*)(id, SEL, id, id, SEL))objc_msgSend)((id)CLS("NSButton"),
-                                                               sel_registerName("buttonWithTitle:target:action:"),
-                                                               STR(chips[i]), clip.target, action);
-        ONE(void, chip, "setBordered:", BOOL, NO);
-        ONE(void, chip, "setWantsLayer:", BOOL, YES);
-        ONE(void, chip, "setFont:", id, font);
-        ONE(void, chip, "setFrame:", CGRect, CGRectMake(i * 27, 0, 24, 22));
-        ONE(void, chip, "setToolTip:", id, STR(labels[i]));
-        ONE(void, chip, "setAccessibilityLabel:", id, STR(labels[i]));
-        id layer = GET(chip, "layer");
-        ONE(void, layer, "setCornerRadius:", double, 5.);
-        ONE(void, layer, "setBorderWidth:", double, 1.);
-        clip.separatorBtns[i] = chip;
-        ONE(void, sepBar, "addSubview:", id, chip);
-    }
     clipSelectSeparator(clip.separatorIndex);
     id fbox = clip.customFieldBox =
         ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(249, 5, 48, 22));
@@ -163,6 +133,7 @@ static void clipMakeGroupBar(id fx) {
     MSG(void, fbox, "release");
     id field = clip.customField =
         ONE(id, GET(CLS("NSTextField"), "alloc"), "initWithFrame:", CGRect, CGRectMake(4, 3, 40, 16));
+    ONE(void, field, "setAccessibilityLabel:", id, STR("Custom separator"));
     ONE(void, field, "setFont:", id, font);
     ONE(void, field, "setDelegate:", id, clip.target);
     ONE(void, field, "setPlaceholderString:", id, STR("Sep"));
@@ -199,6 +170,7 @@ static void clipMakeGroupBar(id fx) {
             clipPasteHover = false;
             clipStylePasteButton(button, false, false);
         } else {
+            clip.clearButton = button;
             ONE(void, button, "setBordered:", BOOL, NO);
             ONE(void, button, "setContentTintColor:", id, uiInkColor(.62));
             ONE(void, button, "setFrame:", CGRect, CGRectMake(300, 4, 54, 24));
