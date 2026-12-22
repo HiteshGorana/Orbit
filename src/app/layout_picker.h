@@ -78,9 +78,19 @@ static void layoutOptionDraw(id self, SEL cmd, CGRect dirty) {
     clipDrawText(layoutNames[i], CGRectMake(round(62 - size.width / 2), 65, size.width + 2, 24), attrs, false);
 }
 
+static id layoutGlowHitTest(id self, SEL cmd, CGPoint point) {
+    (void)self;
+    (void)cmd;
+    (void)point;
+    return NULL;
+}
+
 // Match the Text Expander glow: crisp conic gradient ring with a soft violet outer shadow.
 static void layoutMakeGlow(id parent, CGRect bounds) {
-    id view = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, bounds);
+    Class cls = objc_allocateClassPair(CLS("NSView"), "OrbitLayoutGlow", 0);
+    class_addMethod(cls, sel_registerName("hitTest:"), (IMP)layoutGlowHitTest, "@@:{CGPoint=dd}");
+    objc_registerClassPair(cls);
+    id view = ONE(id, GET(cls, "alloc"), "initWithFrame:", CGRect, bounds);
     ONE(void, view, "setWantsLayer:", BOOL, YES);
     id container = GET(CLS("CALayer"), "layer");
     ONE(void, container, "setFrame:", CGRect, bounds);
@@ -118,7 +128,7 @@ static void layoutMakeGlow(id parent, CGRect bounds) {
 
 static void layoutRefresh(void) {
     id target = layoutPicker.options[layoutPicker.selected];
-    bool focus = layoutPicker.selected != workspaceLayout(layoutPicker.ws) && MSG(BOOL, target, "isEnabled");
+    bool focus = MSG(BOOL, target, "isEnabled");
     id glow = layoutPicker.glow;
     ONE(void, GET(glow, "layer"), "removeAnimationForKey:", id, STR("reveal"));
     ONE(void, glow, "setHidden:", BOOL, !focus);
@@ -225,11 +235,11 @@ static void layoutEnsurePanel(void) {
         ONE(void, button, "setAction:", SEL, sel_registerName("chooseLayout:"));
         ONE(void, button, "setAccessibilityLabel:", id, STR(layoutNames[i]));
         layoutPicker.options[i] = button;
-        if (!slot)
-            layoutMakeGlow(fx, rect(button, "bounds"));
         ONE(void, fx, "addSubview:", id, button);
         MSG(void, button, "release");
     }
+    // Draw the focus ring above buttons so it stays crisp over the active blue fill.
+    layoutMakeGlow(fx, rect(layoutPicker.options[0], "bounds"));
 }
 
 static void layoutOpen(int ws, bool fromSwitcher) {

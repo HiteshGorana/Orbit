@@ -131,7 +131,7 @@ radius 26. Center the Orbit mark left of a 60 point divider. Render the vector a
 `indicatorImageAtSize` to account for asset padding so the visible mark matches the 40 point diagrams.
 Expose the workspace name through accessibility. Manual, Tiling, Smart and Center
 use 124 × 104 buttons with 8 point gaps and radius 18. Draw diagrams with 2 point strokes
-above 17 point medium labels. Keep the saved layout blue and use ink .09 for hover. A different
+above 17 point medium labels. Keep the saved layout blue and use ink .09 for hover. The
 keyboard choice gets a crisp blue, violet and pink ring with a soft violet shadow and a 120 ms reveal.
 Reduce Motion displays the ring immediately.
 Hide the Switcher during handoff and preserve its query and selection. Only a click or Return
