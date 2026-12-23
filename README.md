@@ -27,9 +27,13 @@
   Staged tour · 23 seconds · <a href="docs/assets/orbit.mp4">Watch the narrated overview (1 min)</a> · <a href="#quick-start">Quick start</a>
 </p>
 
+## Why Orbit?
+
+Let Orbit tile windows automatically or snap them into place yourself. Give each workspace its own layout, from side-by-side coding windows to a scrolling row of references. Clipboard History, screenshots and notes are built into the same native menu bar app. Orbit calls AppKit directly from C17.
+
 ## Window management
 
-Keep your editor wide on one workspace and scroll through references on another. Press **⌃⌥ Space** to choose a layout. Orbit remembers each workspace’s choice across restarts.
+Press **⌃⌥ Space** to choose a layout. Orbit remembers each workspace’s choice across restarts.
 
 | Layout | How it works |
 | --- | --- |
@@ -112,24 +116,24 @@ Screenshots use sample data. Scratchpad, Voice Typing, Default Browser and Appli
 
 ## Performance
 
-Orbit calls AppKit directly from C17, with a Swift bridge for speech recognition. These are **development measurements**, not guarantees for the Stable download.
+On an M2 Pro running macOS 27.3, Orbit 0.1.22 and its recovery worker averaged **0.28% of one CPU core** over ten minutes at idle. Their combined median physical footprint was **35.3 MiB**.
 
-| Measurement | Result |
-| --- | --- |
-| Idle CPU | 0.007% of one core over three seconds, near the measurement floor |
-| Peak resident memory | 36.89 MiB |
-| Window navigation | 181.96 ms median to complete a Center step, including the 180 ms animation |
-
-[Live baseline](PERFORMANCE.md#live-baseline-and-rejected-timing-experiment) · Apple M2 Pro, macOS 27.3 (26C62), one display, optimized C17 latency harness (`-O2`), three AppKit windows and 60 steps before optimization. The [final live run](QA_REPORT.md) was incomplete.
-
-[Text Expander trigger lookup](PERFORMANCE.md#matching-cost) took **83 ns median** across 90,000 calls with 1,000 triggers in an optimized Apple silicon fixture on Darwin 27.3.0. The reports don’t establish app startup or interactive search latency.
+[See the benchmark report](PERFORMANCE.md#orbit-0122-measurements) for CPU spikes, resize and search latency, and what the startup check covers.
 
 ## Quick start
 
-1. [Download Orbit.zip](https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip), unzip it and drag Orbit into **Applications**. Quit an older copy before replacing it. Homebrew users can run `brew install --cask hiteshgorana/tap/orbit`.
-2. Open Orbit. Stable is **locally signed and not notarized by Apple**. If blocked, verify the source before using **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
-3. Quit other window managers. Choose recommended settings or import an [existing configuration](COMPATIBILITY.md). Grant **Accessibility** in Privacy & Security, review clipboard saving and choose **Start Orbit**.
-4. Open two windows to see them tile. Send one to workspace 2 with **⌃⌥2**, follow it with **⌥2** and return with **⌥1**.
+[Download Orbit.zip](https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip), unzip it and drag Orbit into **Applications**. Quit an older copy before replacing it.
+
+Or install with Homebrew.
+
+```bash
+brew install --cask \
+  hiteshgorana/tap/orbit
+```
+
+1. Open Orbit. Stable is **locally signed and not notarized by Apple**. If blocked, verify the source before using **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
+2. Quit other window managers. Choose recommended settings or import an [existing configuration](COMPATIBILITY.md). Grant **Accessibility** in Privacy & Security, review clipboard saving and choose **Start Orbit**.
+3. Open two windows to see them tile. Send one to workspace 2 with **⌃⌥2**, follow it with **⌥2** and return with **⌥1**.
 
 Click the workspace number in the menu bar to **Pause Tiling** or choose **Settings → Check for Updates…**.
 
@@ -160,11 +164,60 @@ Recommended settings · ⌥ Option · ⌃ Control · ⇧ Shift
 
 Tasks, prompts and snippets use plain-text files. Avoid storing secrets in them. [Report security issues privately](SECURITY.md).
 
+## FAQ
+
+<details>
+<summary>Which Macs can run Orbit?</summary>
+
+The same download supports Apple silicon and Intel Macs running macOS 14 or later.
+
+</details>
+
+<details>
+<summary>Can I use multiple monitors?</summary>
+
+Yes. Press **⌥⇧ Tab** to move the active workspace to the next display. Switch to one display to change layouts or use Master, Smart or Center.
+
+</details>
+
+<details>
+<summary>Which permissions do I need?</summary>
+
+Grant Accessibility for window management. You can skip permissions for [optional tools](#privacy-and-security) you don’t use.
+
+</details>
+
+<details>
+<summary>Can I keep clipboard history off disk?</summary>
+
+Turn off **Settings → Clipboard Storage → Save Future Copies**. This clears existing history, including pins. New copies stay in memory until you quit. To stop collecting copies entirely, turn off **Record Clipboard**.
+
+</details>
+
+<details>
+<summary>Can I run another window manager alongside Orbit?</summary>
+
+Quit other window managers first. Two managers can move the same windows. Orbit checks for AeroSpace at startup.
+
+</details>
+
+<details>
+<summary>How do I uninstall Orbit?</summary>
+
+If enabled, turn off **Settings → Start at Login**. Quit Orbit and move it from Applications to the Trash. For a Homebrew installation, use `brew uninstall --cask orbit`. Settings and saved data can remain on disk.
+
+</details>
+
 ## Documentation
 
 - [Window management](docs/window-management.md) · [Configuration](docs/configuration.md) · [Compatibility](COMPATIBILITY.md) · [Troubleshooting](docs/configuration.md#troubleshooting)
 - [Build from source](docs/development.md#build-and-test) · [Architecture](ARCHITECTURE.md) · [Benchmark reports](PERFORMANCE.md)
-- [Report a bug](https://github.com/HiteshGorana/Orbit/issues/new?template=bug_report.md) · [Request a feature](https://github.com/HiteshGorana/Orbit/issues/new?template=feature_request.md) · [Contribution guidelines](CONTRIBUTING.md)
+
+## Contributing
+
+New to Orbit? Small fixes and documentation improvements are welcome. Read the [contribution guidelines](CONTRIBUTING.md) or open an issue to discuss an idea.
+
+[Report a bug](https://github.com/HiteshGorana/Orbit/issues/new?template=bug_report.md) · [Request a feature](https://github.com/HiteshGorana/Orbit/issues/new?template=feature_request.md)
 
 Orbit is free under the [MIT license](LICENSE). Bundled [tomlc99](vendor/LICENSE), [Excalifont](resources/Excalifont-OFL.txt) and [Patrick Hand](resources/PatrickHand-OFL.txt) retain their own licenses.
 

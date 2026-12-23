@@ -1,3 +1,77 @@
+# Orbit 0.1.22 measurements
+
+23 December 2026 · Apple M2 Pro · macOS 27.3 (26C62) · one display
+
+CPU and memory were sampled from the running Stable app. Its executable matched
+the universal [v0.1.22 release](https://github.com/HiteshGorana/Orbit/releases/tag/v0.1.22)
+byte for byte. The two component benchmarks used the same source revision
+(`af1edc0`) with the Makefile’s native C17 `-O2` flags. These are single-machine
+observations. Background work, window counts and other apps can change the results.
+
+## Idle CPU and memory
+
+| Manager and recovery worker combined | Result |
+| --- | ---: |
+| Average CPU over 602.14 seconds | 0.2846% of one core |
+| Highest one-second interval | 21.8423% |
+| Intervals at or above 0.2% | 83 of 600 |
+| Median physical footprint | 35.25 MiB |
+| Highest sampled physical footprint | 36.86 MiB |
+
+The mean exceeded the idle harness’s 0.2% threshold. This was a live session
+without deliberate Orbit input or concurrent foreground benchmarks. The session
+was not locked down and the cause of the spike was not traced. The three-second
+[older baseline](#live-baseline-and-rejected-timing-experiment) used a different
+workload and cannot establish a regression.
+
+To repeat, use a temporary copy of [the idle sampler](tests/performance/idle.c).
+Change the loop from 60 to 600 one-second intervals and record
+`usage.ri_phys_footprint` for each PID inside `cpu()` after the identity check.
+Compile with `clang -O2 -std=c17` and pass the manager PID followed by its
+`--recovery-worker` child PID. Leave the desktop idle. The sampler divides the
+change in combined user and system CPU time by measured elapsed time. Sum
+the two physical footprints at each reading, including the initial one, then
+take the median and maximum of 601 sums in MiB. These are sampled values,
+not peak RSS or a measure of unique shared pages.
+
+## Startup, resize and clipboard search
+
+| Timed operation | Samples | p50 | p95 |
+| --- | ---: | ---: | ---: |
+| Stable menu startup check, including process exit | 20 | 94.38 ms | 98.13 ms |
+| Tiling resize and Accessibility frame read | 300 | 2.880 ms | 6.268 ms |
+| Master resize and Accessibility frame read | 300 | 2.549 ms | 5.986 ms |
+| Filter 1,000 clipboard text entries | 100 | 0.946 ms | 1.078 ms |
+
+Each row uses nearest-rank percentiles from its own sorted wall times. Run the
+workloads separately on an unlocked display.
+
+- **Startup scope.** Run the release executable with `--check-menu` in a fresh
+  process 23 times, reusing one temporary `HOME`. Time each call from before
+  Python’s `subprocess.check_output` until return with `time.perf_counter_ns()`.
+  Require a successful menu update and discard three warmups. This exercises
+  configuration, AppKit, menu creation and exit. It skips onboarding, recovery,
+  global hotkeys and window discovery. Full launch to a usable manager remains
+  unmeasured because the running manager stayed active.
+- **Resize.** Use the [latency fixture](tests/performance/latency.c) with
+  `ORBIT_MASTER_REVIEW=1 make -s latency`. It requires Accessibility and uses
+  four disposable AppKit windows. For this run a temporary copy called
+  `restore()` and exited after the two timed passes, before screen capture and
+  drag checks. The stock target also captures the display. Each layout gets
+  20 warmups and 300 alternating 12-point adjustments. Timing starts at command
+  dispatch and ends after verifying the focused window’s width through
+  Accessibility. It excludes keyboard delivery and compositor presentation.
+  Neither pass uses the **180 ms scrolling animation**. See the separate
+  [scroll profile](#scroll-layout-measurements) for command handling and animated
+  completion. Animation duration cannot be subtracted to infer processing time.
+- **Search.** The first stage of `make -s clipboard-bench` runs
+  [measureSearch](tests/clipboard/clipboard.c). A temporary copy returned
+  immediately after that stage with `--measure`. It cycles through five queries
+  (`meeting`, `notes`, `999`, `missing`, `checklist 2`) 20 times over synthetic
+  Notes entries. Only `clipRebuildFilter(0)` is timed. This excludes input,
+  panel drawing, persistence and image decoding. No personal clipboard data
+  enters the measurement.
+
 # Scroll layout measurements
 
 22 December 2026 · Apple M2 Pro · macOS 27.3 (26C62) · one display
