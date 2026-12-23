@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="248" height="48" viewBox="0 0 248 48">
+  <rect width="248" height="48" rx="12" fill="#693ad2"/>
+  <path d="M29 14v14m-6-6 6 6 6-6m-15 7v5h18v-5" stroke="white" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <text x="139" y="30" text-anchor="middle" font-family="Helvetica,Arial,sans-serif" font-size="17" font-weight="bold" fill="white">Download for macOS</text>
+</svg>

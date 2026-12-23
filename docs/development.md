@@ -36,6 +36,18 @@ Choose **Developer → Switch to Stable** in Local to reopen an installed copy o
 
 ## Build and test
 
+On a Mac with Xcode Command Line Tools installed, run the following in Terminal.
+The `-` signing identity creates an ad hoc build without a personal signing certificate.
+
+```sh
+git clone https://github.com/HiteshGorana/Orbit.git
+cd Orbit
+make all SIGN_IDENTITY=-
+open build/Orbit.app
+```
+
+Source builds require manual updates. For local development, run `make watch SIGN_IDENTITY=-` to rebuild [Orbit Local](#development-channel) after edits with separate settings and notes.
+
 Run `make onboarding SIGN_IDENTITY=-` to preview first launch repeatedly. The preview detects your configuration, simulates moving to Applications and lets you choose **Simulate Access** even if Accessibility is already granted. **Start Orbit Local** closes the preview without saving settings, registering shortcuts or starting window management. Simulating access opens the ready screen directly. **Back** returns to configuration or welcome and keeps your final choices.
 
 Use Xcode command line tools on macOS. The default build signs `build/Orbit.app` with the existing Keychain identity `Logid-C Dev` and bundle ID `local.orbit.manager`. The build stops if signing fails. On another Mac, choose a consistent local code signing identity with `make -B SIGN_IDENTITY="Your Identity"`. Use the same identity for future rebuilds. The build verifies a staged signature before replacing the executable. Restart Orbit to run a new build.

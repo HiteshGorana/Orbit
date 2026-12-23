@@ -13,7 +13,7 @@ GitHub issues are public. Remove private window titles, clipboard contents, path
 
 ## Work locally
 
-Fork the repository, clone your fork and create a branch. Follow the [build instructions](README.md#quick-start) from the build step onward. For local development you can set the signing identity once per shell.
+Fork the repository, clone your fork and create a branch. Follow the [build instructions](docs/development.md#build-and-test). For local development you can set the signing identity once per shell.
 
 ```sh
 export SIGN_IDENTITY=-

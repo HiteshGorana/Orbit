@@ -1,194 +1,173 @@
 <p align="center">
-  <img src="docs/assets/orbit.png" width="128" height="128" alt="">
+  <img src="docs/assets/orbit.png" width="88" height="88" alt="Orbit logo">
 </p>
 <h1 align="center">Orbit</h1>
-<p align="center"><strong>A keyboard-driven tiling window manager for macOS</strong></p>
+<p align="center"><strong>Your Mac, organized.</strong></p>
 <p align="center">
-  <a href="https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip"><strong>Download Orbit</strong></a>
+  A lightweight, open-source macOS window manager with automatic tiling, keyboard-driven workspaces and built-in productivity tools. Written in C17.
 </p>
 <p align="center">
-  <a href="docs/assets/orbit.mp4">Demo (1:00)</a> ·
-  <a href="#demo">Demo</a> ·
-  <a href="#quick-start">Quick start</a> ·
+  <a href="https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip"><img src="docs/assets/download.svg" alt="Download for macOS"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/HiteshGorana/Orbit/releases/tag/v0.1.22"><img src="docs/assets/release.svg" alt="Release v0.1.22"></a>
+  <img src="docs/assets/macos.svg" alt="macOS 14 or later">
+  <img src="docs/assets/universal.svg" alt="Apple silicon and Intel">
+  <a href="LICENSE"><img src="docs/assets/license.svg" alt="MIT license"></a>
+</p>
+<p align="center">
+  <a href="#documentation">Documentation</a> ·
   <a href="SHORTCUTS.md">Shortcuts</a> ·
-  <a href="docs/configuration.md">Configuration</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a> ·
-  <a href="SECURITY.md">Security</a> ·
-  <a href="LICENSE">MIT</a>
+  <a href="https://github.com/HiteshGorana/Orbit/releases">Releases</a>
+</p>
+<p align="center">
+  <img src="docs/assets/orbit-tour.gif" width="100%" alt="Orbit tiles an editor beside notes and a terminal, switches workspaces, annotates a capture and opens clipboard, snippet and task panels">
+</p>
+<p align="center">
+  Staged tour · 23 seconds · <a href="docs/assets/orbit.mp4">Watch the narrated overview (1 min)</a> · <a href="#quick-start">Quick start</a>
 </p>
 
-Orbit lives in the menu bar. It tiles windows as you open them, keeps the active workspace in view and lets you move between layouts without reaching for the mouse. It’s an experimental native Mac app written in C17.
+## Window management
 
-## Features
+Keep your editor wide on one workspace and scroll through references on another. Press **⌃⌥ Space** to choose a layout. Orbit remembers each workspace’s choice across restarts.
 
-- **Automatic tiling & focus border** — Tile windows as they open, [drag tiles](docs/window-management.md#drag-tiles) to resize, swap or split, and use **⌥ + backtick** for the last focused window.
-- **Workspaces** — Switch workspaces, move windows and filter apps in the Workspace Switcher (**⌥ Space**).
-- **Application Rules** — Press **⌃ ⌥ R** or open [Application Rules](docs/configuration.md#window-rules) to pin apps to a workspace and layout.
-- **Clipboard History** — Search saved history and paste multiple items in order (**⌃ ⌥ V**).
-- **Screenshots** — Capture scrolling pages, annotate and redact sensitive details (**⇧ ⌘ X**).
-- **[Text Expander](docs/text-expander.md)** — Expand snippets and Prompt Manager entries while typing (**⌃ ⌥ S**).
-- **[Tasks](docs/tasks.md)** — Search and edit todo.txt tasks with **⌃ ⌥ T**.
-- **Scratchpad & Pomodoro** — Floating [Scratchpad](docs/configuration.md#scratchpad) (**⌃ ⌥ N**) and menu bar timer.
-
-## Demo
-
-[![Watch the Orbit demo video](docs/assets/orbit-poster.png)](docs/assets/orbit.mp4)
-
-[Watch the demo](docs/assets/orbit.mp4) · 1 min · Narrated overview of Orbit
-
-<details>
-<summary><strong>Window management shortcuts</strong></summary>
-
-These are the starter bindings. Your configuration can override them. **⌥** is Option, **⇧** is Shift, and **⌃** is Control.
-
-#### Automatic tiling
-
-| Action | Shortcut or control |
+| Layout | How it works |
 | --- | --- |
-| Tile eligible windows automatically | Open another window with tiling active |
-| Focus left, down, up or right | ⌥ H / J / K / L |
-| Move left, down, up or right | ⌥ ⇧ H / J / K / L |
-| Swap with the next window | ⌥ ⇧ S |
-| Cycle horizontal and vertical tiles | ⌥ / |
-| Cycle horizontal and vertical accordion layouts | ⌥ , |
-| Grow or shrink by 50 points | ⌥ = or ⌥ − |
-| Respect each app’s minimum window size | Automatic. Orbit reduces gaps and allows overlap if needed. |
-| Balance window sizes | ⌥ B |
-| Create a nested layout | ⌥ S, then open a window to split in the opposite direction |
-| Flatten the layout | ⌥ ⇧ ; then R |
-| Join with the window to the left, down, up or right | ⌥ ⇧ ; then ⌥ ⇧ H / J / K / L |
-| Toggle floating and tiled placement | ⌥ ⇧ F or ⌥ ⇧ ; then F |
-| Toggle fullscreen | ⌥ F |
-| Undo or redo a layout change | ⌥ Z or ⌥ ⇧ Z |
-| Adjust window gaps | Edit `gaps.inner.horizontal`, `gaps.inner.vertical` or the four `gaps.outer` edges in [config.toml](docs/configuration.md) |
-| Reload the configuration | ⌥ ⇧ ; then Esc |
-| Close all other windows in this workspace | ⌥ ⇧ ; then Delete (⌫). **Undo cannot reopen them.** |
+| <img src="docs/assets/layout-manual.svg" width="104" alt="Overlapping windows"> | **Manual** · Place windows freely or snap them to halves and quarters. |
+| <img src="docs/assets/layout-tiling.svg" width="104" alt="Two equal tiles"> | **Tiling** · Automatically fit new windows into the available space. Drag tile edges to resize. |
+| <img src="docs/assets/layout-master.svg" width="104" alt="Large left tile with two stacked windows"> | **Master & Stack** · Keep one window large. Press **⌥⇧R** to rotate through left, right, top, bottom and centered. |
+| <img src="docs/assets/layout-smart.svg" width="104" alt="Focused window aligned to the right edge"> | **Smart** · Scroll just far enough to bring the focused window into view. |
+| <img src="docs/assets/layout-center.svg" width="104" alt="Focused window centered between visible neighbors"> | **Center** · Scroll the strip to keep the focused window in the middle. |
 
-**⌥ ⇧ ;** enters Service Mode. Release those keys before pressing the next shortcut. Orbit returns to the main mode after the action.
+Use **⌥ Space** to find an app across workspaces. Set [application rules](docs/configuration.md#window-rules) to send new windows to a workspace or float them. Navigate, resize and swap tiles [from the keyboard](#essential-keyboard-shortcuts).
 
-#### Manual tiling
+[Layout changes](docs/window-management.md#window-layout) require one display and active tiling. Pausing tiling or connecting another display suspends Master and scrolling. The narrated video predates Master.
 
-Choose **Pause Tiling** in the Orbit menu. Drag windows freely or use the shortcuts below. While paused, these take precedence over matching bindings and layout undo and redo are unavailable.
+## Productivity tools
 
-| Action | Shortcut or control |
+<table>
+  <tr>
+    <td width="50%" valign="top">
+      <strong><a href="docs/clipboard.md">Clipboard History</a></strong><br>
+      ⌃⌥V · Search past copies and paste several in order.<br><br>
+      <img src="docs/assets/clipboard.png" width="100%" alt="Recent text copies with numbered shortcuts">
+    </td>
+    <td width="50%" valign="top">
+      <strong><a href="docs/screenshots.md">Screenshot Capture & Annotation</a></strong><br>
+      ⇧⌘X · Capture a region or scrolling page, then mark up or redact it.<br><br>
+      <img src="docs/assets/screenshot-editor.png" width="100%" alt="Selection and annotation toolbar">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong><a href="docs/text-expander.md">Text Expander</a></strong><br>
+      ⌃⌥S · Turn a short trigger into a full signature.<br><br>
+      <img src="docs/assets/gallery/snippet.png" width="100%" alt="Email signature with two triggers">
+    </td>
+    <td width="50%" valign="top">
+      <strong><a href="docs/text-expander.md#prompt-manager">Prompt Manager</a></strong><br>
+      ⌃⌥P · Insert reusable prompts with selected text or variables.<br><br>
+      <img src="docs/assets/gallery/prompts.png" width="100%" alt="Saved prompts grouped by topic">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong><a href="docs/tasks.md">Tasks</a></strong><br>
+      ⌃⌥T · Search and finish tasks in <code>todo.txt</code>.<br><br>
+      <img src="docs/assets/gallery/tasks.png" width="100%" alt="Tasks with projects, priorities and due dates">
+    </td>
+    <td width="50%" valign="top">
+      <strong><a href="docs/configuration.md#scratchpad">Scratchpad</a></strong><br>
+      ⌃⌥N · Jot down a note without leaving your workspace.<br><br>
+      <img src="docs/assets/gallery/scratchpad.png" width="100%" alt="Floating note with an autosave indicator">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong><a href="SHORTCUTS.md#workspaces">Voice Typing</a></strong><br>
+      Hold Fn · Dictate at the cursor or double-tap Fn for hands-free input.<br><br>
+      <img src="docs/assets/gallery/voice.png" width="100%" alt="Live dictation waveform">
+    </td>
+    <td width="50%" valign="top">
+      <strong><a href="docs/pomodoro.md">Pomodoro</a></strong><br>
+      Orbit menu · Time focus sessions and breaks from the menu bar.<br><br>
+      <img src="docs/assets/pomodoro.png" width="100%" alt="Focus and break durations">
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong><a href="docs/configuration.md#default-browser">Default Browser Switcher</a></strong><br>
+      Settings → Default Browser · Choose which browser opens links.<br><br>
+      <img src="docs/assets/gallery/browser.png" width="100%" alt="Default Browser menu with Safari selected">
+    </td>
+    <td width="50%" valign="top">
+      <strong><a href="docs/configuration.md#window-rules">Application Rules</a></strong><br>
+      ⌃⌥R · Give the focused app a workspace of its own.<br><br>
+      <img src="docs/assets/gallery/rules.png" width="100%" alt="Rule editor assigning Terminal to workspace 3">
+    </td>
+  </tr>
+</table>
+
+Screenshots use sample data. Scratchpad, Voice Typing, Default Browser and Application Rules are stills from the staged video.
+
+## Performance
+
+Orbit calls AppKit directly from C17, with a Swift bridge for speech recognition. These are **development measurements**, not guarantees for the Stable download.
+
+| Measurement | Result |
 | --- | --- |
-| Snap to the left or right half | ⌃ ⌥ ← / → |
-| Snap to the top or bottom half | ⌃ ⌥ ↑ / ↓ |
-| Snap to the top-left or top-right quarter | ⌃ ⌥ U / I |
-| Snap to the bottom-left or bottom-right quarter | ⌃ ⌥ J / K |
-| Center the window | ⌃ ⌥ C |
-| Grow or shrink the window | ⌃ ⌥ = (or +) or ⌃ ⌥ − |
-| Maximize within the visible screen | ⌃ ⌥ Return |
-| Restore the previous size and position once | ⌃ ⌥ Delete (⌫) |
-| Reapply the saved layout | Orbit menu → **Resume Tiling** |
+| Idle CPU | 0.007% of one core over three seconds, near the measurement floor |
+| Peak resident memory | 36.89 MiB |
+| Window navigation | 181.96 ms median to complete a Center step, including the 180 ms animation |
 
-[Window management guide](docs/window-management.md) · [All shortcuts](SHORTCUTS.md)
+[Live baseline](PERFORMANCE.md#live-baseline-and-rejected-timing-experiment) · Apple M2 Pro, macOS 27.3 (26C62), one display, optimized C17 latency harness (`-O2`), three AppKit windows and 60 steps before optimization. The [final live run](QA_REPORT.md) was incomplete.
 
-</details>
-
-<details>
-<summary><strong>Workspace shortcuts</strong></summary>
-
-These examples use the starter settings. **⌥** is Option, **⌃** is Control, **⇧** is Shift and **⌘** is Command.
-
-| Time | Action | Shortcut or control |
-| --- | --- | --- |
-| 0:07 | Send the focused window and stay here | ⌃ ⌥ 1–9 |
-| 0:15 | Open a numbered workspace | ⌥ 1–9 |
-| 0:22 | Check the destination | Brief indicator and menu bar label |
-| 0:30 | Toggle between the last two workspaces | ⌥ Tab |
-| 0:36 | Go to the previous or next workspace | ⌃ ⌥ ← / → while tiling is active |
-| 0:46 | Send the focused window to `dev` | ⌥ ⇧ D |
-| 0:55 | Open `dev` | ⌥ D |
-| 1:02 | Open Workspace Switcher | ⌥ Space or the Orbit menu |
-| 1:11 | Preview workspaces live | ↑ / ↓ |
-| 1:19 | Browse backward or forward | ⌃ P / ⌃ N or ⇧ Tab / Tab |
-| 1:26 | Browse with an empty search | ← / → |
-| 1:31 | Stay on the previewed workspace | Return or click a row |
-| 1:36 | Filter by app | Type an app name |
-| 1:42 | Clear the filter | Esc |
-| 1:48 | Close and return to the starting workspace | Esc with an empty search |
-| 1:54 | Jump by number | 1–9 with an empty search or ⌘ 1–9 anytime in the switcher |
-| 2:02 | Filter by workspace | Type a workspace name |
-| 2:17 | Move the starting window and follow it | ⇧ Return or ⇧ click a row |
-| 2:26 | Move the active workspace to the next display | ⌥ ⇧ Tab with multiple displays |
-| 2:34 | See separate layouts on each macOS desktop | Switch desktops in Mission Control |
-| 2:44 | Restore matching windows | Leave apps open, quit Orbit normally and reopen it |
-
-[Switcher guide](docs/configuration.md#workspace-switcher) · [Restore a layout](docs/window-management.md#resume-a-workspace-layout) · [All shortcuts](SHORTCUTS.md)
-
-</details>
+[Text Expander trigger lookup](PERFORMANCE.md#matching-cost) took **83 ns median** across 90,000 calls with 1,000 triggers in an optimized Apple silicon fixture on Darwin 27.3.0. The reports don’t establish app startup or interactive search latency.
 
 ## Quick start
 
-### Install with Homebrew
+1. [Download Orbit.zip](https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip), unzip it and drag Orbit into **Applications**. Quit an older copy before replacing it. Homebrew users can run `brew install --cask hiteshgorana/tap/orbit`.
+2. Open Orbit. Stable is **locally signed and not notarized by Apple**. If blocked, verify the source before using **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
+3. Quit other window managers. Choose recommended settings or import an [existing configuration](COMPATIBILITY.md). Grant **Accessibility** in Privacy & Security, review clipboard saving and choose **Start Orbit**.
+4. Open two windows to see them tile. Send one to workspace 2 with **⌃⌥2**, follow it with **⌥2** and return with **⌥1**.
 
-```sh
-brew install --cask hiteshgorana/tap/orbit
-```
+Click the workspace number in the menu bar to **Pause Tiling** or choose **Settings → Check for Updates…**.
 
-### Download for macOS 14 or later
+## Essential keyboard shortcuts
 
-1. [Download Orbit.zip](https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip) for Apple silicon or Intel. Double-click the ZIP and drag Orbit into **Applications**. Quit any older copy before replacing it.
-2. Open Orbit from Applications. This build is locally signed and **not notarized by Apple**. If macOS cannot verify the developer, only continue if you trust the download. After trying to open it, use **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
-3. Follow [First launch](#first-launch). You may need to grant Accessibility again when replacing another build.
-
-Stable releases check GitHub daily via Sparkle and ask before installing. Click the workspace number → **Settings → Check for Updates…** to check manually. Source builds require manual updates.
-
-### Build from source
-
-On a Mac with Xcode Command Line Tools installed, run the following in Terminal.
-The `-` signing identity creates an ad hoc build without a personal signing certificate.
-
-```sh
-git clone https://github.com/HiteshGorana/Orbit.git
-cd Orbit
-make all SIGN_IDENTITY=-
-open build/Orbit.app
-```
-
-For local development, run `make watch SIGN_IDENTITY=-` to rebuild **Orbit Local** after edits with separate settings and notes. For repeat builds, see [signing and development](docs/development.md#build-and-test). To preview onboarding without managing real windows, replace the last command with `make onboarding SIGN_IDENTITY=-`.
-
-### First launch
-
-1. Quit other window managers before starting window management. If prompted, choose **Move to Applications** or **Use Here**. Orbit never replaces an existing installation.
-2. Orbit starts with recommended settings. If it finds an [Orbit configuration](COMPATIBILITY.md), you can import it or keep the defaults. Your file stays unchanged.
-3. If prompted, turn on Orbit in **System Settings → Privacy & Security → Accessibility**. Setup advances to the ready screen once access is granted.
-4. Choose **Start Orbit**. With the recommended settings, press **⌃ ⌥ 2** to send the focused window to workspace 2, then **⌥ 2** to follow it. Press **⌥ 1** to return.
-
-Press **Option + Space** to see your workspaces. Click the workspace number in the menu bar to **Pause Tiling**, replay **Settings → Welcome to Orbit…** or quit.
-
-> **Privacy** — [Clipboard recording](docs/clipboard.md) starts enabled. Unmarked secrets can appear in history. Orbit saves encrypted copies for seven days by default. Change retention or disable saving under **Settings → Clipboard Storage**. Turn off **Record Clipboard** in the menu bar to pause it. Orbit requests Screen Recording access when you first use [screenshot capture](docs/screenshots.md).
-
-## Essential shortcuts
-
-With the recommended settings, try these shortcuts. See the [shortcut guide](SHORTCUTS.md) for more actions.
+Recommended settings · ⌥ Option · ⌃ Control · ⇧ Shift
 
 | Shortcut | Action |
 | --- | --- |
+| ⌥ Space | Search and preview workspaces |
+| ⌃⌥ Space | Choose a window layout |
 | ⌥ 1–9 | Switch workspaces |
-| ⌃ ⌥ 1–9 | Send the focused window to that workspace |
-| ⌥ Space | Open Workspace Switcher |
-| ⌃ ⌥ R | Create a rule for the focused window |
-| ⌥ Z / ⌥ ⇧ Z | Undo or redo a layout change |
-| ⌃ ⌥ V | Open Clipboard History |
-| ⌃ ⌥ N | Show or hide Scratchpad |
-| ⇧ ⌘ X | Capture a screenshot on macOS 14+ |
+| ⌃⌥ 1–9 | Send the focused window and stay here |
+| ⌥ Tab | Return to the previous workspace |
+| ⌥ H / J / K / L | Focus left, down, up or right |
+| ⌥ − / = | Shrink or grow the active tile |
+| ⌥⇧ S | Swap with the next tile |
+| ⌥⇧ M | Promote the focused tile in Master |
+| ⌥ Z | Undo a tiling tree change |
+
+[All shortcuts](SHORTCUTS.md) · [Manual snapping](docs/window-management.md#manual-tiling) · [Resolve shortcut conflicts](docs/configuration.md#troubleshooting)
+
+## Privacy and security
+
+**Accessibility** lets Orbit focus, move and resize windows. Optional tools use **Screen Recording** for screenshots, **Input Monitoring** to detect typed triggers, and **Microphone** and **Speech Recognition** for dictation. Apple’s speech fallback may use the network. Stable checks GitHub daily through Sparkle and asks before installing updates.
+
+**[Clipboard History](docs/clipboard.md#save-history-across-restarts) records by default.** Orbit skips items marked concealed, transient or auto-generated. Unmarked secrets can still be saved. Local history defaults to seven days. AES-256-GCM protects content and labels with a Keychain key. Times, order, pin status and approximate sizes remain visible. Pause **Record Clipboard** or change **Settings → Clipboard Storage**.
+
+Tasks, prompts and snippets use plain-text files. Avoid storing secrets in them. [Report security issues privately](SECURITY.md).
 
 ## Documentation
 
-- [Window management](docs/window-management.md) · [All shortcuts](SHORTCUTS.md)
-- [Configuration and menu bar](docs/configuration.md) · [Supported configuration](COMPATIBILITY.md)
-- [Clipboard History](docs/clipboard.md) · [Screenshot editor](docs/screenshots.md) · [Pomodoro](docs/pomodoro.md)
-- [Development and testing](docs/development.md) · [Architecture](ARCHITECTURE.md)
+- [Window management](docs/window-management.md) · [Configuration](docs/configuration.md) · [Compatibility](COMPATIBILITY.md) · [Troubleshooting](docs/configuration.md#troubleshooting)
+- [Build from source](docs/development.md#build-and-test) · [Architecture](ARCHITECTURE.md) · [Benchmark reports](PERFORMANCE.md)
+- [Report a bug](https://github.com/HiteshGorana/Orbit/issues/new?template=bug_report.md) · [Request a feature](https://github.com/HiteshGorana/Orbit/issues/new?template=feature_request.md) · [Contribution guidelines](CONTRIBUTING.md)
 
-## Contributing
+Orbit is free under the [MIT license](LICENSE). Bundled [tomlc99](vendor/LICENSE), [Excalifont](resources/Excalifont-OFL.txt) and [Patrick Hand](resources/PatrickHand-OFL.txt) retain their own licenses.
 
-Found a bug or want to improve Orbit? Read the [contribution guide](CONTRIBUTING.md) for local setup, focused checks and what to include in a pull request.
+---
 
-## License
-
-Orbit is available under the [MIT License](LICENSE). Bundled dependencies retain their own licenses.
-
-- [tomlc99](vendor/LICENSE) — MIT
-- [Excalifont](resources/Excalifont-OFL.txt) and [Patrick Hand](resources/PatrickHand-OFL.txt) — SIL Open Font License
+If Orbit helps you work, consider starring the repository or sharing feedback.
