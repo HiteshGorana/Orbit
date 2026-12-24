@@ -9,7 +9,7 @@ Choose one mode in **Settings → Window Management**. Orbit remembers your choi
 | Mode | What stays active |
 | --- | --- |
 | Automatic Tiling | Workspaces, automatic layouts, application rules and tile gestures |
-| Window Snapping | [Positioning shortcuts and screen-edge drops](#manual-tiling) and [Saved Layouts](#saved-layouts) |
+| Window Snapping | [Positioning shortcuts](#manual-tiling), [Snap Areas](#snap-areas) and [Saved Layouts](#saved-layouts) |
 | Off | Only the independent utilities |
 
 Automatic Tiling is the default. If both old options were enabled, Orbit keeps automatic
@@ -24,6 +24,20 @@ keeps automatic management on and reports the problem.
 Quit any other automatic window manager before enabling Orbit’s. Orbit checks Accessibility
 access and matches surviving windows to your saved layout. Rules and Pause Tiling are preserved.
 Snapping also needs Accessibility. Changing modes requires no restart.
+
+## Snap areas
+
+In Window Snapping mode, open **Snap Areas…** from the menu bar to configure drag-to-snap
+edges and corners. Toggle **Snap by dragging**, click any of the eight edges or corners on
+the screen diagram (or navigate with arrow keys and Tab), and pick an action from the
+bottom-right dropdown: halves, quarters, thirds, two-thirds, maximize, center, custom size
+or None. Defaults assign left/right halves, corner quarters, top maximize and bottom half.
+
+Drag a window’s title bar toward an assigned edge to show a translucent blue preview.
+Release to snap, or move away or press Escape to cancel. Dragging a snapped window away
+restores its previous size automatically. Open **…** in the Snap Areas header to configure
+haptic feedback, preview animation, activation distance (6, 12 or 24 px), an optional
+modifier key and **Reset to Defaults**. All settings persist automatically.
 
 ## Saved layouts
 

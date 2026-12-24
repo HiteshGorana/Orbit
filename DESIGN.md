@@ -229,6 +229,16 @@ wide with 40 point rows (up to eight visible with vertical scrolling), dynamic 4
 blue selection highlight (`orbitPanelBlue(.26)`), inline 182 point Space preview and a
 34 point footer with Apply, Preview and More.
 
+## Snap Areas
+
+[Snap Areas](src/app/snap_areas.h) reuses `makeOrbitSurface` at 360 × 336 points with
+a 46 point header (18 point purple Orbit mark, 15 point title, ellipsis menu and close
+button), a 46 point toggle row with a small native `NSSwitch`, a 190 point interactive
+screen diagram (268 × 146 rounded frame, translucent blue preview of the selected
+zone and eight 38 × 28 edge/corner pills with dynamic layout glyphs) and a 54 point
+bottom row showing the selected edge name and a right-aligned native borderless
+dropdown. Advanced drag options and Reset to Defaults live inside the ellipsis menu.
+
 ## Screenshot Toolbar
 
 Use [toolbar.h](src/screenshots/toolbar/toolbar.h) for `tools`, `barOrder`, `toolbarFrame`,

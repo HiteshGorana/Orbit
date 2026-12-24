@@ -1180,11 +1180,14 @@ static void manualTests(void) {
     CGRect c = manualTarget(ManualRightThird, original, screen);
     assert(a.size.width == 333 && b.size.width == 334 && c.size.width == 334);
     assert(CGRectGetMaxX(a) == b.origin.x && CGRectGetMaxX(b) == c.origin.x && CGRectGetMaxX(c) == 0);
-    assert(snapEdge(CGPointMake(-1000, 23), screen) == ManualTopLeft);
-    assert(snapEdge(CGPointMake(-1, 821), screen) == ManualBottomRight);
-    assert(snapEdge(CGPointMake(-500, 22), screen) == ManualMaximize);
-    assert(snapEdge(CGPointMake(-600, 140), screen) == ManualCount);
-    assert(snapEdge(CGPointMake(-1, 500), screen) == ManualRight);
+    assert(snapZoneAt(CGPointMake(-1000, 23), screen, 12) == SnapTopLeft &&
+           snapAreas.actions[SnapTopLeft] == SnapActTopLeft);
+    assert(snapZoneAt(CGPointMake(-1, 821), screen, 12) == SnapBottomRight &&
+           snapAreas.actions[SnapBottomRight] == SnapActBottomRight);
+    assert(snapZoneAt(CGPointMake(-500, 22), screen, 12) == SnapTop && snapAreas.actions[SnapTop] == SnapActMaximize);
+    assert(snapZoneAt(CGPointMake(-600, 140), screen, 12) == SnapZoneCount);
+    assert(snapZoneAt(CGPointMake(-1, 500), screen, 12) == SnapRight &&
+           snapAreas.actions[SnapRight] == SnapActRightHalf);
     CGRect small = CGRectMake(0, -200, 300, 200);
     assert(CGRectEqualToRect(displayTarget(original, screen, small), small));
 }

@@ -23,6 +23,7 @@ void indicator(const char *s) {
     if (managementDisabled) {
         last[0] = 0;
         ONE(void, button, "setTitle:", id, STR(""));
+        ONE(void, button, "setImagePosition:", long, 1);
         if (appliedLen) {
             ONE(void, item, "setLength:", double, -1.);
             appliedLen = 0;

@@ -33,9 +33,9 @@ static void styleIndicatorStandalone(id button) {
         ONE(void, layer, "setActions:", id, NULL);
         ONE(void, button, "setWantsLayer:", BOOL, NO);
     }
+    ONE(void, button, "setTitle:", id, STR(""));
     ONE(void, button, "setImage:", id, orbitMarkImage(16., true));
     ONE(void, button, "setImagePosition:", long, 1); // NSImageOnly
-    ONE(void, button, "setTitle:", id, STR(""));
 }
 
 static void styleIndicator(id button, bool standalone) {

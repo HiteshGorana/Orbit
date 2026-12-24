@@ -11,7 +11,7 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
 - `layout/strip.h` owns single-display Scroll ordering, geometry and motion. The Window Layout picker reads and commits workspace modes through `workspaceLayout` and `setWorkspaceLayout`. Manual uses the same workspace mode field. Use `manualPlacement()` for free placement and `tilingPaused` for global pause. Keep map presentation in `src/app/scroll_map.h` and the workspace tree available for restoration.
 - `layout/master.h` orders Master windows independently of Scroll. Build temporary splits in `layout/layout_constraints.c` and keep the workspace tree available for Tiling.
 - `layout/tile_drag.h` owns pointer gestures and drop targets. Keep AppKit monitoring and overlay presentation in `src/app/window_controls.h`.
-- `manual_tiling.h` owns independent positioning, edge drops and restore frames. Keep snapping-only access on demand and share frame writes with automatic placement. Saved layouts use the same discovery batch and frame writer for one pass. Keep their metadata and undo state outside the automatic workspace tree.
+- `manual_tiling.h` owns independent positioning, configurable snap areas, drag previews, drag-away unsnap and restore frames. Keep snapping-only access on demand and share frame writes with automatic placement. Saved layouts use the same discovery batch and frame writer for one pass. Keep their metadata and undo state outside the automatic workspace tree.
 - `frames/` handles AX access, placement and correction after an app responds.
 - `workspaces/` handles desktop switches, workspace commands and session persistence.
 

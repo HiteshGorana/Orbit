@@ -50,7 +50,8 @@ requesting approval so the user knows which checks use the foreground desktop.
 ## Window management checks
 
 `ORBIT_MANAGEMENT_REVIEW=1 make -s latency` uses three disposable AX windows, simulated
-shortcut registration and 100 disable/enable cycles. It measures all three window management modes and three-window
+shortcut registration and 100 disable/enable cycles. It measures all three window management modes,
+drag-to-snap areas (preview, Esc cancel, modifier gating, drag-away unsnap and snap latency) and three-window
 saved layout restoration, checking observer counts, parked windows, pause state,
 pending work and cleanup. Focus, pointer input and hit testing are simulated. AX frame writes
 and readback use real fixture windows. The report includes positioning latency, idle CPU,

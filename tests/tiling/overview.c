@@ -893,6 +893,75 @@ static void testLibrary(void) {
     assert(libraryKey(kVK_Escape, 0));
     assert(!savedKeyCount && !library.chrome.panel);
 }
+static void testSnapAreas(void) {
+    assert(snapAreasEntry && !MSG(BOOL, snapAreasEntry, "isHidden"));
+    snapAreasDefaults(&snapAreas);
+    assert(snapAreas.enabled && snapAreas.haptics && snapAreas.animate && snapAreas.distance == 12 &&
+           snapAreas.modifier == 0);
+    assert(snapAreas.actions[SnapLeft] == SnapActLeftHalf && snapAreas.actions[SnapTop] == SnapActMaximize &&
+           snapAreas.actions[SnapBottom] == SnapActBottomHalf && snapAreas.actions[SnapTopLeft] == SnapActTopLeft &&
+           snapAreas.actions[SnapBottomRight] == SnapActBottomRight);
+    CGRect mon = CGRectMake(-1920, 32, 1920, 1080);
+    assert(snapZoneAt(CGPointMake(-1915, 500), mon, 12) == SnapLeft);
+    assert(snapZoneAt(CGPointMake(-1910, 500), mon, 6) == SnapZoneCount);
+    assert(snapZoneAt(CGPointMake(-1900, 500), mon, 24) == SnapLeft);
+    assert(snapZoneAt(CGPointMake(-1915, 40), mon, 12) == SnapTopLeft);
+    assert(snapZoneAt(CGPointMake(-5, 1105), mon, 12) == SnapBottomRight);
+    assert(snapZoneAt(CGPointMake(-960, 35), mon, 12) == SnapTop);
+    assert(snapZoneAt(CGPointMake(-960, 1108), mon, 12) == SnapBottom);
+    assert(snapZoneAt(CGPointMake(-960, 540), mon, 12) == SnapZoneCount);
+    CGRect twoThirds = snapActionFrame(SnapActLeftTwoThirds, CGRectZero, mon, CGRectZero);
+    assert(CGRectEqualToRect(twoThirds, CGRectMake(-1920, 32, 1280, 1080)));
+    CGRect rightTwoThirds = snapActionFrame(SnapActRightTwoThirds, CGRectZero, mon, CGRectZero);
+    assert(CGRectEqualToRect(rightTwoThirds, CGRectMake(-1280, 32, 1280, 1080)));
+    CGRect custom = snapActionFrame(SnapActCustom, CGRectZero, mon, CGRectMake(.1, .1, .6, .8));
+    assert(CGRectEqualToRect(custom, CGRectMake(-1728, 140, 1152, 864)));
+    assert(CGRectIsEmpty(snapActionFrame(SnapActNone, CGRectZero, mon, CGRectZero)));
+
+    showSnapAreas();
+    assert(snapUI.chrome.panel && snapUI.selected == SnapLeft);
+    assert(snapAreaKey(kVK_UpArrow, 0) && snapUI.selected == SnapTopLeft);
+    assert(snapAreaKey(kVK_RightArrow, 0) && snapUI.selected == SnapTop);
+    assert(snapAreaKey(kVK_DownArrow, 0) && snapUI.selected == SnapBottom);
+    assert(snapAreaKey(kVK_Tab, 0) && snapUI.selected == SnapBottomRight);
+    snapAreaClick(NULL, NULL, snapUI.zoneBtns[SnapLeft]);
+    assert(snapUI.selected == SnapLeft);
+
+    id popup = snapUI.actionPopup;
+    ONE(BOOL, popup, "selectItemWithTag:", long, SnapActLeftTwoThirds);
+    snapAreaClick(NULL, NULL, popup);
+    assert(snapAreas.actions[SnapLeft] == SnapActLeftTwoThirds);
+    ONE(void, snapUI.toggle, "setState:", long, 0);
+    snapAreaClick(NULL, NULL, snapUI.toggle);
+    assert(!snapAreas.enabled);
+    ONE(void, snapUI.toggle, "setState:", long, 1);
+    snapAreaClick(NULL, NULL, snapUI.toggle);
+    assert(snapAreas.enabled);
+
+    id dummy = GET(CLS("NSMenuItem"), "new");
+    ONE(void, dummy, "setTag:", long, SnapToggleHaptics);
+    snapAreaClick(NULL, NULL, dummy);
+    ONE(void, dummy, "setTag:", long, SnapToggleAnimate);
+    snapAreaClick(NULL, NULL, dummy);
+    ONE(void, dummy, "setTag:", long, SnapDistBase + 24);
+    snapAreaClick(NULL, NULL, dummy);
+    ONE(void, dummy, "setTag:", long, SnapModBase + 2);
+    snapAreaClick(NULL, NULL, dummy);
+    assert(!snapAreas.haptics && !snapAreas.animate && snapAreas.distance == 24 && snapAreas.modifier == optionKey);
+
+    // Reload from preferences to verify automatic persistence.
+    snapAreasDefaults(&snapAreas);
+    loadSnapAreasPreferences();
+    assert(snapAreas.actions[SnapLeft] == SnapActLeftTwoThirds && !snapAreas.haptics && !snapAreas.animate &&
+           snapAreas.distance == 24 && snapAreas.modifier == optionKey);
+
+    ONE(void, dummy, "setTag:", long, SnapResetDefaults);
+    snapAreaClick(NULL, NULL, dummy);
+    MSG(void, dummy, "release");
+    assert(snapAreas.actions[SnapLeft] == SnapActLeftHalf && snapAreas.haptics && snapAreas.animate &&
+           snapAreas.distance == 12 && snapAreas.modifier == 0);
+    assert(snapAreaKey(kVK_Escape, 0) && !snapUI.chrome.panel);
+}
 int main(void) {
     alarm(22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -1120,9 +1189,12 @@ int main(void) {
     updateToolKeys();
     id statusBtn = GET(item, "button");
     assert(!MSG(long, managementItem, "state") && !indicatorTitle[0] && GET(statusBtn, "image"));
-    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)) &&
-           MSG(long, statusBtn, "imagePosition") == 1 && !GET(statusBtn, "appearance") &&
-           !MSG(BOOL, statusBtn, "wantsLayer") && !MSG(long, GET(statusBtn, "title"), "length"));
+    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)));
+    assert(MSG(long, statusBtn, "imagePosition") == 1);
+    assert(!GET(statusBtn, "appearance"));
+    assert(!MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
+    assert(MSG(double, GET(statusBtn, "layer"), "cornerRadius") == 0.);
+    assert(!MSG(long, GET(statusBtn, "title"), "length"));
     for (int i = 0; i < 5; i++)
         assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, i), "isHidden"));
     assert(MSG(BOOL, positionItem, "isHidden") && MSG(BOOL, workspaceHUDItem, "isHidden"));
@@ -1132,20 +1204,21 @@ int main(void) {
     loadWindowPreferences();
     assert(snappingEnabled && managementDisabled);
     assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)) &&
-           MSG(long, statusBtn, "imagePosition") == 1 && !MSG(BOOL, statusBtn, "wantsLayer"));
+           MSG(long, statusBtn, "imagePosition") == 1 && !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
     testLibrary();
+    testSnapAreas();
     ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
     assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
     setSnapping(false);
-    assert(!tileMonitor && !refs[ManualBase]);
+    assert(!tileMonitor && !refs[ManualBase] && MSG(BOOL, snapAreasEntry, "isHidden"));
     assert(captureKey && clipboardKey && snippetKey && taskKeyRef && promptsKey && scratchpadKey);
     for (int i = KEYS; i < KeySlots; i++)
         assert(!refs[i]);
     assert(!runBuiltin(&switcherBinding) && !runBuiltin(&layoutBinding) && !runBuiltin(&createRuleBinding));
     strlcpy(countdown, "12:34", sizeof countdown);
     indicator("9");
-    assert(!MSG(long, GET(statusBtn, "title"), "length") && !MSG(BOOL, statusBtn, "wantsLayer") &&
-           MSG(double, item, "length") == -1.);
+    assert(!MSG(long, GET(statusBtn, "title"), "length") &&
+           !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor") && MSG(double, item, "length") == -1.);
     countdown[0] = 0;
     managementDisabled = false;
     assert(bindMode(&cfg, "main"));
@@ -1220,17 +1293,18 @@ int main(void) {
     const char *keys[] = {"x", "v", "s", "", "p", "", "t", "", "n", ""};
     const unsigned long masks[] = {
         (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
+    assert(menuActionIndex(entries, "openSnapAreas:") == 7);
     for (long i = 0; i < 10; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 8 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 9 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 18), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 19);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 20);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 21), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 19), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 20);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 21);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 22), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));

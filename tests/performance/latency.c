@@ -585,20 +585,82 @@ static void benchmarkSnapping(AXUIElementRef ax, AXUIElementRef neighbour) {
     if (snappingEnabled) {
         assert(manualTile(ManualRestore));
         assert(frame(ax, &actual));
+        CGRect originalFrame = actual;
         CGPoint grip = CGPointMake(actual.origin.x + 40, actual.origin.y + 10);
+        CGRect screen = CGDisplayBounds(CGMainDisplayID());
+        CGPoint leftEdge = CGPointMake(1, CGRectGetMidY(screen));
+        CGPoint midScreen = CGPointMake(CGRectGetMidX(screen), CGRectGetMidY(screen));
+        // Verify drag preview, move-away cancel, Esc cancel, modifier gating, snap and drag-away restore.
         snapHit = ax;
-        assert(!snapPointer(kCGEventLeftMouseDown, grip));
-        assert(!snapPointer(kCGEventLeftMouseDragged, grip));
+        assert(!snapPointerWithMods(kCGEventLeftMouseDown, grip, 0));
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, grip, 0));
         snapHit = NULL;
         assert(snapDrag.ax);
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, leftEdge, 0) && snapDrag.previewing);
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, midScreen, 0) && !snapDrag.previewing);
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, leftEdge, 0) && snapDrag.previewing);
+        cancelSnapDrag();
+        assert(!snapDrag.previewing && !snapDrag.ax);
+        assert(!snapPointerWithMods(kCGEventLeftMouseUp, leftEdge, 0));
+
+        // Modifier gating: require Option, confirm missing modifier skips preview and release.
+        snapAreas.modifier = optionKey;
+        snapHit = ax;
+        assert(!snapPointerWithMods(kCGEventLeftMouseDown, grip, 0));
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, grip, 0));
+        snapHit = NULL;
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, leftEdge, 0) && !snapDrag.previewing);
+        assert(!snapPointerWithMods(kCGEventLeftMouseUp, leftEdge, 0));
+        snapAreas.modifier = 0;
+
+        // Real drag-to-edge snap + latency measurement across 20 snaps and drag-away unsnap.
+        double snapTimes[20];
+        for (int k = 0; k < 20; k++) {
+            assert(frame(ax, &actual));
+            CGPoint g = CGPointMake(actual.origin.x + 40, actual.origin.y + 10);
+            CGPoint edge = (k % 2) ? CGPointMake(CGRectGetMaxX(screen) - 2, CGRectGetMidY(screen)) : leftEdge;
+            snapHit = ax;
+            assert(!snapPointerWithMods(kCGEventLeftMouseDown, g, 0));
+            assert(!snapPointerWithMods(kCGEventLeftMouseDragged, g, 0));
+            snapHit = NULL;
+            assert(snapDrag.ax);
+            Window source = {.ax = ax};
+            assert(position(&source, CGPointMake(actual.origin.x + 15, actual.origin.y + 15)));
+            uint64_t t0 = now();
+            assert(!snapPointerWithMods(kCGEventLeftMouseDragged, edge, 0) && snapDrag.previewing);
+            assert(snapPointerWithMods(kCGEventLeftMouseUp, edge, 0));
+            snapTimes[k] = (now() - t0) / 1e6;
+            assert(!snapDrag.ax && !snapDrag.previewing);
+        }
+        qsort(snapTimes, 20, sizeof(double), compare);
+        printf("Snap area preview + release p50 %.2f ms, p95 %.2f ms\n", snapTimes[9], snapTimes[18]);
+
+        // Verify drag-away restores original pre-snap size.
+        assert(manualTile(ManualRestore));
+        assert(frame(ax, &actual));
+        originalFrame = actual;
+        grip = CGPointMake(actual.origin.x + 40, actual.origin.y + 10);
+        snapHit = ax;
+        assert(!snapPointerWithMods(kCGEventLeftMouseDown, grip, 0));
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, grip, 0));
+        snapHit = NULL;
         Window source = {.ax = ax};
         assert(position(&source, CGPointMake(actual.origin.x + 15, actual.origin.y + 15)));
-        CGRect screen = CGDisplayBounds(CGMainDisplayID());
-        assert(snapPointer(kCGEventLeftMouseUp, CGPointMake(1, CGRectGetMidY(screen))));
-        assert(!snapDrag.ax && frame(ax, &actual) && actual.origin.x < 100);
+        assert(snapPointerWithMods(kCGEventLeftMouseUp, leftEdge, 0));
+        assert(frame(ax, &actual) && actual.origin.x < 100);
+        grip = CGPointMake(actual.origin.x + 40, actual.origin.y + 10);
+        snapHit = ax;
+        assert(!snapPointerWithMods(kCGEventLeftMouseDown, grip, 0));
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, grip, 0));
+        snapHit = NULL;
+        assert(snapDrag.canUnsnap);
+        assert(!snapPointerWithMods(kCGEventLeftMouseDragged, CGPointMake(grip.x + 60, grip.y + 40), 0));
+        assert(!snapDrag.canUnsnap);
+        assert(!snapPointerWithMods(kCGEventLeftMouseUp, CGPointMake(grip.x + 60, grip.y + 40), 0));
+        assert(frame(ax, &actual) && fabs(actual.size.width - originalFrame.size.width) < 4 &&
+               fabs(actual.size.height - originalFrame.size.height) < 4);
         pump();
         assert(frame(neighbour, &actual) && CGRectEqualToRect(other, actual));
-        assert(manualTile(ManualRestore));
     }
     snapFixture = NULL;
 }

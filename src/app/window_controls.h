@@ -1,9 +1,39 @@
 #pragma once
 #include "app/scroll_map.h"
-static id borderPanel, tileMonitor;
+static id borderPanel, tileMonitor, snapEscMonitor;
 const char *windowBundle(pid_t pid) {
     id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t, pid);
     return MSG(const char *, GET(running, "bundleIdentifier"), "UTF8String");
+}
+static void removeSnapEscMonitor(void) {
+    if (snapEscMonitor)
+        ONE(void, CLS("NSEvent"), "removeMonitor:", id, snapEscMonitor);
+    snapEscMonitor = NULL;
+}
+static void handleSnapFeedback(bool firstShow, bool haptic) {
+    if (!firstShow && !haptic) {
+        removeSnapEscMonitor();
+        return;
+    }
+    if (firstShow && borderPanel && snapAreas.animate && uiMotionEnabled())
+        uiReveal(GET(borderPanel, "contentView"), .12);
+    if (haptic && snapAreas.haptics) {
+        id performer = GET(CLS("NSHapticFeedbackManager"), "defaultPerformer");
+        if (performer)
+            ((void (*)(id, SEL, long, long))objc_msgSend)(
+                performer, sel_registerName("performFeedbackPattern:performanceTime:"), 0L, 0L);
+    }
+    if (!snapEscMonitor)
+        snapEscMonitor = ((id (*)(id, SEL, unsigned long long, void (^)(id)))objc_msgSend)(
+            (id)CLS("NSEvent"), sel_registerName("addGlobalMonitorForEventsMatchingMask:handler:"), 1ULL << 10,
+            ^(id event) {
+              if (MSG(unsigned short, event, "keyCode") == kVK_Escape)
+                  cancelSnapDrag();
+            });
+}
+static unsigned cgEventModifiers(CGEventFlags flags) {
+    return (flags & kCGEventFlagMaskCommand ? cmdKey : 0) | (flags & kCGEventFlagMaskAlternate ? optionKey : 0) |
+           (flags & kCGEventFlagMaskControl ? controlKey : 0) | (flags & kCGEventFlagMaskShift ? shiftKey : 0);
 }
 void updateTileOverlay(CGRect frame, bool preview) {
     if ((!preview && !cfg.borderWidth) || sessionLocked || quitting || CGRectIsEmpty(frame)) {
@@ -26,23 +56,28 @@ void updateTileOverlay(CGRect frame, bool preview) {
         ONE(void, GET(borderPanel, "contentView"), "setWantsLayer:", BOOL, YES);
     }
     id layer = GET(GET(borderPanel, "contentView"), "layer");
-    ONE(void, layer, "setCornerRadius:", double, 11);
+    ONE(void, layer, "setCornerRadius:", double, 12);
+    bool contrast = MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldIncreaseContrast");
     id accent = GET(CLS("NSColor"), "controlAccentColor");
-    id fill = ONE(id, accent, "colorWithAlphaComponent:", double, preview ? .18 : 0);
+    id fill = ONE(id, accent, "colorWithAlphaComponent:", double, preview ? (contrast ? .36 : .24) : 0);
     ONE(void, layer, "setBackgroundColor:", CGColorRef, MSG(CGColorRef, fill, "CGColor"));
-    ONE(void, layer, "setBorderWidth:", double, preview ? 2 : cfg.borderWidth);
-    ONE(void, layer, "setBorderColor:", CGColorRef, MSG(CGColorRef, accent, "CGColor"));
+    ONE(void, layer, "setBorderWidth:", double, preview ? (contrast ? 2.5 : 1.5) : cfg.borderWidth);
+    ONE(void, layer, "setBorderColor:", CGColorRef,
+        MSG(CGColorRef, ONE(id, accent, "colorWithAlphaComponent:", double, preview ? .85 : 1.), "CGColor"));
     ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"), frame, YES);
     MSG(void, borderPanel, "orderFrontRegardless");
 }
 static void updatePointerMonitor(void) {
     cancelSnapDrag();
+    removeSnapEscMonitor();
     if (managementDisabled && !snappingEnabled) {
+        snapFeedback = NULL;
         if (tileMonitor)
             ONE(void, CLS("NSEvent"), "removeMonitor:", id, tileMonitor);
         tileMonitor = NULL;
         return;
     }
+    snapFeedback = handleSnapFeedback;
     if (tileMonitor)
         return;
     uint64_t generation = windowGeneration;
@@ -54,7 +89,8 @@ static void updatePointerMonitor(void) {
               return;
           CGEventType type = CGEventGetType(cg);
           CGPoint point = CGEventGetLocation(cg);
-          if (snappingEnabled && !captureRunning() && snapPointer(type, point))
+          if (snappingEnabled && !captureRunning() &&
+              snapPointerWithMods(type, point, cgEventModifiers(CGEventGetFlags(cg))))
               return;
           if (!managementDisabled)
               tilePointer(type, point);
@@ -67,6 +103,8 @@ static void startTileMonitor(void) {
 }
 static void stopTileMonitor(void) {
     cancelSnapDrag();
+    removeSnapEscMonitor();
+    snapFeedback = NULL;
     showWindowMap(NULL, 0);
     windowMap.waiting = false;
     scrollMap = NULL;

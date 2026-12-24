@@ -583,6 +583,7 @@ static void libraryChanged(id self, SEL cmd, id notification) {
                 MSG(long, GET(library.chrome.searchField, "stringValue"), "length"));
 }
 static void showLibrary(id draft, long editing) {
+    closeSnapAreas();
     closeLibrary();
     Class cls = CLS("OrbitSavedActions");
     if (!cls) {

@@ -28,6 +28,7 @@ static void stop(void) {
         return;
     quitting = true;
     forgetLayoutSession();
+    closeSnapAreas();
     clearSavedKeys();
     stopClipboard();
     clipClosePanel(false);
@@ -124,6 +125,7 @@ static bool updateSessionHold(unsigned reason, bool held) {
         suspendWindowChecks(sessionLocked);
     if (sessionLocked) {
         forgetLayoutSession();
+        closeSnapAreas();
         cancelSnapDrag();
         hideWindowMap();
     }
@@ -243,8 +245,10 @@ static void snappingPermissionError(void) {
 static void setSnapping(bool enabled) {
     if ((enabled && !managementDisabled) || enabled == snappingEnabled)
         return;
-    if (!enabled)
+    if (!enabled) {
         forgetLayoutSession();
+        closeSnapAreas();
+    }
     snappingEnabled = enabled;
     if (!enabled)
         resetSnapping();

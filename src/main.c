@@ -20,6 +20,7 @@ static char path[PATH_MAX];
 static bool useStarter, managementDisabled, snappingEnabled;
 static id preferences;
 static void closeLibrary(void);
+static void closeSnapAreas(void);
 static bool recordingLayoutKey(void);
 static void snappingPermissionError(void);
 static void toggleManagement(id, SEL, id);
@@ -144,6 +145,7 @@ static void captureAction(id self, SEL action, id sender) {
     }
     dismissHUD();
     closeLibrary();
+    closeSnapAreas();
     taskClose();
     switcherClosePanel(false);
     clipClosePanel(false);

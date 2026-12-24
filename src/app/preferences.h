@@ -1,9 +1,62 @@
 #pragma once
 
+static void loadSnapAreasPreferences(void) {
+    snapAreasDefaults(&snapAreas);
+    id saved = ONE(id, preferences, "dictionaryForKey:", id, STR("SnapAreasV1"));
+    if (!saved)
+        return;
+    if (field(saved, "enabled"))
+        snapAreas.enabled = integerField(saved, "enabled") != 0;
+    if (field(saved, "haptics"))
+        snapAreas.haptics = integerField(saved, "haptics") != 0;
+    if (field(saved, "animate"))
+        snapAreas.animate = integerField(saved, "animate") != 0;
+    long dist = integerField(saved, "distance");
+    if (dist == 6 || dist == 12 || dist == 24)
+        snapAreas.distance = (int)dist;
+    long mod = integerField(saved, "modifier");
+    if (mod == 0 || mod == shiftKey || mod == optionKey || mod == controlKey || mod == cmdKey)
+        snapAreas.modifier = (unsigned)mod;
+    id acts = field(saved, "actions");
+    for (int i = 0; i < SnapZoneCount && i < countOf(acts); i++) {
+        long a = MSG(long, at(acts, i), "longValue");
+        if (a >= 0 && a < SnapActCount)
+            snapAreas.actions[i] = (uint8_t)a;
+    }
+    id rects = field(saved, "custom");
+    for (int i = 0; i < SnapZoneCount && i < countOf(rects); i++) {
+        CGRect r = CGRectZero;
+        if (CGRectMakeWithDictionaryRepresentation((CFDictionaryRef)at(rects, i), &r) && r.size.width > 0 &&
+            r.size.height > 0)
+            snapAreas.custom[i] = snapActionRatio(SnapActCustom, r);
+    }
+}
+
+static void saveSnapAreasPreferences(void) {
+    id dict = GET(CLS("NSMutableDictionary"), "dictionary");
+    put(dict, "enabled", num(snapAreas.enabled));
+    put(dict, "haptics", num(snapAreas.haptics));
+    put(dict, "animate", num(snapAreas.animate));
+    put(dict, "distance", num(snapAreas.distance));
+    put(dict, "modifier", num(snapAreas.modifier));
+    id acts = GET(CLS("NSMutableArray"), "array");
+    id rects = GET(CLS("NSMutableArray"), "array");
+    for (int i = 0; i < SnapZoneCount; i++) {
+        ONE(void, acts, "addObject:", id, num(snapAreas.actions[i]));
+        CFDictionaryRef rep = CGRectCreateDictionaryRepresentation(snapAreas.custom[i]);
+        ONE(void, rects, "addObject:", id, (id)rep);
+        CFRelease(rep);
+    }
+    put(dict, "actions", acts);
+    put(dict, "custom", rects);
+    put(preferences, "SnapAreasV1", dict);
+}
+
 static void loadWindowPreferences(void) {
     managementDisabled = ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWindowManagement"));
     // Legacy dual-enabled installations retain automatic workspaces.
     snappingEnabled = managementDisabled && ONE(BOOL, preferences, "boolForKey:", id, STR("WindowSnapping"));
+    loadSnapAreasPreferences();
 }
 
 static void loadPanelPreferences(void) {

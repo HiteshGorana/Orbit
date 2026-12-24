@@ -67,11 +67,56 @@ typedef enum {
     ManualNextDisplay,
     ManualCount
 } ManualAction;
+typedef enum {
+    SnapTopLeft,
+    SnapTop,
+    SnapTopRight,
+    SnapLeft,
+    SnapRight,
+    SnapBottomLeft,
+    SnapBottom,
+    SnapBottomRight,
+    SnapZoneCount
+} SnapZone;
+typedef enum {
+    SnapActNone,
+    SnapActLeftHalf,
+    SnapActRightHalf,
+    SnapActTopHalf,
+    SnapActBottomHalf,
+    SnapActTopLeft,
+    SnapActTopRight,
+    SnapActBottomLeft,
+    SnapActBottomRight,
+    SnapActLeftThird,
+    SnapActCenterThird,
+    SnapActRightThird,
+    SnapActLeftTwoThirds,
+    SnapActRightTwoThirds,
+    SnapActMaximize,
+    SnapActCenter,
+    SnapActCustom,
+    SnapActCount
+} SnapAction;
+typedef struct {
+    bool enabled, haptics, animate;
+    int distance;
+    unsigned modifier;
+    uint8_t actions[SnapZoneCount];
+    CGRect custom[SnapZoneCount];
+} SnapAreasConfig;
+extern SnapAreasConfig snapAreas;
+extern void (*snapFeedback)(bool show, bool haptic);
+void snapAreasDefaults(SnapAreasConfig *out);
+CGRect snapActionRatio(SnapAction action, CGRect custom);
+CGRect snapActionFrame(SnapAction action, CGRect actual, CGRect screen, CGRect custom);
+SnapZone snapZoneAt(CGPoint point, CGRect screen, int distance);
 bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title);
 bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect area);
 int displayForFrame(CGRect actual, const CGRect *list, int count);
 CGRect manualTarget(ManualAction action, CGRect r, CGRect screen);
 bool manualTile(ManualAction action);
+bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods);
 bool snapPointer(CGEventType type, CGPoint point);
 void cancelSnapDrag(void);
 void resetSnapping(void);
