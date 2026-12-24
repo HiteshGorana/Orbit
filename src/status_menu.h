@@ -557,6 +557,7 @@ static void menu(void) {
     listenNotification(center, "NSApplicationDidChangeScreenParametersNotification", ^(id note) {
       (void)note;
       stopCaptureWorker();
+      updateLayoutDisplays(true);
       if (!managementDisabled)
           environmentChanged();
     });

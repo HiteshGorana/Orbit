@@ -111,7 +111,7 @@ void snapAreasDefaults(SnapAreasConfig *out);
 CGRect snapActionRatio(SnapAction action, CGRect custom);
 CGRect snapActionFrame(SnapAction action, CGRect actual, CGRect screen, CGRect custom);
 SnapZone snapZoneAt(CGPoint point, CGRect screen, int distance);
-bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title);
+bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title, bool *minimized);
 bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect area);
 int displayForFrame(CGRect actual, const CGRect *list, int count);
 CGRect manualTarget(ManualAction action, CGRect r, CGRect screen);

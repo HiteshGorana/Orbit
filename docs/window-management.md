@@ -41,16 +41,36 @@ modifier key and **Reset to Defaults**. All settings persist automatically.
 
 ## Saved layouts
 
-In Window Snapping mode, arrange your windows and choose **Save Current Layout…**.
-Name the arrangement, click a position to change it, or choose **Record Shortcut** and
-press a modified key. Press Return to save or Escape to cancel. The **…** menu controls
-which windows to include, target displays, custom percentages, launching missing apps,
-raising windows and replacing the arrangement with the current one.
+In **Window Snapping**, open **Saved Layouts…** and search by layout or app name.
+Use ↑/↓ to select, Space to preview without moving windows and Return or a double
+click to apply once. Use **… → Undo Last Layout** or ⌘Z to restore surviving windows’
+frames, re-minimize restored windows and unhide apps hidden by the last layout.
+Undo does not quit launched apps or reconstruct front-to-back order.
 
-Open **Saved Layouts…** and search or use the arrow keys. Space previews the geometry.
-Return or a double click applies the layout once. Use **… → Undo Last Layout** or
-⌘Z in the picker to undo the last application in this session. Edit with ⌘E, duplicate
-with ⌘D and delete with ⌘Delete. Duplicates have no shortcut. ⌘N starts another capture.
+Choose **+** to capture the visible desktop (⌘N) or start a custom layout.
+**Add App** picks an installed application. Click an app row to choose a position,
+enter percentages measured from the top left, select a display, set a window title,
+exclude or remove the row, or add another window for the same app. Center uses
+two thirds of the usable width and height. **Update from Desktop** replaces the rows
+with visible windows and keeps the layout name, shortcut, trigger and options.
+Record a modified shortcut and press Return to save. Escape cancels recording or
+closes the editor. Changes persist in local preferences when saved.
+
+Use ⌘E to edit or **…** to rename, duplicate (⌘D), import, export or delete (⌘Delete).
+Exported property lists can contain document titles. Imports open for review.
+Duplicates and imports start in Manual with no shortcut.
+
+**Apply when** defaults to Manual. Choose display connection, disconnection, wake,
+application open or Orbit launch to apply once on that event. Application opens
+matches any included app. The first matching layout in picker order wins. A newer
+trigger supersedes pending work. Leaving Window Snapping cancels pending work.
+No layout automation runs in Automatic Tiling or Off.
+
+Expand **More Options** to launch missing apps, restore minimized windows, bring
+matches forward, hide unrelated apps, apply to all matching windows or require
+exact titles where provided. Extra matching windows use the first eligible row.
+By default Orbit remembers each display. Turn this off to keep windows on their
+current displays. Positions scale with the usable area in either case.
 
 Orbit stores application identifiers, window titles and geometry in local preferences.
 It captures visible standard windows and skips minimized and fullscreen windows. It first

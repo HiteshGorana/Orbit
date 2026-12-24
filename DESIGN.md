@@ -220,14 +220,16 @@ More. Use muted, struck-through text and a relative completion date for finished
 ## Saved Layouts
 
 [Saved Layouts](src/app/saved_layouts.h) reuses the shared OrbitPanel glass, mark,
-search field and footer. The Save panel is 324 points wide with 32 point app rows
-(22 point native icons, 14 point names, 13 point right-aligned position triggers), a
-header ellipsis for advanced options, Record Shortcut on the bottom left and a native
-blue Save button on the bottom right in a 42 point footer. The picker is 350 points
+search field and footer. The editor is 350 points wide with 32 point app rows,
+22 point native icons, 14 point names and 13 point right-aligned position triggers.
+Use the native position menu with geometry diagrams, Add App, the shortcut recorder
+and the Snap Areas native dropdown and switches. More Options starts collapsed.
+Keep Update from Desktop, shortcut options and Save in the 42 point footer.
+The picker is 350 points
 wide with 40 point rows (up to eight visible with vertical scrolling), dynamic 48 × 26
 1 point outlined geometry diagrams, right-aligned shortcuts, a radius 7 translucent
 blue selection highlight (`orbitPanelBlue(.26)`), inline 182 point Space preview and a
-34 point footer with Apply, Preview and More.
+34 point footer with Apply, Preview, Edit and More.
 
 ## Snap Areas
 

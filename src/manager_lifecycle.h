@@ -151,6 +151,8 @@ static void listenSession(id center, const char *begin, const char *end, unsigne
           environmentChanged();
       if (wakePending && !sessionLocked && !quitting) {
           wakePending = false;
+          if (layoutsActive())
+              scheduleLayout(LayoutWake, NULL);
           if (!managementDisabled)
               scheduleWakeRefresh(^{
                 desktopChanged();
@@ -250,6 +252,7 @@ static void setSnapping(bool enabled) {
         closeSnapAreas();
     }
     snappingEnabled = enabled;
+    updateLayoutDisplays(false);
     if (!enabled)
         resetSnapping();
     updatePointerMonitor();
@@ -414,6 +417,15 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     trapSignal(SIGTERM);
     trapSignal(SIGINT);
     id center = GET(workspace, "notificationCenter");
+    updateLayoutDisplays(false);
+    scheduleLayout(LayoutStartup, NULL);
+    listenNotification(center, "NSWorkspaceDidLaunchApplicationNotification", ^(id note) {
+      if (!layoutsActive())
+          return;
+      id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
+      if (!MSG(long, running, "activationPolicy") && GET(running, "bundleIdentifier"))
+          scheduleLayout(LayoutOpened, GET(running, "bundleIdentifier"));
+    });
     listenNotification(center, "NSWorkspaceActiveSpaceDidChangeNotification", ^(id note) {
       (void)note;
       stopCaptureWorker();

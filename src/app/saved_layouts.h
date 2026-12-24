@@ -12,11 +12,20 @@ enum {
     SavedDuplicate,
     SavedDelete,
     SavedUndo,
-    SavedLaunch,
-    SavedRaise,
     SavedRefresh,
     SavedCustom,
     SavedClearKey,
+    SavedCreate,
+    SavedBlank,
+    SavedAdd,
+    SavedRemove,
+    SavedAnother,
+    SavedTitle,
+    SavedImport,
+    SavedExport,
+    SavedExpand,
+    SavedTrigger,
+    SavedOption = 50,
     SavedPosition = 100,
     SavedDisplay = 200,
     SavedInclude = 1000
@@ -25,7 +34,7 @@ static struct {
     OrbitPanel chrome;
     id target, scroll, monitor, outside, draft, indices, primary, secondary, extra;
     long selected, editing;
-    bool recording, preview;
+    bool recording, preview, expanded;
     double top;
 } library;
 static void showLibrary(id draft, long editing);
@@ -57,6 +66,10 @@ static void forgetLayoutSession(void) {
     closeLibrary();
     MSG(void, undoRows, "release");
     undoRows = NULL;
+    MSG(void, hiddenByLayout, "release");
+    hiddenByLayout = NULL;
+    MSG(void, launchingBundles, "release");
+    launchingBundles = NULL;
 }
 static long libraryIndex(void) {
     id index = at(library.indices, library.selected);
@@ -66,6 +79,7 @@ static id librarySelection(void) {
     return library.draft ? at(field(library.draft, "windows"), library.selected) : at(layoutLibrary(), libraryIndex());
 }
 static void storeLibrary(id layouts) {
+    ++applyGeneration;
     put(preferences, "SavedLayoutsV1", layouts);
     bindSavedKeys();
 }
@@ -82,15 +96,17 @@ static id shortcutString(id layout) {
 static const struct {
     ManualAction action;
     const char *name;
-} layoutPositions[] = {
-    {ManualLeft, "Left Half"},           {ManualRight, "Right Half"},         {ManualTop, "Top Half"},
-    {ManualBottom, "Bottom Half"},       {ManualTopLeft, "Top Left"},         {ManualTopRight, "Top Right"},
-    {ManualBottomLeft, "Bottom Left"},   {ManualBottomRight, "Bottom Right"}, {ManualLeftThird, "Left Third"},
-    {ManualMiddleThird, "Middle Third"}, {ManualRightThird, "Right Third"},   {ManualMaximize, "Maximize"}};
+} layoutPositions[] = {{ManualLeft, "Left Half"},         {ManualRight, "Right Half"},
+                       {ManualTop, "Top Half"},           {ManualBottom, "Bottom Half"},
+                       {ManualTopLeft, "Top Left"},       {ManualTopRight, "Top Right"},
+                       {ManualBottomLeft, "Bottom Left"}, {ManualBottomRight, "Bottom Right"},
+                       {ManualLeftThird, "Left Third"},   {ManualMiddleThird, "Middle Third"},
+                       {ManualRightThird, "Right Third"}, {ManualMaximize, "Maximize"},
+                       {ManualCenter, "Center"}};
 enum { PositionCount = sizeof layoutPositions / sizeof *layoutPositions };
 static CGRect positionRatio(int i) {
     CGRect area = CGRectMake(0, 0, 1200, 1200);
-    return relativeFrame(manualTarget(layoutPositions[i].action, area, area), area);
+    return relativeFrame(manualTarget(layoutPositions[i].action, CGRectMake(0, 0, 800, 800), area), area);
 }
 static id positionName(id row) {
     if (integerField(row, "excluded"))
@@ -177,6 +193,73 @@ static void libraryImage(id parent, id image, CGRect box) {
     ONE(void, view, "setFrame:", CGRect, box);
     ONE(void, parent, "addSubview:", id, view);
 }
+static const char *triggerNames[LayoutTriggerCount] = {"Manual",          "Display connected", "Display disconnected",
+                                                       "Wake from sleep", "Application opens", "Orbit launches"};
+static const struct {
+    const char *key, *label;
+} layoutOptions[] = {{"launch", "Launch missing applications"},
+                     {"restore", "Restore minimized windows"},
+                     {"raise", "Bring matching windows to front"},
+                     {"hide", "Hide unrelated applications"},
+                     {"all", "Apply to all matching windows"},
+                     {"titles", "Match specific window titles"},
+                     {"currentScreen", "Remember displays and scale to fit"}};
+enum { OptionCount = sizeof layoutOptions / sizeof *layoutOptions };
+static bool layoutSearch(id layout, id query) {
+    if (!MSG(long, query, "length") ||
+        ONE(BOOL, field(layout, "name"), "localizedCaseInsensitiveContainsString:", id, query))
+        return true;
+    id rows = field(layout, "windows");
+    for (long i = 0; i < countOf(rows); i++)
+        if (!integerField(at(rows, i), "excluded") &&
+            ONE(BOOL, field(at(rows, i), "name"), "localizedCaseInsensitiveContainsString:", id, query))
+            return true;
+    return false;
+}
+static void editorControls(id view, double width, double base) {
+    id draft = library.draft;
+    id add = libraryButton(view, "＋  Add App", SavedAdd, CGRectMake(12, base - 30, 92, 28));
+    ONE(void, add, "setContentTintColor:", id, GET(CLS("NSColor"), "systemBlueColor"));
+    uiDivider(view, CGRectMake(16, base - 35, width - 32, 1));
+    panelLabel(view, STR("Shortcut"), CGRectMake(18, base - 65, 105, 20), uiInkColor(.95), 13);
+    library.secondary = libraryButton(view, "", SavedRecord, CGRectMake(width - 183, base - 67, 166, 26));
+    ONE(void, library.secondary, "setBordered:", BOOL, YES);
+    panelLabel(view, STR("Apply when"), CGRectMake(18, base - 97, 110, 20), uiInkColor(.95), 13);
+    id popup = ((id (*)(id, SEL, CGRect, BOOL))objc_msgSend)(GET(CLS("NSPopUpButton"), "alloc"),
+                                                             sel_registerName("initWithFrame:pullsDown:"),
+                                                             CGRectMake(width - 186, base - 99, 172, 26), NO);
+    for (int i = 0; i < LayoutTriggerCount; i++)
+        ONE(void, popup, "addItemWithTitle:", id, STR(triggerNames[i]));
+    ONE(void, popup, "selectItemAtIndex:", long, integerField(draft, "trigger"));
+    ONE(void, popup, "setTarget:", id, library.target);
+    ONE(void, popup, "setAction:", SEL, sel_registerName("libraryClick:"));
+    ONE(void, popup, "setTag:", long, SavedTrigger);
+    ONE(void, popup, "setAccessibilityLabel:", id, STR("Apply when"));
+    ONE(void, view, "addSubview:", id, popup);
+    MSG(void, popup, "release");
+    uiDivider(view, CGRectMake(16, base - 106, width - 32, 1));
+    id more = libraryButton(view, library.expanded ? "⌄   More Options" : "›   More Options", SavedExpand,
+                            CGRectMake(18, base - 138, 152, 28));
+    ONE(void, more, "setAlignment:", long, 0);
+    if (!library.expanded)
+        return;
+    for (int i = 0; i < OptionCount; i++) {
+        double y = base - 166 - 29 * i;
+        const char *key = layoutOptions[i].key;
+        bool on = i == 2 ? layoutRaises(draft) : integerField(draft, key);
+        panelLabel(view, STR(layoutOptions[i].label), CGRectMake(18, y, 265, 20), uiInkColor(.95), 13);
+        id toggle = GET(CLS("NSSwitch"), "new");
+        ONE(void, toggle, "setControlSize:", long, 1);
+        ONE(void, toggle, "setFrame:", CGRect, CGRectMake(width - 56, y, 38, 22));
+        ONE(void, toggle, "setState:", long, i == OptionCount - 1 ? !on : on);
+        ONE(void, toggle, "setTag:", long, SavedOption + i);
+        ONE(void, toggle, "setTarget:", id, library.target);
+        ONE(void, toggle, "setAction:", SEL, sel_registerName("libraryClick:"));
+        ONE(void, toggle, "setAccessibilityLabel:", id, STR(layoutOptions[i].label));
+        ONE(void, view, "addSubview:", id, toggle);
+        MSG(void, toggle, "release");
+    }
+}
 static void refreshLibrary(void) {
     OrbitPanel p = library.chrome;
     bool edit = library.draft != NULL;
@@ -184,8 +267,7 @@ static void refreshLibrary(void) {
     id query = GET(p.searchField, "stringValue");
     MSG(void, library.indices, "removeAllObjects");
     for (long i = 0; i < countOf(rows); i++)
-        if (edit || !MSG(long, query, "length") ||
-            ONE(BOOL, field(at(rows, i), "name"), "localizedCaseInsensitiveContainsString:", id, query))
+        if (edit || layoutSearch(at(rows, i), query))
             ONE(void, library.indices, "addObject:", id, num(i));
     long count = countOf(library.indices);
     if (library.selected >= count)
@@ -194,12 +276,16 @@ static void refreshLibrary(void) {
         library.selected = 0;
     if (!count)
         library.preview = false;
-    double width = edit ? 324 : 350, rowH = edit ? 32 : 40;
+    double width = 350, rowH = edit ? 32 : 40;
     double full = library.preview ? 202 : fmax(count, 1) * rowH + 8;
-    double listH = fmin(full, 8 * rowH + 8), foot = edit ? 42 : 34, h = SwHeaderH + listH + foot;
+    double base = edit ? 142 + (library.expanded ? OptionCount * 29 : 0) : 0;
+    full += base;
+    double listH = fmin(full, 8 * rowH + 8 + base), foot = edit ? 42 : 34, h = SwHeaderH + listH + foot;
     CGRect area = rect(GET(CLS("NSScreen"), "mainScreen"), "visibleFrame");
+    listH = fmin(listH, area.size.height - SwHeaderH - foot - 16);
+    h = SwHeaderH + listH + foot;
     if (!library.top)
-        library.top = round(CGRectGetMidY(area) + area.size.height * .06 + h / 2);
+        library.top = fmin(CGRectGetMaxY(area) - 8, round(CGRectGetMidY(area) + area.size.height * .06 + h / 2));
     CGRect box = CGRectMake(round(CGRectGetMidX(area) - width / 2), fmax(area.origin.y + 8, library.top - h), width, h);
     ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(p.panel, sel_registerName("setFrame:display:"), box, NO);
     layoutOrbitWidth(p, h - SwHeaderH - SwFootH, width);
@@ -210,6 +296,7 @@ static void refreshLibrary(void) {
     ONE(void, p.listView, "setFrame:", CGRect, CGRectMake(0, 0, width, full));
     ONE(void, p.listView, "setSubviews:", id, GET(CLS("NSArray"), "array"));
     if (edit) {
+        editorControls(p.listView, width, base);
         ONE(void, library.primary, "setEnabled:", BOOL, MSG(long, query, "length") && count && !library.recording);
         id label = library.recording                     ? STR("Press shortcut…")
                    : integerField(library.draft, "mods") ? shortcutString(library.draft)
@@ -226,7 +313,7 @@ static void refreshLibrary(void) {
                    STR(edit                         ? "No available windows"
                        : MSG(long, query, "length") ? "No matching layouts"
                                                     : "No saved layouts"),
-                   CGRectMake(16, 11, width - 32, 20), uiInkColor(.65), 13);
+                   CGRectMake(16, base + 11, width - 32, 20), uiInkColor(.65), 13);
     if (library.preview) {
         libraryImage(p.listView, diagram(field(librarySelection(), "windows"), CGSizeMake(width - 32, 182), true),
                      CGRectMake(16, 10, width - 32, 182));
@@ -263,6 +350,8 @@ static void refreshLibrary(void) {
                                   CGRectMake(width - (edit ? 151 : 118), (rowH - 24) / 2, edit ? 121 : 88, 20),
                                   uiInkColor(edit ? .7 : .88), 13);
             ONE(void, label, "setAlignment:", long, 2);
+            if (edit)
+                panelLabel(bg, STR("›"), CGRectMake(width - 30, 5, 12, 20), uiInkColor(.7), 14);
             id hit = libraryButton(p.listView, "", -i - 1, frame);
             ONE(void, hit, "setTransparent:", BOOL, YES);
             ONE(void, hit, "setAccessibilityLabel:", id,
@@ -272,8 +361,11 @@ static void refreshLibrary(void) {
             if (field(row, "title"))
                 ONE(void, hit, "setToolTip:", id, field(row, "title"));
         }
-    ONE(BOOL, p.listView, "scrollRectToVisible:", CGRect,
-        CGRectMake(0, library.preview ? 0 : full - 4 - (library.selected + 1) * rowH, width, rowH));
+    if (!edit || !library.expanded)
+        ONE(BOOL, p.listView, "scrollRectToVisible:", CGRect,
+            CGRectMake(0, library.preview ? 0 : full - 4 - (library.selected + 1) * rowH, width, rowH));
+    else
+        ONE(BOOL, p.listView, "scrollRectToVisible:", CGRect, CGRectMake(0, 0, width, base));
     refreshOrbitPanel(p);
 }
 static id libraryOption(id menu, const char *name, long tag, bool checked) {
@@ -287,59 +379,48 @@ static id librarySubmenu(id menu, const char *title) {
     ONE(void, menuEntry(menu, NULL, title, NULL), "setSubmenu:", id, sub);
     return sub;
 }
-static void libraryPopup(bool positions) {
+static id libraryMenu(long action) {
     id menu = GET(GET(CLS("NSMenu"), "new"), "autorelease");
     id row = librarySelection();
-    if (positions) {
-        for (int i = 0; i < PositionCount; i++)
-            libraryOption(menu, layoutPositions[i].name, SavedPosition + i,
-                          ONE(BOOL, positionName(row), "isEqual:", id, STR(layoutPositions[i].name)));
+    if (action == SavedCreate) {
+        libraryOption(menu, "Capture Current Desktop", SavedNew, false);
+        libraryOption(menu, "Create Custom Layout…", SavedBlank, false);
+    } else if (action == SavedPosition) {
+        for (int i = 0; i < PositionCount; i++) {
+            id item = libraryOption(menu, layoutPositions[i].name, SavedPosition + i,
+                                    ONE(BOOL, positionName(row), "isEqual:", id, STR(layoutPositions[i].name)));
+            id sample = mutableLayoutCopy(row);
+            put(sample, "excluded", NULL);
+            setLayoutRect(sample, positionRatio(i));
+            ONE(void, item, "setImage:", id,
+                diagram(ONE(id, CLS("NSArray"), "arrayWithObject:", id, sample), CGSizeMake(30, 18), false));
+        }
         libraryOption(menu, "Custom Dimensions and Position…", SavedCustom, false);
+        id displays = librarySubmenu(menu, "Target Display"), list = GET(CLS("NSScreen"), "screens");
+        for (int j = 0; j < countOf(list) && j < SPACES; j++)
+            libraryOption(displays, MSG(const char *, GET(at(list, j), "localizedName"), "UTF8String"),
+                          SavedDisplay + j, ONE(BOOL, field(row, "display"), "isEqual:", id, screenIdentifier(j)));
+        libraryOption(menu, "Window Title…", SavedTitle, false);
+        libraryOption(menu, "Include Window", SavedInclude + library.selected, !integerField(row, "excluded"));
+        libraryOption(menu, "Add Another Window", SavedAnother, false);
+        libraryOption(menu, "Remove Window", SavedRemove, false);
     } else if (library.draft) {
-        libraryOption(menu, "Launch Missing Applications", SavedLaunch, integerField(library.draft, "launch"));
-        libraryOption(menu, "Bring Windows to Front", SavedRaise, layoutRaises(library.draft));
-        id include = librarySubmenu(menu, "Include Windows");
-        id rows = field(library.draft, "windows");
-        for (long i = 0; i < countOf(rows); i++) {
-            id win = at(rows, i);
-            id name = field(win, "name");
-            if (MSG(long, field(win, "title"), "length"))
-                name = ONE(id, name, "stringByAppendingString:", id,
-                           ONE(id, STR(" — "), "stringByAppendingString:", id, field(win, "title")));
-            libraryOption(include, MSG(const char *, name, "UTF8String"), SavedInclude + i,
-                          !integerField(win, "excluded"));
-        }
-        if (row) {
-            id positionsMenu = librarySubmenu(menu, "Position Window");
-            id screensList = GET(CLS("NSScreen"), "screens");
-            for (long i = 0; i < countOf(rows); i++) {
-                id win = at(rows, i);
-                char title[256];
-                snprintf(title, sizeof title, "%ld. %s", i + 1, MSG(const char *, field(win, "name"), "UTF8String"));
-                id sub = librarySubmenu(positionsMenu, title);
-                id displays = librarySubmenu(sub, "Target Display");
-                for (int j = 0; j < countOf(screensList) && j < SPACES; j++) {
-                    id entry = libraryOption(
-                        displays, MSG(const char *, GET(at(screensList, j), "localizedName"), "UTF8String"),
-                        SavedDisplay + j, ONE(BOOL, field(win, "display"), "isEqual:", id, screenIdentifier(j)));
-                    ONE(void, entry, "setRepresentedObject:", id, num(i));
-                }
-                id custom = libraryOption(sub, "Custom Dimensions and Position…", SavedCustom, false);
-                ONE(void, custom, "setRepresentedObject:", id, num(i));
-            }
-        }
-        if (integerField(library.draft, "mods"))
-            libraryOption(menu, "Remove Shortcut", SavedClearKey, false);
-        libraryOption(menu, "Update from Current Arrangement", SavedRefresh, false);
+        libraryOption(menu, "Remove Shortcut", SavedClearKey, false);
     } else {
         if (row) {
-            libraryOption(menu, "Edit…", SavedEdit, false);
+            libraryOption(menu, "Rename…", SavedEdit, false);
             libraryOption(menu, "Duplicate", SavedDuplicate, false);
+            libraryOption(menu, "Export…", SavedExport, false);
             libraryOption(menu, "Delete", SavedDelete, false);
         }
+        libraryOption(menu, "Import…", SavedImport, false);
         ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
         ONE(void, libraryOption(menu, "Undo Last Layout", SavedUndo, false), "setEnabled:", BOOL, undoRows != NULL);
     }
+    return menu;
+}
+static void libraryPopup(long action) {
+    id menu = libraryMenu(action);
     ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(menu,
                                                        sel_registerName("popUpMenuPositioningItem:atLocation:inView:"),
                                                        NULL, MSG(CGPoint, CLS("NSEvent"), "mouseLocation"), NULL);
@@ -376,20 +457,157 @@ static void customPosition(id row) {
     else
         MSG(void, CLS("NSSound"), "beep");
 }
+static id chooseLayoutFile(bool save, bool application) {
+    id panel = save ? GET(CLS("NSSavePanel"), "savePanel") : GET(CLS("NSOpenPanel"), "openPanel");
+    ONE(void, panel, "setAllowedFileTypes:", id,
+        ONE(id, CLS("NSArray"), "arrayWithObject:", id, STR(application ? "app" : "plist")));
+    if (application)
+        ONE(void, panel, "setDirectoryURL:", id, ONE(id, CLS("NSURL"), "fileURLWithPath:", id, STR("/Applications")));
+    if (save)
+        ONE(void, panel, "setNameFieldStringValue:", id, STR("Layout.plist"));
+    ONE(void, panel, "setLevel:", long, MSG(long, library.chrome.panel, "level") + 1);
+    return MSG(long, panel, "runModal") == 1 && library.chrome.panel ? GET(panel, "URL") : NULL;
+}
+static bool layoutString(id value) {
+    return ONE(BOOL, value, "isKindOfClass:", Class, CLS("NSString")) && MSG(long, value, "length") > 0;
+}
+// Accept only known property-list fields. Never import event subscriptions or hotkeys.
+static id importLayout(id source) {
+    if (!ONE(BOOL, source, "isKindOfClass:", Class, CLS("NSDictionary")) || !layoutString(field(source, "name")))
+        return NULL;
+    id windows = field(source, "windows");
+    if (!ONE(BOOL, windows, "isKindOfClass:", Class, CLS("NSArray")) || !countOf(windows) || countOf(windows) > WINDOWS)
+        return NULL;
+    id draft = GET(CLS("NSMutableDictionary"), "dictionary"), rows = GET(CLS("NSMutableArray"), "array");
+    put(draft, "name", field(source, "name"));
+    put(draft, "windows", rows);
+    for (int i = 0; i < OptionCount; i++) {
+        const char *key = layoutOptions[i].key;
+        if (ONE(BOOL, field(source, key), "isKindOfClass:", Class, CLS("NSNumber")))
+            put(draft, key, num(integerField(source, key) != 0));
+    }
+    for (long i = 0; i < countOf(windows); i++) {
+        id win = at(windows, i);
+        if (!ONE(BOOL, win, "isKindOfClass:", Class, CLS("NSDictionary")) || !layoutString(field(win, "bundle")) ||
+            !layoutString(field(win, "name")) ||
+            !ONE(BOOL, field(win, "rect"), "isKindOfClass:", Class, CLS("NSDictionary")))
+            return NULL;
+        CGRect r = layoutRect(win);
+        if (!isfinite(r.origin.x) || !isfinite(r.origin.y) || !isfinite(r.size.width) || !isfinite(r.size.height) ||
+            r.size.width <= 0 || r.size.height <= 0)
+            return NULL;
+        id row = GET(CLS("NSMutableDictionary"), "dictionary");
+        put(row, "name", field(win, "name"));
+        put(row, "bundle", field(win, "bundle"));
+        put(row, "display", layoutString(field(win, "display")) ? field(win, "display") : screenIdentifier(0));
+        if (layoutString(field(win, "title")))
+            put(row, "title", field(win, "title"));
+        if (ONE(BOOL, field(win, "excluded"), "isKindOfClass:", Class, CLS("NSNumber")))
+            put(row, "excluded", num(integerField(win, "excluded") != 0));
+        setLayoutRect(row, r);
+        ONE(void, rows, "addObject:", id, row);
+    }
+    return draft;
+}
+static void addLayoutApp(id bundle, id name) {
+    if (!bundle || !name || !library.draft)
+        return;
+    id rows = field(library.draft, "windows"), row = GET(CLS("NSMutableDictionary"), "dictionary");
+    put(row, "bundle", bundle);
+    put(row, "name", name);
+    put(row, "display", screenIdentifier(0));
+    setLayoutRect(row, positionRatio(0));
+    library.selected = countOf(rows);
+    ONE(void, rows, "addObject:", id, row);
+}
+static void editLayoutTitle(id row) {
+    id alert = GET(GET(CLS("NSAlert"), "new"), "autorelease");
+    ONE(void, alert, "setMessageText:", id, STR("Match window title"));
+    ONE(void, alert, "setInformativeText:", id, STR("Enter an exact title or leave blank to match any window."));
+    id input =
+        ONE(id, CLS("NSTextField"), "textFieldWithString:", id, field(row, "title") ? field(row, "title") : STR(""));
+    ONE(void, input, "setFrame:", CGRect, CGRectMake(0, 0, 300, 24));
+    ONE(void, alert, "setAccessoryView:", id, input);
+    ONE(void, alert, "addButtonWithTitle:", id, STR("Done"));
+    ONE(void, alert, "addButtonWithTitle:", id, STR("Cancel"));
+    ONE(void, GET(alert, "window"), "setLevel:", long, MSG(long, library.chrome.panel, "level") + 1);
+    if (MSG(long, alert, "runModal") == 1000 && library.draft) {
+        put(row, "title", GET(input, "stringValue"));
+        if (MSG(long, field(row, "title"), "length"))
+            put(library.draft, "titles", num(1));
+    }
+}
 static void libraryAction(long tag) {
+    if (!layoutsActive())
+        return;
     id draft = library.draft, row = librarySelection();
     if (tag == SavedClose) {
         closeLibrary();
         return;
     }
-    if (tag == SavedNew || tag == SavedRefresh) {
+    if (tag == SavedCreate || tag == SavedMore) {
+        libraryPopup(tag);
+        return;
+    } else if (tag == SavedBlank) {
+        draft = GET(CLS("NSMutableDictionary"), "dictionary");
+        put(draft, "windows", GET(CLS("NSMutableArray"), "array"));
+        showLibrary(draft, -1);
+        return;
+    } else if (tag == SavedImport || tag == SavedExport) {
+        id url = chooseLayoutFile(tag == SavedExport, false);
+        if (!url)
+            return;
+        if (tag == SavedImport) {
+            id imported = importLayout(ONE(id, CLS("NSDictionary"), "dictionaryWithContentsOfURL:", id, url));
+            if (imported)
+                showLibrary(imported, -1);
+            else
+                MSG(void, CLS("NSSound"), "beep");
+        } else if (!((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(row, sel_registerName("writeToURL:atomically:"), url,
+                                                                YES))
+            MSG(void, CLS("NSSound"), "beep");
+        return;
+    } else if (tag == SavedAdd) {
+        id url = chooseLayoutFile(false, true);
+        if (!url)
+            return;
+        id bundle = ONE(id, CLS("NSBundle"), "bundleWithURL:", id, url);
+        addLayoutApp(GET(bundle, "bundleIdentifier"),
+                     GET(GET(url, "lastPathComponent"), "stringByDeletingPathExtension"));
+    } else if (tag == SavedExpand) {
+        library.expanded = !library.expanded;
+    } else if (tag >= SavedOption && tag < SavedOption + OptionCount) {
+        const char *key = layoutOptions[tag - SavedOption].key;
+        put(draft, key, num(!(tag == SavedOption + 2 ? layoutRaises(draft) : integerField(draft, key))));
+        return;
+    } else if (tag == SavedNew || tag == SavedRefresh) {
         if (!AXIsProcessTrusted()) {
             snappingPermissionError();
             return;
         }
         CGRect areas[SPACES];
         int total = screens(areas);
-        id rows = captureLayoutRows(NULL, NULL, areas, total, false);
+        id rows = captureLayoutRows(NULL, NULL, areas, total);
+        if (tag == SavedRefresh) {
+            if (!countOf(rows)) {
+                MSG(void, CLS("NSSound"), "beep");
+                return;
+            }
+            id old = field(draft, "windows");
+            for (long i = 0; i < countOf(rows); i++) {
+                id win = at(rows, i);
+                for (long j = 0; j < countOf(old); j++) {
+                    id prior = at(old, j);
+                    if (integerField(win, "pid") == integerField(prior, "pid") &&
+                        integerField(win, "window") == integerField(prior, "window")) {
+                        put(win, "excluded", field(prior, "excluded"));
+                        if (integerField(draft, "titles") && field(prior, "title"))
+                            put(win, "title", field(prior, "title"));
+                        break;
+                    }
+                }
+            }
+        }
         if (!draft) {
             draft = GET(CLS("NSMutableDictionary"), "dictionary");
             put(draft, "raise", num(1));
@@ -399,28 +617,28 @@ static void libraryAction(long tag) {
             showLibrary(draft, -1);
             return;
         }
-    } else if (tag == SavedMore) {
-        libraryPopup(false);
-        return;
     } else if (tag == SavedUndo && undoRows) {
         closeLibrary();
         ++applyGeneration;
-        restoreLayoutRows(undoRows, false, true);
+        restoreLayoutRows(NULL, undoRows, false, true);
         return;
     } else if (tag == SavedRecord)
         library.recording = !library.recording;
     else if (tag == SavedClearKey) {
+        library.recording = false;
         put(draft, "mods", NULL);
         put(draft, "key", NULL);
-    } else if (tag == SavedLaunch || tag == SavedRaise) {
-        const char *key = tag == SavedLaunch ? "launch" : "raise";
-        bool current = tag == SavedRaise ? layoutRaises(draft) : integerField(draft, key);
-        put(draft, key, num(!current));
     } else if (tag >= SavedInclude) {
         id win = at(field(draft, "windows"), tag - SavedInclude);
         put(win, "excluded", num(!integerField(win, "excluded")));
     } else if (!row)
         return;
+    else if (tag == SavedRemove)
+        ONE(void, field(draft, "windows"), "removeObjectAtIndex:", long, library.selected);
+    else if (tag == SavedAnother)
+        addLayoutApp(field(row, "bundle"), field(row, "name"));
+    else if (tag == SavedTitle)
+        editLayoutTitle(row);
     else if (tag == SavedCustom)
         customPosition(row);
     else if (tag >= SavedDisplay)
@@ -440,6 +658,7 @@ static void libraryAction(long tag) {
             ONE(void, windows, "addObject:", id, mutableLayoutCopy(at(rows, i)));
         put(copy, "windows", windows);
         showLibrary(copy, libraryIndex());
+        ONE(void, library.chrome.searchField, "selectText:", id, NULL);
         return;
     } else if (tag == SavedDuplicate || tag == SavedDelete || tag == SavedSave) {
         id list = mutableLayoutCopy(layoutLibrary());
@@ -469,6 +688,7 @@ static void libraryAction(long tag) {
         else {
             id copy = mutableLayoutCopy(row);
             put(copy, "name", ONE(id, field(row, "name"), "stringByAppendingString:", id, STR(" Copy")));
+            put(copy, "trigger", NULL);
             put(copy, "mods", NULL);
             put(copy, "key", NULL);
             ONE(void, list, "addObject:", id, copy);
@@ -510,7 +730,7 @@ static void libraryClick(id self, SEL cmd, id sender) {
     if (tag < 0) {
         if (library.draft) {
             library.selected = -tag - 1;
-            libraryPopup(true);
+            libraryPopup(SavedPosition);
         } else {
             selectSavedRow(-tag - 1);
             id event = GET(app, "currentEvent");
@@ -519,8 +739,10 @@ static void libraryClick(id self, SEL cmd, id sender) {
         }
         return;
     }
-    if ((tag == SavedCustom || tag >= SavedDisplay) && GET(sender, "representedObject"))
-        library.selected = MSG(long, GET(sender, "representedObject"), "longValue");
+    if (tag == SavedTrigger) {
+        put(library.draft, "trigger", num(MSG(long, sender, "indexOfSelectedItem")));
+        return;
+    }
     libraryAction(tag);
 }
 static bool libraryKey(unsigned code, unsigned long flags) {
@@ -600,21 +822,23 @@ static void showLibrary(id draft, long editing) {
                                   draft ? "Layout name" : "Search layouts…", "");
     library.chrome = p;
     styleOrbitSearch(p);
-    ONE(void, p.closeBtn, "setTag:", long, draft ? SavedMore : SavedClose);
+    ONE(void, p.closeBtn, "setTag:", long, SavedClose);
     if (draft) {
-        librarySymbol(p.closeBtn, "ellipsis", "More");
+
         if (field(draft, "name"))
             ONE(void, p.searchField, "setStringValue:", id, field(draft, "name"));
-        library.primary = libraryButton(p.fxView, "Save", SavedSave, CGRectMake(240, 6, 74, 30));
+        library.primary = libraryButton(p.fxView, "Save", SavedSave, CGRectMake(266, 6, 74, 30));
         ONE(void, library.primary, "setKeyEquivalent:", id, STR("\r"));
-        library.secondary = libraryButton(p.fxView, "Record Shortcut", SavedRecord, CGRectMake(16, 9, 168, 24));
-        ONE(void, library.secondary, "setAlignment:", long, 0);
-        ONE(void, library.secondary, "setContentTintColor:", id, uiInkColor(.65));
+        id update = libraryButton(p.fxView, "Update from Desktop", SavedRefresh, CGRectMake(12, 6, 168, 30));
+        ONE(void, update, "setBordered:", BOOL, YES);
+        librarySymbol(libraryButton(p.fxView, "", SavedMore, CGRectMake(190, 9, 26, 24)), "ellipsis",
+                      "Shortcut options");
     } else {
-        library.extra = libraryButton(p.fxView, "", SavedNew, CGRectZero);
-        librarySymbol(library.extra, "plus", "Save Current Layout (⌘N)");
+        library.extra = libraryButton(p.fxView, "", SavedCreate, CGRectZero);
+        librarySymbol(library.extra, "plus", "Create Layout");
         library.primary = libraryButton(p.fxView, "↵  Apply", SavedApply, CGRectMake(12, 5, 64, 24));
         library.secondary = libraryButton(p.fxView, "Space  Preview", SavedPreview, CGRectMake(80, 5, 102, 24));
+        libraryButton(p.fxView, "⌘E   Edit", SavedEdit, CGRectMake(196, 5, 80, 24));
         librarySymbol(libraryButton(p.fxView, "", SavedMore, CGRectMake(314, 5, 24, 24)), "ellipsis", "More");
     }
     library.scroll = GET(CLS("NSScrollView"), "new");
@@ -646,7 +870,7 @@ static void showLibrary(id draft, long editing) {
 static void openLayouts(id self, SEL action, id sender) {
     (void)self;
     (void)action;
-    if (!snappingEnabled || sessionLocked || quitting)
+    if (!layoutsActive())
         return;
     if (MSG(long, sender, "tag")) {
         closeLibrary();

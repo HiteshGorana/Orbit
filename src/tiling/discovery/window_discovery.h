@@ -37,7 +37,7 @@ static bool discoverWindow(AXUIElementRef ax, CGRect *r, bool *minimized, CFStri
         if (manage)
             *minimized = CFGetTypeID(mini) == CFBooleanGetTypeID() ? CFEqual(mini, kCFBooleanTrue)
                                                                    : eq(ax, kAXMinimizedAttribute, kCFBooleanTrue);
-        if (title && manage && !*minimized) {
+        if (title && manage) {
             CFTypeRef value = CFArrayGetValueAtIndex(values, 4);
             if (CFGetTypeID(value) == CFStringGetTypeID())
                 *title = CFRetain(value);
@@ -51,7 +51,7 @@ static bool discoverWindow(AXUIElementRef ax, CGRect *r, bool *minimized, CFStri
         eq(ax, CFSTR("AXFullScreen"), kCFBooleanTrue) || !frame(ax, r))
         return false;
     *minimized = eq(ax, kAXMinimizedAttribute, kCFBooleanTrue);
-    if (title && !*minimized) {
+    if (title) {
         CFTypeRef value = readAttr(ax, kAXTitleAttribute);
         if (value && CFGetTypeID(value) == CFStringGetTypeID())
             *title = value;

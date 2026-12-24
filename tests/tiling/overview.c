@@ -434,8 +434,7 @@ static long menuActionIndex(id menu, const char *action) {
     return -1;
 }
 
-static void captureScratchView(id panel, const char *name, bool dark) {
-    const char *dir = getenv("ORBIT_SCRATCH_CAPTURE");
+static void capturePanelView(id panel, const char *name, bool dark, const char *dir) {
     if (!dir || !*dir)
         return;
     id ap = ONE(id, CLS("NSAppearance"), "appearanceNamed:", id,
@@ -459,6 +458,39 @@ static void captureScratchView(id panel, const char *name, bool dark) {
         ((BOOL (*)(id, SEL, id, BOOL))objc_msgSend)(data, sel_registerName("writeToFile:atomically:"), STR(out), YES));
 }
 
+static void captureScratchView(id panel, const char *name, bool dark) {
+    capturePanelView(panel, name, dark, getenv("ORBIT_SCRATCH_CAPTURE"));
+}
+static bool captureLayoutWindow(id panel, const char *name, bool dark, const char *dir) {
+    if (!getenv("ORBIT_LAYOUT_WINDOWS") || !dir || !*dir || MSG(long, panel, "windowNumber") <= 0)
+        return false;
+    char target[1024], window[48];
+    snprintf(target, sizeof target, "%s/%s_%s.png", dir, name, dark ? "dark" : "light");
+    if (panel != library.chrome.panel && panel != GET(app, "modalWindow")) {
+        // Window-only capture omits the compositor's menu material.
+        CGRect box = rect(panel, "frame");
+        snprintf(window, sizeof window, "-R%.0f,%.0f,%.0f,%.0f", box.origin.x,
+                 CGRectGetMaxY(rect(at(GET(CLS("NSScreen"), "screens"), 0), "frame")) - CGRectGetMaxY(box),
+                 box.size.width, box.size.height);
+    } else
+        snprintf(window, sizeof window, "-l%ld", MSG(long, panel, "windowNumber"));
+    id args = GET(CLS("NSMutableArray"), "array");
+    ONE(void, args, "addObject:", id, STR("-xo"));
+    ONE(void, args, "addObject:", id, STR(window));
+    ONE(void, args, "addObject:", id, STR(target));
+    id task = ((id (*)(id, SEL, id, id))objc_msgSend)((id)CLS("NSTask"),
+                                                      sel_registerName("launchedTaskWithLaunchPath:arguments:"),
+                                                      STR("/usr/sbin/screencapture"), args);
+    MSG(void, task, "waitUntilExit");
+    return task && !MSG(int, task, "terminationStatus");
+}
+static void captureLibrary(const char *name) {
+    for (int i = 0; i < 2; i++) {
+        const char *dir = getenv("ORBIT_LAYOUT_CAPTURE");
+        capturePanelView(library.chrome.panel, name, i != 0, dir);
+        captureLayoutWindow(library.chrome.panel, name, i != 0, dir);
+    }
+}
 static void checkScratchpad(id entries) {
     char home[] = "/tmp/orbit-scratchpad.XXXXXX";
     assert(mkdtemp(home));
@@ -826,6 +858,73 @@ static BOOL enabledPreference(id self, SEL action) {
     (void)action;
     return YES;
 }
+// Capture only the fixture's own AppKit windows, including transient menu panels.
+static void captureLayoutPopup(const char *name, long action) {
+    const char *dir = getenv("ORBIT_LAYOUT_CAPTURE");
+    if (!dir || !*dir)
+        return;
+    id old = GET(GET(app, "appearance"), "retain");
+    for (int dark = 0; dark < 2; dark++) {
+        id appearance = ONE(id, CLS("NSAppearance"), "appearanceNamed:", id,
+                            STR(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+        ONE(void, app, "setAppearance:", id, appearance);
+        ONE(void, library.chrome.panel, "setAppearance:", id, appearance);
+        ONE(void, GET(library.chrome.panel, "contentView"), "setAppearance:", id, appearance);
+        id popup = ONE(id, library.chrome.listView, "viewWithTag:", long, SavedTrigger);
+        bool file = action == SavedAdd || action == SavedImport || action == SavedExport;
+        id menu = action == SavedTrigger                                  ? GET(popup, "menu")
+                  : file || action == SavedCustom || action == SavedTitle ? NULL
+                                                                          : libraryMenu(action);
+        if (action == SavedDisplay) {
+            id items = GET(libraryMenu(SavedPosition), "itemArray");
+            for (long j = 0; j < countOf(items); j++) {
+                id sub = GET(at(items, j), "submenu");
+                if (sub) {
+                    menu = sub;
+                    break;
+                }
+            }
+        }
+        CFRunLoopTimerRef timer = CFRunLoopTimerCreateWithHandler(
+            NULL, CFAbsoluteTimeGetCurrent() + (file ? .85 : .65), 0, 0, 0, ^(CFRunLoopTimerRef t) {
+              (void)t;
+              id panel = GET(app, "modalWindow");
+              if (menu) {
+                  id windows = GET(app, "windows");
+                  for (long i = 0; i < countOf(windows); i++) {
+                      id w = at(windows, i);
+                      if (MSG(BOOL, w, "isVisible") && w != library.chrome.panel &&
+                          MSG(long, w, "level") >= MSG(long, library.chrome.panel, "level") &&
+                          rect(w, "frame").size.width > 90) {
+                          panel = w;
+                          break;
+                      }
+                  }
+              }
+              if (panel && !file)
+                  capturePanelView(panel, name, dark, dir);
+              if (panel && (menu || file))
+                  captureLayoutWindow(panel, name, dark, dir);
+              if (menu)
+                  MSG(void, menu, "cancelTracking");
+              else if (file && panel)
+                  ONE(void, panel, "cancel:", id, NULL);
+              else
+                  MSG(void, app, "abortModal");
+            });
+        CFRunLoopAddTimer(CFRunLoopGetMain(), timer, kCFRunLoopCommonModes);
+        if (menu)
+            ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(
+                menu, sel_registerName("popUpMenuPositioningItem:atLocation:inView:"), NULL, CGPointMake(26, 22),
+                library.chrome.listView);
+        else
+            libraryAction(action);
+        CFRunLoopTimerInvalidate(timer);
+        CFRelease(timer);
+    }
+    ONE(void, app, "setAppearance:", id, old);
+    MSG(void, old, "release");
+}
 static void testLibrary(void) {
     assert(MSG(long, snappingItem, "state") && !MSG(BOOL, pickerEntry, "isHidden"));
     CGRect second = CGRectMake(-1920, 32, 1920, 1080);
@@ -833,6 +932,23 @@ static void testLibrary(void) {
     assert(CGRectEqualToRect(right, CGRectMake(-960, 32, 960, 1080)));
     assert(CGRectEqualToRect(relativeFrame(right, second), CGRectMake(.5, 0, .5, 1)));
     showLibrary(NULL, -1);
+    captureLibrary("empty");
+    libraryAction(SavedBlank);
+    assert(library.draft && !library.expanded && !MSG(BOOL, library.primary, "isEnabled"));
+    captureLibrary("custom");
+    addLayoutApp(STR("com.apple.Terminal"), STR("Terminal"));
+    refreshLibrary();
+    libraryAction(SavedAnother);
+    assert(countOf(library.indices) == 2);
+    libraryAction(SavedPosition + PositionCount - 1);
+    assert(ONE(BOOL, positionName(librarySelection()), "isEqual:", id, STR("Center")));
+    captureLibrary("multiple-windows");
+    libraryAction(SavedInclude + 1);
+    captureLibrary("excluded");
+    libraryAction(SavedInclude + 1);
+    libraryAction(SavedRemove);
+    assert(countOf(library.indices) == 1);
+    captureLibrary("remove-window");
     closeLibrary();
     const char *names[] = {"Development", "Research", "Meetings"};
     const char *apps[] = {"Zed", "Google Chrome", "Terminal"};
@@ -864,27 +980,90 @@ static void testLibrary(void) {
     assert(!savedKeyAvailable(kVK_ANSI_N, cmdKey, -1));
     assert(!savedKeyAvailable(codes[0], controlKey | optionKey, 1));
     showLibrary(NULL, -1);
+    captureLibrary("picker");
+    captureLayoutPopup("create-menu", SavedCreate);
+    captureLayoutPopup("more-menu", SavedMore);
+    if (getenv("ORBIT_LAYOUT_WINDOWS")) {
+        captureLayoutPopup("import", SavedImport);
+        captureLayoutPopup("export", SavedExport);
+    }
+    ONE(void, library.chrome.searchField, "setStringValue:", id, STR("No results"));
+    libraryChanged(NULL, NULL, NULL);
+    captureLibrary("no-results");
+    ONE(void, library.chrome.searchField, "setStringValue:", id, STR("terminal"));
+    libraryChanged(NULL, NULL, NULL);
+    assert(countOf(library.indices) == 2);
+    captureLibrary("app-search");
     ONE(void, library.chrome.searchField, "setStringValue:", id, STR("research"));
     libraryChanged(NULL, NULL, NULL);
     assert(countOf(library.indices) == 1 && libraryIndex() == 1);
     ONE(void, library.chrome.searchField, "setStringValue:", id, STR(""));
     libraryChanged(NULL, NULL, NULL);
     assert(libraryKey(kVK_Space, 0) && library.preview);
+    captureLibrary("preview");
     assert(libraryKey(kVK_Escape, 0) && !library.preview);
+    libraryAction(SavedEdit);
+    captureLibrary("editor");
+    if (getenv("ORBIT_LAYOUT_WINDOWS"))
+        captureLayoutPopup("add-app", SavedAdd);
+    captureLayoutPopup("positions", SavedPosition);
+    captureLayoutPopup("target-display", SavedDisplay);
+    captureLayoutPopup("when", SavedTrigger);
+    captureLayoutPopup("title", SavedTitle);
+    captureLayoutPopup("dimensions", SavedCustom);
+    captureLayoutPopup("shortcut-menu", SavedMore);
+    libraryAction(SavedRecord);
+    captureLibrary("record");
+    assert(libraryKey(kVK_ANSI_N, 1UL << 20) && library.recording);
+    captureLibrary("conflict");
+    assert(libraryKey(kVK_Escape, 0) && !library.recording);
+    libraryAction(SavedExpand);
+    assert(library.expanded);
+    captureLibrary("options");
+    for (int i = 0; i < OptionCount; i++)
+        libraryAction(SavedOption + i);
+    for (int i = 1; i < LayoutTriggerCount; i++) {
+        put(library.draft, "trigger", num(i));
+        refreshLibrary();
+        char name[32];
+        snprintf(name, sizeof name, "trigger-%d", i);
+        captureLibrary(name);
+    }
+    id imported = importLayout(library.draft);
+    assert(imported && !field(imported, "mods") && !field(imported, "trigger") && integerField(imported, "all"));
+    assert(!importLayout(STR("bad")));
+    showLibrary(imported, -1);
+    captureLibrary("imported-draft");
+    put(imported, "windows", STR("bad"));
+    assert(!importLayout(imported));
+    showLibrary(NULL, -1);
     assert(libraryKey(kVK_DownArrow, 0) && libraryIndex() == 1);
     assert(libraryKey(kVK_ANSI_D, 1UL << 20) && countOf(layoutLibrary()) == 4);
     assert(!integerField(librarySelection(), "mods"));
     assert(libraryKey(kVK_ANSI_E, 1UL << 20) && library.draft);
     assert(layoutRaises(library.draft));
+    captureLibrary("duplicate-rename");
+    ONE(void, library.chrome.searchField, "setStringValue:", id,
+        STR("Research on an external screen with two browser windows"));
+    libraryChanged(NULL, NULL, NULL);
+    captureLibrary("long-name");
+    put(library.draft, "trigger", num(LayoutOpened));
     libraryAction(SavedPosition + 5);
     libraryAction(SavedInclude + 1);
-    libraryAction(SavedLaunch);
-    libraryAction(SavedRaise);
+    libraryAction(SavedOption);
+    libraryAction(SavedOption + 2);
     assert(libraryKey(kVK_Return, 0));
     assert(integerField(at(layoutLibrary(), 3), "launch") && !layoutRaises(at(layoutLibrary(), 3)));
+    assert(triggeredLayout(LayoutOpened, STR("dev.zed.Zed")));
+    assert(!triggeredLayout(LayoutOpened, STR("com.google.Chrome")));
+    assert(!triggeredLayout(LayoutWake, NULL));
+    managementDisabled = false;
+    assert(!triggeredLayout(LayoutOpened, STR("dev.zed.Zed")));
+    managementDisabled = true;
     showLibrary(NULL, -1);
     for (int i = 0; i < 8; i++)
         assert(libraryKey(kVK_ANSI_D, 1UL << 20));
+    captureLibrary("overflow");
     assert(countOf(library.indices) == 12 &&
            rect(library.scroll, "frame").size.height < rect(library.chrome.listView, "frame").size.height);
     for (int i = 0; i < 12; i++)
@@ -963,7 +1142,7 @@ static void testSnapAreas(void) {
     assert(snapAreaKey(kVK_Escape, 0) && !snapUI.chrome.panel);
 }
 int main(void) {
-    alarm(22);
+    alarm(getenv("ORBIT_LAYOUT_CAPTURE") ? 120 : 22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
     app = GET(CLS("NSApplication"), "sharedApplication");
     ONE(BOOL, app, "setActivationPolicy:", long, 1);

@@ -6,6 +6,10 @@ The `[mode.main.binding]` table must contain at least one shortcut. Bindings in 
 
 ## Window management
 
+[Saved Layouts](docs/window-management.md#saved-layouts) keeps the existing `SavedLayoutsV1`
+preferences. Layouts without a trigger remain manual. Layout exchange uses individual
+property lists and clears shortcuts, process identities and event triggers on import.
+
 - Use `window-layout` as a standalone binding to open the layout picker. An explicit binding replaces its default shortcut in that mode.
 - [Master and Stack](docs/window-management.md#master-and-stack) accepts `master rotate` and `master promote` while active. Existing directional focus and smart resize commands work in Master. In main mode, `alt-shift-r` and `alt-shift-m` are fallbacks for rotate and promote respectively. Configured keys and actions take precedence.
 - [Scroll layout](docs/window-management.md#scroll-layout) accepts `scroll smart`, `scroll center`, `scroll off` and `scroll toggle` (Smart or Off). Bind `scroll width N` with N equal to 33, 50, 60, 75 or 100. Scroll commands have no effect with multiple displays or paused tiling.

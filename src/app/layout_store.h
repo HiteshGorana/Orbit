@@ -81,10 +81,11 @@ static void collectLayoutWindows(id rows, CFMutableArrayRef elements, id running
         CGRect actual;
         CGWindowID wid;
         CFStringRef title = NULL;
-        if (!snapshotFrame(ax, &actual, &wid, &title))
+        bool minimized = false;
+        if (!snapshotFrame(ax, &actual, &wid, &title, &minimized))
             continue;
         id nameOfWindow = GET((id)title, "autorelease");
-        if (visible && !CFSetContainsValue(visible, num(wid)))
+        if (visible && (minimized || !CFSetContainsValue(visible, num(wid))))
             continue;
         int best = displayForFrame(actual, areas, total);
         if (best < 0)
@@ -93,6 +94,8 @@ static void collectLayoutWindows(id rows, CFMutableArrayRef elements, id running
         put(row, "bundle", bundle);
         id name = GET(running, "localizedName");
         put(row, "name", name ? name : bundle);
+        if (minimized)
+            put(row, "minimized", num(1));
         put(row, "pid", num(pid));
         put(row, "started", launched);
         put(row, "window", num(wid));
@@ -107,7 +110,7 @@ static void collectLayoutWindows(id rows, CFMutableArrayRef elements, id running
     CFRelease(windows);
 }
 static bool layoutRaises(id layout) { return !field(layout, "raise") || integerField(layout, "raise"); }
-static id captureLayoutRows(id wanted, CFMutableArrayRef elements, CGRect *areas, int total, bool unhide) {
+static id captureLayoutRows(id wanted, CFMutableArrayRef elements, CGRect *areas, int total) {
     id rows = GET(CLS("NSMutableArray"), "array");
     CFMutableSetRef visible = NULL;
     id owners = NULL;
@@ -132,12 +135,9 @@ static id captureLayoutRows(id wanted, CFMutableArrayRef elements, CGRect *areas
         id running = at(apps, i), bundle = GET(running, "bundleIdentifier");
         if (!bundle)
             continue;
-        if (wanted) {
-            if (!layoutContains(wanted, bundle))
-                continue;
-            if (unhide && MSG(BOOL, running, "isHidden"))
-                MSG(BOOL, running, "unhide");
-        } else if (!ONE(BOOL, owners, "containsObject:", id, num(MSG(pid_t, running, "processIdentifier"))))
+        if (wanted && !layoutContains(wanted, bundle))
+            continue;
+        if (owners && !ONE(BOOL, owners, "containsObject:", id, num(MSG(pid_t, running, "processIdentifier"))))
             continue;
         collectLayoutWindows(rows, elements, running, bundle, areas, total, visible);
     }
@@ -156,37 +156,49 @@ static int layoutDisplay(id row, id *identifiers, int total) {
 }
 // Reserve surviving identities before matching titles and finally new app windows.
 // An excluded or already matched window can never satisfy another slot.
-static id positionLayout(id wanted, id live, CFArrayRef elements, CGRect *areas, int total, bool raise, bool undo) {
+static id positionLayout(id options, id wanted, id live, CFArrayRef elements, CGRect *areas, int total, bool raise,
+                         bool undo) {
     id identifiers[SPACES];
     for (int i = 0; i < total; i++)
         identifiers[i] = screenIdentifier(i);
     id before = GET(CLS("NSMutableArray"), "array");
     id used = GET(CLS("NSMutableIndexSet"), "indexSet");
     id matched = GET(CLS("NSMutableIndexSet"), "indexSet");
-    for (int pass = 0; pass < (undo ? 1 : 3); pass++) {
+    bool all = integerField(options, "all");
+    for (int pass = 0; pass < (undo ? 1 : all ? 4 : 3); pass++) {
         for (long i = 0; i < countOf(wanted); i++) {
             id slot = at(wanted, i);
-            if (ONE(BOOL, matched, "containsIndex:", long, i))
+            if (pass < 3 && ONE(BOOL, matched, "containsIndex:", long, i))
                 continue;
             for (long j = 0; j < countOf(live); j++) {
                 id row = at(live, j);
                 if (ONE(BOOL, used, "containsIndex:", long, j) ||
                     !ONE(BOOL, field(row, "bundle"), "isEqual:", id, field(slot, "bundle")))
                     continue;
+                bool minimized = integerField(row, "minimized");
+                if (minimized && !undo && !integerField(options, "restore"))
+                    continue;
+                id title = field(slot, "title");
+                bool exact = title && ONE(BOOL, field(row, "title"), "isEqual:", id, title);
+                if (!undo && integerField(options, "titles") && MSG(long, title, "length") && !exact)
+                    continue;
                 bool sameProcess = integerField(slot, "pid") == integerField(row, "pid") &&
                                    (!field(slot, "started") ||
                                     ONE(BOOL, field(slot, "started"), "isEqual:", id, field(row, "started")));
                 if (pass == 0 && (!sameProcess || integerField(slot, "window") != integerField(row, "window")))
                     continue;
-                if (pass == 1 && !ONE(BOOL, field(row, "title"), "isEqual:", id, field(slot, "title")))
+                if (pass == 1 && !exact)
                     continue;
                 if (pass == 2 && sameProcess)
+                    continue;
+                if (pass == 3 && integerField(slot, "excluded"))
                     continue;
                 ONE(void, used, "addIndex:", long, j);
                 ONE(void, matched, "addIndex:", long, i);
                 if (integerField(slot, "excluded"))
                     break;
-                CGRect area = areas[layoutDisplay(slot, identifiers, total)];
+                CGRect area =
+                    areas[layoutDisplay(integerField(options, "currentScreen") ? row : slot, identifiers, total)];
                 CGRect target = restoredFrame(layoutRect(slot), area);
                 CGRect source = areas[layoutDisplay(row, identifiers, total)], r = layoutRect(row);
                 CGRect actual =
@@ -194,24 +206,36 @@ static id positionLayout(id wanted, id live, CFArrayRef elements, CGRect *areas,
                                source.origin.y + round(r.origin.y * source.size.height),
                                round(r.size.width * source.size.width), round(r.size.height * source.size.height));
                 AXUIElementRef ax = CFArrayGetValueAtIndex(elements, j);
+                if (minimized && AXUIElementSetAttributeValue(ax, kAXMinimizedAttribute, kCFBooleanFalse)) {
+                    if (pass == 3)
+                        continue;
+                    break;
+                }
                 ONE(void, before, "addObject:", id, row);
                 if (!applySnapshotFrame(ax, actual, target, area))
                     fprintf(stderr, "Orbit could not apply saved window frame\n");
+                if (undo && integerField(slot, "minimized"))
+                    AXUIElementSetAttributeValue(ax, kAXMinimizedAttribute, kCFBooleanTrue);
                 if (raise) {
                     id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t,
                                      (pid_t)integerField(row, "pid"));
+                    if (running && MSG(BOOL, running, "isHidden"))
+                        MSG(BOOL, running, "unhide");
                     if (running)
                         ONE(BOOL, running, "activateWithOptions:", unsigned long, 1UL << 1);
                     AXUIElementPerformAction(ax, kAXRaiseAction);
                 }
-                break;
+                if (pass != 3)
+                    break;
             }
         }
     }
     return before;
 }
-static void restoreLayoutRows(id rows, bool raise, bool undo) {
-    if (!snappingEnabled || sessionLocked || quitting)
+static bool layoutsActive(void) { return managementDisabled && snappingEnabled && !sessionLocked && !quitting; }
+static id hiddenByLayout;
+static void restoreLayoutRows(id options, id rows, bool raise, bool undo) {
+    if (!layoutsActive())
         return;
     if (!AXIsProcessTrusted()) {
         snappingPermissionError();
@@ -222,10 +246,26 @@ static void restoreLayoutRows(id rows, bool raise, bool undo) {
     if (!total)
         return;
     CFMutableArrayRef elements = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
-    id live = captureLayoutRows(rows, elements, areas, total, raise);
-    id before = positionLayout(rows, live, elements, areas, total, raise, undo);
+    id live = captureLayoutRows(rows, elements, areas, total);
+    id before = positionLayout(options, rows, live, elements, areas, total, raise, undo);
     CFRelease(elements);
-    if (countOf(before)) {
+    if (countOf(before) || (undo && countOf(hiddenByLayout))) {
+        if (undo)
+            for (long i = 0; i < countOf(hiddenByLayout); i++)
+                MSG(BOOL, at(hiddenByLayout, i), "unhide");
+        MSG(void, hiddenByLayout, "release");
+        hiddenByLayout = NULL;
+        if (integerField(options, "hide")) {
+            hiddenByLayout = GET(CLS("NSMutableArray"), "new");
+            id apps = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "runningApplications");
+            for (long i = 0; i < countOf(apps); i++) {
+                id running = at(apps, i), bundle = GET(running, "bundleIdentifier");
+                if (bundle && MSG(pid_t, running, "processIdentifier") != getpid() &&
+                    !MSG(long, running, "activationPolicy") && !MSG(BOOL, running, "isHidden") &&
+                    !layoutContains(rows, bundle) && MSG(BOOL, running, "hide"))
+                    ONE(void, hiddenByLayout, "addObject:", id, running);
+            }
+        }
         MSG(void, undoRows, "release");
         undoRows = undo ? NULL : GET(before, "retain");
     } else
@@ -234,8 +274,9 @@ static void restoreLayoutRows(id rows, bool raise, bool undo) {
 static id layoutAppURL(id bundle) {
     return ONE(id, GET(CLS("NSWorkspace"), "sharedWorkspace"), "URLForApplicationWithBundleIdentifier:", id, bundle);
 }
+static id launchingBundles;
 static void applySaved(id layout) {
-    if (!layout || !snappingEnabled || sessionLocked || quitting)
+    if (!layout || !layoutsActive())
         return;
     if (!AXIsProcessTrusted()) {
         snappingPermissionError();
@@ -245,6 +286,8 @@ static void applySaved(id layout) {
     id rows = field(layout, "windows");
     bool raise = layoutRaises(layout);
     dispatch_group_t launches = NULL;
+    MSG(void, launchingBundles, "release");
+    launchingBundles = NULL;
     if (integerField(layout, "launch")) {
         id seen = GET(CLS("NSMutableSet"), "set");
         for (long i = 0; i < countOf(rows); i++) {
@@ -259,6 +302,9 @@ static void applySaved(id layout) {
                 continue;
             if (!launches)
                 launches = dispatch_group_create();
+            if (!launchingBundles)
+                launchingBundles = GET(CLS("NSMutableSet"), "new");
+            ONE(void, launchingBundles, "addObject:", id, bundle);
             dispatch_group_enter(launches);
             id config = GET(CLS("NSWorkspaceOpenConfiguration"), "configuration");
             ONE(void, config, "setActivates:", BOOL, raise);
@@ -273,17 +319,77 @@ static void applySaved(id layout) {
         }
     }
     if (!launches) {
-        restoreLayoutRows(rows, raise, false);
+        restoreLayoutRows(layout, rows, raise, false);
         return;
     }
-    id retained = GET(rows, "retain");
+    id pending = GET(launchingBundles, "retain");
+    id retained = GET(layout, "retain");
     dispatch_group_notify(launches, dispatch_get_main_queue(), ^{
       // Give newly launched applications one main-loop settling interval.
       dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (launchingBundles == pending) {
+            MSG(void, launchingBundles, "release");
+            launchingBundles = NULL;
+        }
+        MSG(void, pending, "release");
         if (generation == applyGeneration)
-            restoreLayoutRows(retained, raise, false);
+            restoreLayoutRows(retained, field(retained, "windows"), raise, false);
         MSG(void, retained, "release");
       });
     });
     dispatch_release(launches);
+}
+
+enum {
+    LayoutOnDemand,
+    LayoutConnected,
+    LayoutDisconnected,
+    LayoutWake,
+    LayoutOpened,
+    LayoutStartup,
+    LayoutTriggerCount
+};
+static id triggeredLayout(long event, id bundle) {
+    if (!layoutsActive() || event == LayoutOnDemand ||
+        (bundle && ONE(BOOL, launchingBundles, "containsObject:", id, bundle)))
+        return NULL;
+    id layouts = layoutLibrary();
+    for (long i = 0; i < countOf(layouts); i++) {
+        id layout = at(layouts, i);
+        if (integerField(layout, "trigger") == event &&
+            (event != LayoutOpened || layoutContains(field(layout, "windows"), bundle)))
+            return layout;
+    }
+    return NULL;
+}
+static void scheduleLayout(long event, id bundle) {
+    id layout = triggeredLayout(event, bundle);
+    if (!layout)
+        return;
+    unsigned generation = ++applyGeneration;
+    id retained = GET(layout, "retain");
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 400 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (generation == applyGeneration && layoutsActive() && AXIsProcessTrusted())
+          applySaved(retained);
+      MSG(void, retained, "release");
+    });
+}
+static id layoutDisplays;
+static void updateLayoutDisplays(bool notify) {
+    if (!managementDisabled || !snappingEnabled) {
+        MSG(void, layoutDisplays, "release");
+        layoutDisplays = NULL;
+        return;
+    }
+    id screensList = GET(CLS("NSScreen"), "screens"), current = GET(CLS("NSMutableSet"), "new");
+    for (long i = 0; i < countOf(screensList); i++)
+        ONE(void, current, "addObject:", id, screenIdentifier((int)i));
+    if (notify && layoutDisplays && layoutsActive()) {
+        if (!ONE(BOOL, current, "isSubsetOfSet:", id, layoutDisplays))
+            scheduleLayout(LayoutConnected, NULL);
+        else if (!ONE(BOOL, layoutDisplays, "isSubsetOfSet:", id, current))
+            scheduleLayout(LayoutDisconnected, NULL);
+    }
+    MSG(void, layoutDisplays, "release");
+    layoutDisplays = current;
 }

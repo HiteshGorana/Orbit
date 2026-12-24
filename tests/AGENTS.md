@@ -59,6 +59,12 @@ RSS and instrumented AX calls.
 Add `ORBIT_MANAGEMENT_START_ENABLED=1` to measure enabled fixture initialization separately.
 These are foreground fixture measurements and exclude unrelated utility startup.
 
+For Saved Layouts, create **build/saved-layouts-review** and run
+`ORBIT_LAYOUT_CAPTURE="$PWD/build/saved-layouts-review" make -s overview-test`.
+This captures both appearances in the disposable AppKit fixture. Add
+`ORBIT_LAYOUT_WINDOWS=1` for individual window screenshots including file panels.
+That mode requires Screen Recording. Review native file picker contents before sharing.
+
 ## Master checks
 
 Run **make -s tiling-test** for simulated Master layout, lifecycle, drag and session checks.

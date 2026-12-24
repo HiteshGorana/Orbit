@@ -690,7 +690,7 @@ static void benchmarkLayouts(pid_t pid) {
         id live = GET(CLS("NSMutableArray"), "array");
         CFMutableArrayRef elements = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
         collectLayoutWindows(live, elements, running, STR("fixture"), areas, total, NULL);
-        assert(countOf(positionLayout(wanted, live, elements, areas, total, false, false)) == 3);
+        assert(countOf(positionLayout(NULL, wanted, live, elements, areas, total, false, false)) == 3);
         times[iteration] = (now() - start) / 1e6;
         for (int i = 0; i < 3; i++) {
             CGRect actual;
@@ -706,7 +706,19 @@ static void benchmarkLayouts(pid_t pid) {
             MSG(void, live, "removeAllObjects");
             CFArrayRemoveAllValues(elements);
             collectLayoutWindows(live, elements, running, STR("fixture"), areas, total, NULL);
-            assert(countOf(positionLayout(original, live, elements, areas, total, false, true)) == 3);
+            id options = GET(CLS("NSMutableDictionary"), "dictionary");
+            put(options, "titles", num(1));
+            id slot = mutableLayoutCopy(at(original, 0));
+            put(slot, "title", STR("This fixture title is absent"));
+            id single = ONE(id, CLS("NSArray"), "arrayWithObject:", id, slot);
+            assert(!countOf(positionLayout(options, single, live, elements, areas, total, false, false)));
+            put(slot, "title", NULL);
+            put(options, "all", num(1));
+            assert(countOf(positionLayout(options, single, live, elements, areas, total, false, false)) == 3);
+            MSG(void, live, "removeAllObjects");
+            CFArrayRemoveAllValues(elements);
+            collectLayoutWindows(live, elements, running, STR("fixture"), areas, total, NULL);
+            assert(countOf(positionLayout(NULL, original, live, elements, areas, total, false, true)) == 3);
         }
         CFRelease(elements);
         MSG(void, pool, "drain");

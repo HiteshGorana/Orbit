@@ -1,9 +1,8 @@
 #pragma once
 
-bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title) {
-    bool minimized = false;
+bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title, bool *minimized) {
     *title = NULL;
-    return !_AXUIElementGetWindow(ax, wid) && *wid && discoverWindow(ax, actual, &minimized, title) && !minimized;
+    return !_AXUIElementGetWindow(ax, wid) && *wid && discoverWindow(ax, actual, minimized, title);
 }
 
 bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect area) {

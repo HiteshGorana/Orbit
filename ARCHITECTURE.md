@@ -84,7 +84,11 @@ Automatic Tiling takes precedence over a legacy dual-enabled configuration. When
 the transient Snap Areas configuration panel and persists `SnapAreasV1` via
 `app/preferences.h`. `app/layout_store.h` keeps
 normalized geometry and window metadata in `SavedLayoutsV1`, discovers visible windows
-only on request and discards AX references after each pass. A generation invalidates
+on capture and discovers only requested applications on apply. It discards AX references
+after each pass. The manager forwards display identity changes, wake, launch and
+application-open notifications to the layout store. Only opted-in layouts in snapping
+mode schedule a single main-queue apply after a 400 ms settling interval. The store
+suppresses launches it initiated and retains hidden applications for one undo. A generation invalidates
 pending launch completions on another apply, lock, quit or mode exit. Only the most recent
 undo snapshot lives in memory. `hotkeys.h` binds saved shortcuts after utility and manual keys. In
 snapping-only mode, `tiling/manual_tiling.h` resolves the focused window on a shortcut or
