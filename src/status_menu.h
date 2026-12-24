@@ -367,12 +367,13 @@ static void updateManagementMenu(void) {
     id button = GET(item, "button");
     ONE(void, button, "setAlphaValue:", double, dim ? .6 : 1.);
     ONE(void, button, "setToolTip:", id, dim ? STR("Tiling paused") : NULL);
+    styleIndicator(button, managementDisabled);
     indicator(cfg.names[current]);
 }
 static void menu(void) {
     item = ONE(id, GET(CLS("NSStatusBar"), "systemStatusBar"), "statusItemWithLength:", double, -1.);
     MSG(id, item, "retain");
-    styleIndicator(GET(item, "button"));
+    styleIndicator(GET(item, "button"), managementDisabled);
     id menu = GET(CLS("NSMenu"), "new");
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);

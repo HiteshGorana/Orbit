@@ -1118,7 +1118,11 @@ int main(void) {
     assert(bindMode(&cfg, "main"));
     updateManagementMenu();
     updateToolKeys();
-    assert(!MSG(long, managementItem, "state") && !indicatorTitle[0] && GET(GET(item, "button"), "image"));
+    id statusBtn = GET(item, "button");
+    assert(!MSG(long, managementItem, "state") && !indicatorTitle[0] && GET(statusBtn, "image"));
+    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)) &&
+           MSG(long, statusBtn, "imagePosition") == 1 && !GET(statusBtn, "appearance") &&
+           !MSG(BOOL, statusBtn, "wantsLayer") && !MSG(long, GET(statusBtn, "title"), "length"));
     for (int i = 0; i < 5; i++)
         assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, i), "isHidden"));
     assert(MSG(BOOL, positionItem, "isHidden") && MSG(BOOL, workspaceHUDItem, "isHidden"));
@@ -1127,6 +1131,8 @@ int main(void) {
     setSnapping(true);
     loadWindowPreferences();
     assert(snappingEnabled && managementDisabled);
+    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)) &&
+           MSG(long, statusBtn, "imagePosition") == 1 && !MSG(BOOL, statusBtn, "wantsLayer"));
     testLibrary();
     ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
     assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
@@ -1138,13 +1144,16 @@ int main(void) {
     assert(!runBuiltin(&switcherBinding) && !runBuiltin(&layoutBinding) && !runBuiltin(&createRuleBinding));
     strlcpy(countdown, "12:34", sizeof countdown);
     indicator("9");
-    assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("12:34")));
+    assert(!MSG(long, GET(statusBtn, "title"), "length") && !MSG(BOOL, statusBtn, "wantsLayer") &&
+           MSG(double, item, "length") == -1.);
     countdown[0] = 0;
     managementDisabled = false;
     assert(bindMode(&cfg, "main"));
     updateManagementMenu();
     updateToolKeys();
     assert(switcherKey && createRuleKey && refs[0] && indicatorTitle[0]);
+    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(14., 14.)) &&
+           MSG(long, statusBtn, "imagePosition") == 2);
     assert(options && !GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
     long first = menuActionIndex(options, "toggleHUD:");
     assert(first == 1 && ONE(id, options, "itemAtIndex:", long, first + 1) == positionItem);

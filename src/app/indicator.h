@@ -23,7 +23,26 @@ static void styleIndicatorCapsule(id button) {
     ONE(void, layer, "setActions:", id, actions);
 }
 
-static void styleIndicator(id button) {
+static void styleIndicatorStandalone(id button) {
+    ONE(void, button, "setAppearance:", id, NULL);
+    if (MSG(BOOL, button, "wantsLayer")) {
+        id layer = GET(button, "layer");
+        ONE(void, layer, "setBackgroundColor:", CGColorRef, NULL);
+        ONE(void, layer, "setCornerRadius:", double, 0.);
+        ONE(void, layer, "setMasksToBounds:", BOOL, NO);
+        ONE(void, layer, "setActions:", id, NULL);
+        ONE(void, button, "setWantsLayer:", BOOL, NO);
+    }
+    ONE(void, button, "setImage:", id, orbitMarkImage(16., true));
+    ONE(void, button, "setImagePosition:", long, 1); // NSImageOnly
+    ONE(void, button, "setTitle:", id, STR(""));
+}
+
+static void styleIndicator(id button, bool standalone) {
+    if (standalone) {
+        styleIndicatorStandalone(button);
+        return;
+    }
     ONE(void, button, "setImage:", id, indicatorImage());
     ONE(void, button, "setImagePosition:", long, 2); // NSImageLeft
     ONE(void, button, "setFont:", id, indicatorFont());

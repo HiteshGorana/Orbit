@@ -38,7 +38,9 @@ digits. Alpha is on the 0–1 scale. A bare semantic color keeps its native alph
   1.25 and a 0.5 stroke in RGBA (.08, .15, .25, .42). Opaque sRGB gradient endpoints are
   (.48, .18, .98) → (.85, .64, 1) for Local or (.28, .70, 1) → (.65, .89, 1) otherwise,
   then (.79, .81, .85) → (1, 1, 1) and (.69, .71, .75) → (.90, .91, .94).
-  Keep these colors specific to the mark.
+  Keep these colors specific to the mark. When workspaces are disabled (Window Snapping
+  and Off), the menu bar replaces the numbered capsule with a standalone 16 × 16 purple
+  mark (`orbitMarkImage(16., true)`) using native spacing, alignment and hover behavior.
 - Use `clipAttrsRetained` for system text attributes, `clipDrawText` for truncating or
   wrapped text and `clipSymbol` for described SF Symbols in manager panels. Release retained
   attributes when replaced. Use `panelLabel` and `uiDivider` from ui.h where native labels

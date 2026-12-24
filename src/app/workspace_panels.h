@@ -20,6 +20,15 @@ void indicator(const char *s) {
     if (!button)
         return;
     ONE(void, button, "setAccessibilityLabel:", id, STR(managementDisabled ? ORBIT_NAME : s));
+    if (managementDisabled) {
+        last[0] = 0;
+        ONE(void, button, "setTitle:", id, STR(""));
+        if (appliedLen) {
+            ONE(void, item, "setLength:", double, -1.);
+            appliedLen = 0;
+        }
+        return;
+    }
     bool hasSuffix = countdown[0] || scratchpadVisible();
     bool compact = singleDigit(s) && !hasSuffix;
     strlcpy(last, s, sizeof indicatorTitle);
