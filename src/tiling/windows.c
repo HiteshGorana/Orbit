@@ -3,12 +3,13 @@
 #include <math.h>
 #include <dispatch/dispatch.h>
 #include <libproc.h>
+#include <unistd.h>
 #include <dlfcn.h>
 typedef struct {
     AXUIElementRef ax, application;
     pid_t pid;
     int ws, desktop;
-    bool hidden, floating, full, minimized, routed;
+    bool hidden, floating, full, minimized, routed, snapped;
     // Exactly one of these can own a node. Keep detached storage stable
     // across workspace moves, floating transitions and wins[] compaction.
     Node *leaf, *spare;
@@ -46,8 +47,8 @@ static int activeDesktop;
 static Window wins[WINDOWS];
 static int n, previous = -1;
 int current;
+uint64_t windowGeneration;
 bool tilingPaused;
-void (*manualKeysChanged)(void);
 bool manualPlacement(void) { return tilingPaused || spaces[current].stripMode == LayoutManual; }
 static CGRect displays[SPACES];
 static int displayCount;
@@ -165,6 +166,7 @@ static void refreshDesktop(void) {
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
         w->repark = w->hidden;
+        w->snapped = false;
         w->clampedHeight = 0;
         w->corrected = false;
         w->candidate = CGSizeZero;
@@ -213,6 +215,67 @@ void refresh(void) {
         raiseWindow(selected());
     indicator(cfg.names[current]);
 }
+// Keep the worker armed until every live window is accounted for. A failed
+// handoff leaves the session active and invalidates cached placement targets.
+static bool restoreManagedWindow(Window *w) {
+    CFTypeRef full = NULL;
+    AXError error = AXUIElementCopyAttributeValue(w->ax, CFSTR("AXFullScreen"), &full);
+    bool fullscreen = full && CFEqual(full, kCFBooleanTrue);
+    if (full)
+        CFRelease(full);
+    if (error == kAXErrorInvalidUIElement || fullscreen)
+        return true;
+    if (error && error != kAXErrorAttributeUnsupported && error != kAXErrorNoValue)
+        return false;
+    if (!w->hidden && eq(w->ax, kAXMinimizedAttribute, kCFBooleanTrue))
+        return true;
+    if (!displayCount || !usableFrame(w->original))
+        return false;
+    int index = displayForFrame(w->original, displays, displayCount);
+    CGRect screen = displays[index < 0 ? 0 : index];
+    CGRect target = w->original;
+    target.origin.x = fmax(screen.origin.x, fmin(target.origin.x, CGRectGetMaxX(screen) - target.size.width));
+    target.origin.y = fmax(screen.origin.y, fmin(target.origin.y, CGRectGetMaxY(screen) - target.size.height));
+    w->last = CGRectZero;
+    w->repark = w->hidden;
+    setSize(w, target.size);
+    if (!position(w, target.origin))
+        return false;
+    CGRect actual;
+    if (!frame(w->ax, &actual))
+        return false;
+    CGRect visible = CGRectIntersection(actual, screen);
+    return visible.size.width >= fmin(48, actual.size.width) && visible.size.height >= fmin(24, actual.size.height) &&
+           actual.origin.y >= screen.origin.y - 1;
+}
+bool restoreForDisable(void) {
+    displayCount = screens(displays);
+    bool ok = true;
+    for (int i = 0; i < n; i++)
+        if (wins[i].touched && !restoreManagedWindow(&wins[i]))
+            ok = false;
+    return ok;
+}
+void releaseTracking(void) {
+    windowGeneration++;
+    suspendWindowChecks(true);
+    stripStop();
+    strip.pending = checkPending = false;
+    while (n)
+        releaseWindow(&wins[--n]);
+    while (nw)
+        removeWatch(nw - 1);
+    if (startupSession) {
+        CFRelease(startupSession);
+        startupSession = NULL;
+    }
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = current = displayCount = cursor = editCount = 0;
+    previous = -1;
+    managedFocus = false;
+    endResize();
+}
+
 void restore(void) {
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
@@ -551,6 +614,9 @@ void command(const char *cmd) {
         return;
     if (!valid(&cfg, cmd))
         return;
+    if (!manualPlacement() && strncmp(cmd, "focus ", 6) && strncmp(cmd, "workspace", 9) && strncmp(cmd, "mode ", 5) &&
+        strcmp(cmd, "reload-config"))
+        clearWorkspaceSnaps(current);
     if (masterCommand(cmd) || stripCommand(cmd))
         return;
     if (!strncmp(cmd, "resize ", 7)) {

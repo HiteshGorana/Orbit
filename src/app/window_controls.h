@@ -35,19 +35,40 @@ void updateTileOverlay(CGRect frame, bool preview) {
     ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"), frame, YES);
     MSG(void, borderPanel, "orderFrontRegardless");
 }
-static void startTileMonitor(void) {
-    scrollMap = showWindowMap;
-    scrollMotion = uiMotionEnabled;
+static void updatePointerMonitor(void) {
+    cancelSnapDrag();
+    if (managementDisabled && !snappingEnabled) {
+        if (tileMonitor)
+            ONE(void, CLS("NSEvent"), "removeMonitor:", id, tileMonitor);
+        tileMonitor = NULL;
+        return;
+    }
+    if (tileMonitor)
+        return;
+    uint64_t generation = windowGeneration;
     tileMonitor = ((id (*)(id, SEL, unsigned long, void (^)(id)))objc_msgSend)(
         (id)CLS("NSEvent"), sel_registerName("addGlobalMonitorForEventsMatchingMask:handler:"),
         (1UL << kCGEventLeftMouseDown) | (1UL << kCGEventLeftMouseUp) | (1UL << kCGEventLeftMouseDragged), ^(id event) {
           CGEventRef cg = MSG(CGEventRef, event, "CGEvent");
-          if (cg && !sessionLocked && !quitting)
-              tilePointer(CGEventGetType(cg), CGEventGetLocation(cg));
+          if (generation != windowGeneration || !cg || sessionLocked || quitting)
+              return;
+          CGEventType type = CGEventGetType(cg);
+          CGPoint point = CGEventGetLocation(cg);
+          if (snappingEnabled && !captureRunning() && snapPointer(type, point))
+              return;
+          if (!managementDisabled)
+              tilePointer(type, point);
         });
 }
+static void startTileMonitor(void) {
+    scrollMap = showWindowMap;
+    scrollMotion = uiMotionEnabled;
+    updatePointerMonitor();
+}
 static void stopTileMonitor(void) {
+    cancelSnapDrag();
     showWindowMap(NULL, 0);
+    windowMap.waiting = false;
     scrollMap = NULL;
     scrollMotion = NULL;
     if (tileMonitor)

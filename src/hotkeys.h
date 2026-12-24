@@ -24,6 +24,11 @@ static const struct {
     [ManualRestore] = {kVK_Delete, "Restore previous frame"},
     [ManualGrow] = {kVK_ANSI_Equal, "Make larger"},
     [ManualShrink] = {kVK_ANSI_Minus, "Make smaller"},
+    [ManualLeftThird] = {kVK_ANSI_D, "Left third"},
+    [ManualMiddleThird] = {kVK_ANSI_F, "Middle third"},
+    [ManualRightThird] = {kVK_ANSI_G, "Right third"},
+    [ManualPreviousDisplay] = {kVK_ANSI_LeftBracket, "Previous display"},
+    [ManualNextDisplay] = {kVK_ANSI_RightBracket, "Next display"},
 };
 enum {
     DefaultCount = sizeof defaults / sizeof *defaults,
@@ -130,7 +135,7 @@ static void clearKeysFrom(int first) {
 // Reuse the existing Carbon registration when a configured key has a manual action.
 static unsigned manualIDs[ShiftPlus + 1];
 static ManualAction manualForID(unsigned key) {
-    if (manualPlacement() && boundMode[0] && key < KeySlots)
+    if (snappingEnabled && boundMode[0] && key < KeySlots)
         for (unsigned k = 0; k <= ShiftPlus; k++)
             if (manualIDs[k] == key)
                 return k == ShiftPlus ? ManualGrow : (ManualAction)k;
@@ -142,25 +147,36 @@ static void bindManualKeys(const Config *config) {
         manualIDs[k] = KeySlots;
         shortcutFailures[ManualBase + k].error = noErr;
     }
-    if (!manualPlacement() || !boundMode[0])
+    if (!snappingEnabled || strcmp(boundMode, "main"))
         return;
     for (int k = 0; k <= ShiftPlus; k++) {
+        bool reserved = false;
         unsigned code = manualKeys[k == ShiftPlus ? ManualGrow : k].key;
         unsigned mods = controlKey | optionKey | (k == ShiftPlus ? shiftKey : 0);
         for (int i = 0; i < config->count; i++) {
             const Binding *b = &config->binds[i];
             if (b->key == code && b->mods == mods && !strcmp(b->mode, boundMode)) {
+                if (utilityBinding(b)) {
+                    reserved = true;
+                    break;
+                }
+                if (managementDisabled)
+                    continue;
                 manualIDs[k] = i;
                 break;
             }
         }
-        if (manualIDs[k] != KeySlots)
+        if (reserved || manualIDs[k] != KeySlots)
             continue;
         if (!registerShortcut(ManualBase + k, code, mods))
             manualIDs[k] = ManualBase + k;
         else
             fprintf(stderr, "Manual shortcut unavailable: %s\n", manualKeys[k == ShiftPlus ? ManualGrow : k].title);
     }
+}
+static bool utilityBinding(const Binding *b) {
+    return b && (b == &captureBinding || b == &clipboardBinding || b == &scratchpadBinding || b == &snippetBinding ||
+                 (b->count == 1 && (!strcmp(b->cmd[0], "tasks") || !strcmp(b->cmd[0], "prompt-manager"))));
 }
 static bool bindMode(const Config *config, const char *name) {
     memset(shortcutFailures, 0, sizeof shortcutFailures);
@@ -171,10 +187,11 @@ static bool bindMode(const Config *config, const char *name) {
             *builtinKeys[k].ref = NULL;
         }
     clearKeysFrom(0);
-    bool any = false;
+    bool any = managementDisabled;
+    memset(defaultAvailable, 0, sizeof defaultAvailable);
     for (int i = 0; i < config->count; i++) {
         const Binding *b = &config->binds[i];
-        if (strcmp(b->mode, name))
+        if (strcmp(b->mode, name) || (managementDisabled && !utilityBinding(b)))
             continue;
         for (int k = 0; k < BuiltinCount; k++) {
             usedBuiltin[k] |= b->key == builtinKeys[k].binding->key && b->mods == builtinKeys[k].binding->mods;
@@ -194,7 +211,7 @@ static bool bindMode(const Config *config, const char *name) {
         }
         any = true;
     }
-    if (any && !strcmp(name, "main"))
+    if (any && !managementDisabled && !strcmp(name, "main"))
         for (int k = 0; k < DefaultCount; k++) {
             const Binding *d = &defaults[k];
             bool used = false;
@@ -216,6 +233,8 @@ static bool bindMode(const Config *config, const char *name) {
         // Explicit bindings take precedence over built-in shortcuts.
         for (int k = 0; k < BuiltinCount; k++) {
             const Binding *b = builtinKeys[k].binding;
+            if (managementDisabled && !utilityBinding(b))
+                continue;
             // Control-Option-Space is VoiceOver's activation gesture.
             if (b == &layoutBinding && MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "isVoiceOverEnabled"))
                 continue;
@@ -228,11 +247,6 @@ static bool bindMode(const Config *config, const char *name) {
 static bool canRetryShortcuts(void) {
     return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !pm.suspendedKeys &&
            !taskKeysSuspended && !rulesVisible() && !captureRunning();
-}
-
-static void refreshManualKeys(void) {
-    if (canRetryShortcuts())
-        bindManualKeys(&cfg);
 }
 
 static void retryShortcuts(id self, SEL action, id sender) {
@@ -373,6 +387,8 @@ static const Binding *lastMenuBuiltin;
 static uint64_t lastMenuBuiltinNs;
 
 static bool runBuiltin(const Binding *binding) {
+    if (managementDisabled && !utilityBinding(binding))
+        return false;
     if (binding == &clipboardBinding)
         toggleClipboard();
     else if (binding == &switcherBinding)
@@ -401,7 +417,8 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
     (void)handler;
     (void)ctx;
     if (GetEventKind(event) == kEventHotKeyReleased) {
-        endResize();
+        if (!managementDisabled)
+            endResize();
         return noErr;
     }
     ManualAction action = ManualCount;
@@ -418,10 +435,11 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
     if (runBuiltin(binding))
         return noErr;
     if (action != ManualCount) {
-        manualTile(action);
+        if (!sessionLocked && !quitting && !manualTile(action) && !AXIsProcessTrusted())
+            snappingPermissionError();
         return noErr;
     }
-    if (!binding)
+    if (managementDisabled || !binding)
         return eventNotHandledErr;
     int repeats = !pending && binding->count == 1 ? scrollRepeatLimit(binding->cmd[0]) : 1;
     if (repeats > 1) {

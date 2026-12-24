@@ -35,6 +35,15 @@ static uint64_t now(void);
 #ifdef FRAMEWORKS
 static bool omitWindows;
 #endif
+// Never route simulated snapping to another application's windows.
+static AXUIElementRef snapFixture, snapHit;
+static AXError fixtureHit(AXUIElementRef *hit) {
+    if (!snapHit)
+        return kAXErrorNoValue;
+    *hit = CFRetain(snapHit);
+    return kAXErrorSuccess;
+}
+#define AXUIElementCopyElementAtPosition(sys, x, y, hit) fixtureHit(hit)
 static AXError timedRead(AXUIElementRef ax, CFStringRef key, CFTypeRef *v) {
 #ifdef FRAMEWORKS
     if (omitWindows && CFEqual(key, kAXWindowsAttribute)) {
@@ -42,6 +51,10 @@ static AXError timedRead(AXUIElementRef ax, CFStringRef key, CFTypeRef *v) {
         return kAXErrorSuccess;
     }
 #endif
+    if (snapFixture && (CFEqual(key, kAXFocusedApplicationAttribute) || CFEqual(key, kAXFocusedWindowAttribute))) {
+        *v = CFRetain(snapFixture);
+        return kAXErrorSuccess;
+    }
     reads++;
     uint64_t t = now();
     AXError result = AXUIElementCopyAttributeValue(ax, key, v);
@@ -251,11 +264,11 @@ static void exercise(pid_t pid, bool lifecycle) {
         // when AppKit reserves one extra point at the bottom of the display.
         assert(expected.size.height == visible.size.height || expected.size.height + 1 == visible.size.height);
         visible.size.height = expected.size.height;
-        for (int k = 0; k < ManualCount; k++) {
+        for (int k = 0; k <= ManualRightThird; k++) {
             if (k == ManualRestore)
                 continue;
             CGRect target = manualTarget(k, manual, visible);
-            applyManualTile(&wins[1], k);
+            snapWindow(wins[1].ax, k, CGRectZero, CGRectZero);
             pump();
             assert(frame(wins[1].ax, &observed));
             if (!CGRectEqualToRect(observed, target))
@@ -264,7 +277,7 @@ static void exercise(pid_t pid, bool lifecycle) {
                         target.size.width, target.size.height);
             assert(CGRectEqualToRect(observed, target));
             assert(frame(wins[0].ax, &observed) && CGRectEqualToRect(observed, neighbour));
-            applyManualTile(&wins[1], ManualRestore);
+            snapWindow(wins[1].ax, ManualRestore, CGRectZero, CGRectZero);
             pump();
             assert(frame(wins[1].ax, &observed) && CGRectEqualToRect(observed, manual));
         }
@@ -421,14 +434,22 @@ static void exercise(pid_t pid, bool lifecycle) {
 int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--recovery-worker"))
         return recoveryWorker();
-    GET(CLS("NSAutoreleasePool"), "new");
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
     app = GET(CLS("NSApplication"), "sharedApplication");
     if (argc == 2 && !strcmp(argv[1], "--fixture")) {
         fixture();
+        MSG(void, pool, "drain");
         return 0;
     }
 #ifdef LATENCY
     if (argc == 3 && !strcmp(argv[1], "--latency")) {
+        if (getenv("ORBIT_MANAGEMENT_REVIEW")) {
+            pid_t pid = atoi(argv[2]);
+            validateFixture(pid);
+            benchmarkManagement(pid);
+            MSG(void, pool, "drain");
+            return 0;
+        }
         benchmark(atoi(argv[2]));
         return 1;
     }

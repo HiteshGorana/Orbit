@@ -2,6 +2,27 @@
 
 [← Orbit](../README.md) · [All guides](../README.md#documentation) · [Shortcuts](../SHORTCUTS.md)
 
+## Turn window management on or off
+
+Orbit remembers two independent checkboxes in **Settings**. Both start on by default. If you
+turned off the earlier **Window Management** setting, both start off after the upgrade.
+
+| Automatic Window Management | Window Snapping | What stays active |
+| --- | --- | --- |
+| On | On | Automatic layouts, workspaces and manual positioning |
+| On | Off | Automatic layouts, workspaces and tile gestures |
+| Off | On | [Positioning shortcuts and screen-edge drops](#manual-tiling) for one window at a time |
+| Off | Off | Only the independent utilities |
+
+Turning off automatic management restores parked windows, releases workspace shortcuts and
+hides the workspace number, layout controls, rules and HUD. Orbit uses an available display
+if the original is disconnected. If it cannot confirm that windows are accessible, Orbit
+keeps automatic management on and reports the problem.
+
+Quit any other automatic window manager before enabling Orbit’s. Orbit checks Accessibility
+access and matches surviving windows to your saved layout. Rules and Pause Tiling are preserved.
+Snapping also needs Accessibility. Neither setting requires a restart.
+
 ## Window Layout
 
 Choose **Window Layout…** in the Orbit menu or press **⌃ ⌥ Space** for the active workspace.
@@ -66,7 +87,7 @@ Restoration uses matching windows from the same running applications.
 
 ## Keyboard shortcuts
 
-In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the starter configuration. Your configuration determines which shortcuts work in automatic mode. [Manual tiling](#manual-tiling) temporarily takes over matching Control + Option shortcuts.
+In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the starter configuration. Your configuration determines which shortcuts work in automatic mode. [Window Snapping](#manual-tiling) takes over matching Control + Option window shortcuts while enabled.
 
 | Shortcut | Action |
 | --- | --- |
@@ -110,7 +131,15 @@ The focused-window accent border is off by default (`focus-border-width = 0`). S
 
 ## Manual tiling
 
-Choose **Manual** in Window Layout for one workspace. For a global pause, click the workspace label in the menu bar and choose **Pause Tiling**. The icon dims. Automatic tiling pauses across all workspaces and native desktops. New windows open without rearranging their neighbours. Drag windows normally or hold **Control + Option (⌃⌥)** and press a key below. Only the focused managed window moves. Windows can overlap.
+Enable **Settings → Window Snapping** to place the focused window with the shortcuts below.
+Drag a title bar to the left or right edge for a half, to a corner for a quarter, to the top
+to maximize, or to the bottom for the lower half. Release at the edge to apply the change.
+Only the window you move changes position. Other windows may overlap it.
+
+With automatic management on, a snapped tile keeps its place in the tree. Choose a layout
+to reapply automatic placement. To keep windows free, choose **Manual** in Window Layout
+for one workspace or **Pause Tiling** for all workspaces. Pausing dims the icon. You can
+still switch workspaces, move windows between them and reload the configuration.
 
 | Key with ⌃⌥ | Action |
 | --- | --- |
@@ -118,6 +147,8 @@ Choose **Manual** in Window Layout for one workspace. For a global pause, click 
 | ↑ / ↓ | Top / bottom half |
 | U / I | Top-left / top-right quarter |
 | J / K | Bottom-left / bottom-right quarter |
+| D / F / G | Left / middle / right third |
+| [ / ] | Move to the previous / next display |
 | Return | Maximize within the visible screen area |
 | C | Center |
 | Backspace (⌫) | Restore the position and size before this window’s last manual shortcut |
@@ -126,7 +157,9 @@ Choose **Manual** in Window Layout for one workspace. For a global pause, click 
 
 Orbit uses the display containing the largest part of the window and leaves space for the menu bar and Dock. Each size step changes width and height by 10% of the visible display dimensions, keeping the window centered around its current position where possible. Apps can enforce their own size limits.
 
-In Manual or while paused, manual shortcuts temporarily override matching configured bindings. For example, ⌃⌥← and ⌃⌥→ place windows even if you normally use them to switch workspaces. Resuming restores the configured bindings. You can still switch workspaces, move windows between them, change modes and reload the configuration. Automatic layout commands and undo/redo are inactive while paused.
+With snapping on, ⌃⌥← and ⌃⌥→ position windows even if you normally use them to switch
+workspaces. Turn snapping off to restore the configured window shortcuts. Custom Tasks and
+Prompt Manager shortcuts keep priority.
 
 **Restore** works once per window. For example, drag a window into position, press ⌃⌥← to give it the left half, then press ⌃⌥⌫ to return it to the position and size you chose.
 

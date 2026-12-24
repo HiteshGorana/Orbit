@@ -28,18 +28,21 @@ static void raiseWindow(int i) {
     AXUIElementSetAttributeValue(w->ax, kAXMainAttribute, kCFBooleanTrue);
 }
 
-static int focusedIndex(void) {
-    int i = -1;
+static AXUIElementRef copyFocusedWindow(void) {
     AXUIElementRef sys = AXUIElementCreateSystemWide(), app = readAttr(sys, kAXFocusedApplicationAttribute);
-    if (app) {
-        AXUIElementRef ax = readAttr(app, kAXFocusedWindowAttribute);
-        if (ax) {
-            i = find(ax, 0);
-            CFRelease(ax);
-        }
-        CFRelease(app);
-    }
     CFRelease(sys);
+    if (!app)
+        return NULL;
+    AXUIElementRef ax = readAttr(app, kAXFocusedWindowAttribute);
+    CFRelease(app);
+    return ax;
+}
+static int focusedIndex(void) {
+    AXUIElementRef ax = copyFocusedWindow();
+    if (!ax)
+        return -1;
+    int i = find(ax, 0);
+    CFRelease(ax);
     return i;
 }
 

@@ -11,6 +11,7 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
 - `layout/strip.h` owns single-display Scroll ordering, geometry and motion. The Window Layout picker reads and commits workspace modes through `workspaceLayout` and `setWorkspaceLayout`. Manual uses the same workspace mode field. Use `manualPlacement()` for free placement and `tilingPaused` for global pause. Keep map presentation in `src/app/scroll_map.h` and the workspace tree available for restoration.
 - `layout/master.h` orders Master windows independently of Scroll. Build temporary splits in `layout/layout_constraints.c` and keep the workspace tree available for Tiling.
 - `layout/tile_drag.h` owns pointer gestures and drop targets. Keep AppKit monitoring and overlay presentation in `src/app/window_controls.h`.
+- `manual_tiling.h` owns independent positioning, edge drops and restore frames. Keep snapping-only access on demand and share frame writes with automatic placement.
 - `frames/` handles AX access, placement and correction after an app responds.
 - `workspaces/` handles desktop switches, workspace commands and session persistence.
 
@@ -21,8 +22,10 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
   Exercise switching between desktops with the same workspace number.
 - A window owns a node through either its attached leaf or its detached spare.
   Preserve ownership across floating changes, workspace moves and window array compaction.
-- Record original frames through `src/recovery.c` before moving windows.
+- Record original frames through `src/recovery.c` before moving automatically managed windows.
   Keep recovery keyed by process and window ID. Forget stale records on termination.
+- On disable, verify accessible frames before retiring recovery. Invalidate delayed work with
+  `windowGeneration` and release tracking only after a successful handoff.
 - Save the layout before restoring frames on shutdown. Keep repeated quit notifications safe.
 
 ## Regression coverage

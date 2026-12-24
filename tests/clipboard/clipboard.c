@@ -1017,6 +1017,14 @@ static void testInteractivePanel(void) {
     cfg.binds[cfg.count++] =
         (Binding){.mode = "main", .key = kVK_ANSI_V, .mods = cmdKey, .count = 1, .cmd = {"workspace 1"}};
     assert(clipHasCmdVBinding());
+    managementDisabled = true;
+    assert(bindMode(&cfg, "main") && !clipHasCmdVBinding());
+    toggleClipboard();
+    assert(clip.visible);
+    clipClosePanel(false);
+    assert(!clipHasCmdVBinding());
+    managementDisabled = false;
+    assert(bindMode(&cfg, "main") && clipHasCmdVBinding());
     toggleClipboard();
     pump(0.02);
     assert(clip.visible);

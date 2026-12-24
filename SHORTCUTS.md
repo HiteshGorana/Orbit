@@ -2,6 +2,8 @@
 
 Default and built-in keyboard shortcuts for Orbit. Window management bindings are configured in `~/.config/orbit/config.toml`.
 
+Turning off **Settings → Automatic Window Management** releases workspace, layout, rule and service mode shortcuts. **Settings → Window Snapping** controls manual positioning separately. Utility shortcuts, including custom main-mode bindings for `tasks` and `prompt-manager`, remain available.
+
 ## First launch
 
 The recommended settings configure persistent workspaces `1`–`9` with 6 px inner gaps, plus the `dev` workspace and the bindings listed under Workspaces, Move Windows, Direction Keys, Layout and Service Mode below (**⌥1–9** / **⌥D** to switch, **⌃⌥1–9** / **⌥⇧D** to move, **⌥⇧;** for service mode). Undo (**⌥Z**) and Redo (**⌥⇧Z**) are built in.
@@ -30,8 +32,8 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
 | Switch to `dev` | `⌥ D` |
 | Switch workspace `1`–`9` | `⌥ 1`–`9` |
-| Previous workspace | `⌃ ⌥ ←` |
-| Next workspace | `⌃ ⌥ →` |
+| Previous workspace (snapping off) | `⌃ ⌥ ←` |
+| Next workspace (snapping off) | `⌃ ⌥ →` |
 | Last workspace (back and forth) | `⌥ Tab` |
 | Move workspace to next display | `⌥ ⇧ Tab` |
 
@@ -106,11 +108,17 @@ Press `⌥ ⇧ ;` to enter service mode, then press one action (each returns to 
 
 ## Manual Tiling
 
-Available in **Manual** on the current workspace or while **Pause Tiling** is active in the menu bar (non-conflicting bindings only):
+Enable **Settings → Window Snapping** to use these shortcuts in main mode with or without automatic management. They take precedence over matching window-management shortcuts.
 
 | Action | Shortcut |
 | --- | --- |
 | Left / Right / Top / Bottom half | `⌃ ⌥ ← / → / ↑ / ↓` |
+| Top-left / top-right quarter | `⌃ ⌥ U / I` |
+| Bottom-left / bottom-right quarter | `⌃ ⌥ J / K` |
+| Left / middle / right third | `⌃ ⌥ D / F / G` |
+| Previous / next display | `⌃ ⌥ [ / ]` |
+| Center | `⌃ ⌥ C` |
+| Grow / shrink | `⌃ ⌥ = / −` |
 | Maximize | `⌃ ⌥ Return` |
 | Restore previous frame | `⌃ ⌥ Delete` |
 

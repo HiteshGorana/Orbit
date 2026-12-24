@@ -1,5 +1,18 @@
 #pragma once
 
+static void loadWindowPreferences(void) {
+    managementDisabled = ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWindowManagement"));
+    id key = STR("WindowSnapping");
+    if (ONE(id, preferences, "objectForKey:", id, key)) {
+        snappingEnabled = ONE(BOOL, preferences, "boolForKey:", id, key);
+    } else {
+        // Freeze the old combined choice before either preference can change.
+        snappingEnabled = !managementDisabled;
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), snappingEnabled,
+                                                    key);
+    }
+}
+
 static void loadPanelPreferences(void) {
     hudDisabled = ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWorkspaceHUD"));
     long offset = ONE(long, preferences, "integerForKey:", id, STR("WorkspaceHUDAlignment"));
@@ -10,10 +23,11 @@ static void loadPanelPreferences(void) {
 static void toggleTiling(id self, SEL action, id sender) {
     (void)self;
     (void)action;
+    if (managementDisabled)
+        return;
     setTilingPaused(!tilingPaused);
     if (!tilingPaused)
         ONE(void, preferences, "removeObjectForKey:", id, STR("StartPaused"));
-    bindManualKeys(&cfg);
     ONE(void, sender, "setTitle:", id, STR(tilingPaused ? "Resume Tiling" : "Pause Tiling"));
     id button = GET(item, "button");
     ONE(void, button, "setAlphaValue:", double, tilingPaused ? 0.6 : 1.0);

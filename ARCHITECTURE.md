@@ -74,6 +74,16 @@ The manager owns one Application Rules panel in `app/rules_window.h`. Its app pi
 
 ## Manager lifecycle
 
+The channel preference `DisableWindowManagement` defaults to false. The following steps describe
+enabled startup. Disabled startup keeps the Orbit locks, utility shortcuts, menu, signal handlers
+and shared activation, display and session notifications. It skips the competing manager check,
+window recovery, desktops, app discovery and AX observers. It leaves the saved session intact.
+The independent `WindowSnapping` preference initially inherits the old combined choice. In
+snapping-only mode, `tiling/manual_tiling.h` resolves the focused window on a shortcut or
+the hit window on the first drag event. A bounded restore cache stores frames by PID,
+process start and window ID without holding AX references. The monitor releases the dragged
+window on mouse-up, lock or teardown.
+
 1. `runManager` in `manager_lifecycle.h` checks for a known conflicting manager and acquires
    `local.orbit.lock` plus the legacy lock. Both descriptors stay open until exit.
 2. The manager chooses the paused state, installs the Carbon hotkey handler,
@@ -82,6 +92,13 @@ The manager owns one Application Rules panel in `app/rules_window.h`. Its app pi
    when enabled, initializes desktops and consumes the saved workspace session.
 4. It installs signal and workspace observers, tracks running apps and enters
    the AppKit event loop. New applications are also checked for conflicts.
+
+The Settings action in `manager_lifecycle.h` snapshots the layout before restoring windows.
+If restoration fails, tracking and recovery remain active. A successful handoff sends a
+zero PID and zero window ID to retire the recovery worker without replaying its records.
+`releaseTracking` invalidates queued work and releases AX references, process watches and
+trees. The next enable checks trust and conflicts, starts a fresh worker and reuses
+`startManagement` to discover windows and consume the snapshot. Pause remains independent.
 
 `hotkeys.h` records failed Carbon registrations by slot for the active mode. A main-mode
 key already in use leaves the other bindings active. Temporary modes require all their
@@ -142,7 +159,7 @@ pass receives a visitor that applies the resulting frames to managed windows.
 
 Window discovery applies ordered rules before attaching new leaves. Restored session entries override discovery for matching windows. Focus history uses each window's existing recency counter, scoped to the active desktop and workspace.
 
-`app/window_controls.h` owns a global left-mouse monitor and one nonactivating, click-through panel shared by the focus border and drop preview. The manager removes both at session teardown. `tiling/layout/tile_drag.h` pairs AX movement notifications with pointer events, checks registration tokens after compaction and commits a drop as one history edit. Divider resizing in `tiling/tree.c` adjusts only the adjacent visible siblings.
+`app/window_controls.h` owns a global left-mouse monitor and one nonactivating, click-through panel shared by the focus border and drop preview. Automatic tile gestures and manual edge drops share the monitor. Turning both features off removes it. The overlay belongs to automatic management. `tiling/layout/tile_drag.h` pairs AX movement notifications with pointer events, checks registration tokens after compaction and commits a drop as one history edit. Divider resizing in `tiling/tree.c` adjusts only the adjacent visible siblings.
 
 Two forms of state serve different purposes.
 
@@ -263,7 +280,7 @@ with the independent `app/layout_picker.h` panel. Only one panel is visible. The
 a workspace index, an uncommitted choice and a Master orientation preview. The strip engine owns the persisted mode and only
 lays out the current workspace when applying a change. Manual uses workspace mode 3.
 The placement pass skips automatic writes for Manual or global pause and preserves the tree.
-Changes in effective manual placement notify the shortcut owner to refresh snapping bindings.
+Snapping shortcuts are registered in main mode independently of layout and pause. Snapped tiles retain their tree slots until automatic placement resumes for them.
 
 `status_menu.h` connects menu actions to feature owners. Pomodoro's deadline
 and timer live in `pomodoro.h`. Its popover and menu bar display consume the

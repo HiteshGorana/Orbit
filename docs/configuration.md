@@ -131,7 +131,7 @@ Set `enabled = false` inside a rule to disable it. Orbit applies the first enabl
 
 Set `workspace`, `layout` or both. A named destination is created if space is available. If all 32 slots are in use, the window stays on its original workspace. On restart, a restored session takes priority for windows Orbit recognizes.
 
-Set `focus-border-width` and `drag-tiles` at the top of the file, before any table. The border is off by default (`0`); set a value from `1` to `8` to show a rounded border in the macOS accent color. Set `drag-tiles = false` to have automatic tiling restore windows after manual drags. See [dragging tiles](window-management.md#drag-tiles).
+Set `focus-border-width` and `drag-tiles` at the top of the file, before any table. The border is off by default (`0`); set a value from `1` to `8` to show a rounded border in the macOS accent color. Set `drag-tiles = false` to disable tile swaps and splits by dragging. Screen-edge drops are controlled separately by **Settings → Window Snapping**. See [dragging tiles](window-management.md#drag-tiles).
 
 ## Menu bar and login
 
@@ -184,5 +184,5 @@ Choose **Settings → Default Browser** in the menu bar and select a browser. Co
 
 - **Setup stalls.** Quit other window managers. In System Settings → Privacy & Security → Accessibility, confirm that the copy of Orbit in Applications has access. After replacing a build you may need to grant access again. Replay setup from **Settings → Welcome to Orbit…** in the Orbit menu.
 - **A shortcut does nothing.** Check **Unavailable Shortcuts** in the menu bar, resolve the conflict and retry. Imported bindings can override defaults. With VoiceOver enabled, use **Window Layout…** from the menu.
-- **Windows stopped tiling.** Check **Resume Tiling** in the menu and the workspace’s [layout](window-management.md#window-layout). Master and scrolling require one display.
+- **Windows stopped tiling.** Check **Settings → Automatic Window Management**, **Resume Tiling** in the menu and the workspace’s [layout](window-management.md#window-layout). Master and scrolling require one display.
 - **Capture won’t start.** Check [Screen Recording access](screenshots.md) and reopen Orbit.

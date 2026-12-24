@@ -197,7 +197,7 @@ Turn off **Settings → Clipboard Storage → Save Future Copies**. This clears 
 <details>
 <summary>Can I run another window manager alongside Orbit?</summary>
 
-Quit other window managers first. Two managers can move the same windows. Orbit checks for AeroSpace at startup.
+Turn off [Settings → Automatic Window Management](docs/window-management.md#turn-window-management-on-or-off) before starting another manager. Turn off **Window Snapping** too if the other manager handles positioning. Orbit’s other tools stay available.
 
 </details>
 

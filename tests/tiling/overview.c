@@ -1026,6 +1026,46 @@ int main(void) {
     id entries = GET(item, "menu");
     id settings = ONE(id, entries, "itemWithTitle:", id, STR("Settings"));
     id options = GET(settings, "submenu");
+    assert(managementItem && MSG(long, managementItem, "state"));
+    assert(menuActionIndex(options, "toggleSnapping:") == menuActionIndex(options, "toggleManagement:") + 1);
+    loadWindowPreferences();
+    assert(!managementDisabled && snappingEnabled);
+    ONE(void, preferences, "removeObjectForKey:", id, STR("WindowSnapping"));
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), YES,
+                                                STR("DisableWindowManagement"));
+    loadWindowPreferences();
+    assert(managementDisabled && !snappingEnabled);
+    ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
+    loadWindowPreferences();
+    assert(!managementDisabled && !snappingEnabled);
+    if (loginItem)
+        assert(menuActionIndex(options, "toggleManagement:") == menuActionIndex(options, "toggleLogin:") + 1);
+    managementDisabled = true;
+    assert(bindMode(&cfg, "main"));
+    updateManagementMenu();
+    updateToolKeys();
+    assert(!MSG(long, managementItem, "state") && !indicatorTitle[0] && GET(GET(item, "button"), "image"));
+    for (int i = 0; i < 5; i++)
+        assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, i), "isHidden"));
+    assert(MSG(BOOL, positionItem, "isHidden") && MSG(BOOL, workspaceHUDItem, "isHidden"));
+    assert(!switcherKey && !layoutKey && !createRuleKey && !refs[0]);
+    setSnapping(true);
+    assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
+    setSnapping(false);
+    assert(!tileMonitor && !refs[ManualBase]);
+    assert(captureKey && clipboardKey && snippetKey && taskKeyRef && promptsKey && scratchpadKey);
+    for (int i = KEYS; i < KeySlots; i++)
+        assert(!refs[i]);
+    assert(!runBuiltin(&switcherBinding) && !runBuiltin(&layoutBinding) && !runBuiltin(&createRuleBinding));
+    strlcpy(countdown, "12:34", sizeof countdown);
+    indicator("9");
+    assert(ONE(BOOL, GET(GET(item, "button"), "title"), "hasSuffix:", id, STR("12:34")));
+    countdown[0] = 0;
+    managementDisabled = false;
+    assert(bindMode(&cfg, "main"));
+    updateManagementMenu();
+    updateToolKeys();
+    assert(switcherKey && createRuleKey && refs[0] && indicatorTitle[0]);
     assert(options && !GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
     long first = menuActionIndex(options, "toggleHUD:");
     assert(first == 1 && ONE(id, options, "itemAtIndex:", long, first + 1) == positionItem);
@@ -1282,6 +1322,8 @@ int main(void) {
     strlcpy(boundMode, "main", sizeof boundMode);
     long pauseIndex = menuActionIndex(entries, "toggleTiling:");
     id pauseItem = ONE(id, entries, "itemAtIndex:", long, pauseIndex);
+    setSnapping(true);
+    assert(!tilingPaused && refs[ManualBase] && MSG(long, snappingItem, "state"));
     ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
     for (int k = 0; k <= ShiftPlus; k++) {
         EventRef press;
@@ -1322,6 +1364,8 @@ int main(void) {
     }
     assert(tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Resume Tiling")));
     ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
+    assert(manualForID(0) == ManualLeft);
+    setSnapping(false);
     for (int k = 0; k <= ShiftPlus; k++)
         assert(manualIDs[k] == KeySlots);
     for (int i = 0; i < 2; i++) {

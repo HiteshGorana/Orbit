@@ -2,7 +2,7 @@
 static int writes, layoutCount;
 static CFStringRef lastWrite, previousWrite;
 static CFStringRef failKey;
-static bool denied;
+static bool denied, sampleFullscreen, sampleMinimized;
 static char shown[32];
 static AXError writeMock(AXUIElementRef ax, CFStringRef key, CFTypeRef value) {
     (void)ax;
@@ -58,7 +58,10 @@ static AXError readMock(AXUIElementRef ax, CFStringRef key, CFTypeRef *value) {
         return kAXErrorSuccess;
     }
     if (sampleWindow && ax == sampleWindow) {
-        if (CFEqual(key, kAXTitleAttribute))
+        if ((sampleFullscreen && CFEqual(key, CFSTR("AXFullScreen"))) ||
+            (sampleMinimized && CFEqual(key, kAXMinimizedAttribute)))
+            *value = CFRetain(kCFBooleanTrue);
+        else if (CFEqual(key, kAXTitleAttribute))
             *value = CFRetain(CFSTR("Trip Notes"));
         else if (CFEqual(key, CFSTR("AXFrame")))
             *value = AXValueCreate(kAXValueCGRectType, &sampleFrame);
@@ -1168,10 +1171,22 @@ static void manualTests(void) {
                          CGRectZero,
                          CGRectMake(-750, 60, 500, 380),
                          CGRectMake(-650, 140, 300, 220)};
-    for (int k = 0; k < ManualCount; k++)
+    for (int k = 0; k <= ManualShrink; k++)
         if (k != ManualRestore)
             assert(CGRectEqualToRect(manualTarget(k, original, screen), expected[k]));
     assert(CGRectEqualToRect(manualTarget(ManualGrow, screen, screen), screen));
+    CGRect a = manualTarget(ManualLeftThird, original, screen);
+    CGRect b = manualTarget(ManualMiddleThird, original, screen);
+    CGRect c = manualTarget(ManualRightThird, original, screen);
+    assert(a.size.width == 333 && b.size.width == 334 && c.size.width == 334);
+    assert(CGRectGetMaxX(a) == b.origin.x && CGRectGetMaxX(b) == c.origin.x && CGRectGetMaxX(c) == 0);
+    assert(snapEdge(CGPointMake(-1000, 23), screen) == ManualTopLeft);
+    assert(snapEdge(CGPointMake(-1, 821), screen) == ManualBottomRight);
+    assert(snapEdge(CGPointMake(-500, 22), screen) == ManualMaximize);
+    assert(snapEdge(CGPointMake(-600, 140), screen) == ManualCount);
+    assert(snapEdge(CGPointMake(-1, 500), screen) == ManualRight);
+    CGRect small = CGRectMake(0, -200, 300, 200);
+    assert(CGRectEqualToRect(displayTarget(original, screen, small), small));
 }
 static void activationFollowTest(void) {
     assert(load("tests/fixtures/latency.toml", &cfg));
@@ -1279,6 +1294,13 @@ static void pauseTests(void) {
     CGRect other = wins[1].last;
     recordFocus(1);
     manualFocus = wins[0].ax;
+    sampleFrame = CGRectMake(-800, 100, 320, 240);
+    assert(manualTile(ManualNextDisplay));
+    assert(CGRectContainsRect(CGRectMake(0, 0, 1000, 800), wins[0].last));
+    sampleFrame = wins[0].last;
+    assert(manualTile(ManualPreviousDisplay));
+    assert(CGRectContainsRect(CGRectMake(-900, -200, 900, 1200), wins[0].last));
+    sampleFrame = CGRectMake(-200, 60, 320, 240);
     manualTile(ManualBottomRight);
     assert(CGRectEqualToRect(wins[0].last, CGRectMake(-450, 400, 450, 600)));
     assert(CGRectEqualToRect(wins[1].last, other) && leaf->weight == weight);
@@ -1695,6 +1717,30 @@ int main(int argc, char **argv) {
         checkNumbers(argv[1]);
 
     checkObserverReplacement();
+    addWindow();
+    sampleWindow = wins[0].ax;
+    wins[0].touched = true;
+    screenCount = 3;
+    sampleFrame = wins[0].original = CGRectMake(-800, -120, 300, 220);
+    sampleFullscreen = true;
+    assert(restoreForDisable() && !writes);
+    sampleFullscreen = false;
+    sampleMinimized = true;
+    assert(restoreForDisable() && !writes);
+    sampleMinimized = false;
+    wins[0].hidden = true;
+    denied = true;
+    assert(!restoreForDisable() && wins[0].touched);
+    denied = false;
+    assert(restoreForDisable());
+    screenCount = 1;
+    assert(!restoreForDisable()); // Provider acknowledged a move but stayed on the disconnected screen.
+    sampleFrame.origin = CGPointZero;
+    assert(restoreForDisable());
+    sampleWindow = NULL;
+    releaseTracking();
+    suspendWindowChecks(false);
+    writes = 0;
     checkFullDiscovery();
     if (getenv("ORBIT_SCROLL_SCALE")) {
         stripScale();

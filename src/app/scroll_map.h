@@ -36,8 +36,10 @@ static void mapTimeout(void) {
         MSG(void, CLS("NSAnimationContext"), "endGrouping");
     }
     windowMap.waiting = true;
+    uint64_t generation = windowGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, windowMap.expires - now), dispatch_get_main_queue(), ^{
-      mapTimeout();
+      if (generation == windowGeneration)
+          mapTimeout();
     });
 }
 // Resolve titles only on hover. A window can change documents without changing its token.
@@ -86,10 +88,12 @@ static void showWindowMap(const ScrollItem *items, int count) {
         windowMap.monitor = NULL;
     }
     if (items && scrollMap && !windowMap.monitor) {
+        uint64_t generation = windowGeneration;
         windowMap.monitor = ((id (*)(id, SEL, unsigned long, void (^)(id)))objc_msgSend)(
             (id)CLS("NSEvent"), sel_registerName("addGlobalMonitorForEventsMatchingMask:handler:"),
             1UL << kCGEventScrollWheel, ^(id event) {
-              if (!sessionLocked && !quitting && (MSG(unsigned long, event, "modifierFlags") & (1UL << 19)))
+              if (generation == windowGeneration && !sessionLocked && !quitting &&
+                  (MSG(unsigned long, event, "modifierFlags") & (1UL << 19)))
                   scrollPan(-MSG(double, event, "scrollingDeltaX"));
             });
     }

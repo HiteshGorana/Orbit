@@ -23,6 +23,7 @@ static void configureAX(void) {
     CFRelease(system);
 }
 static int channel = -1;
+static uint64_t workerGeneration;
 static void (*onFailure)(void);
 static void failedChannel(void) {
     if (channel < 0)
@@ -61,8 +62,10 @@ bool startRecovery(void (*failed)(void)) {
     signal(SIGPIPE, SIG_IGN);
     channel = fds[1];
     onFailure = failed;
+    uint64_t generation = ++workerGeneration;
     observeChild(child, ^{
-      failedChannel();
+      if (generation == workerGeneration)
+          failedChannel();
     });
     configureAX();
     return true;
@@ -82,6 +85,15 @@ bool remember(pid_t pid, CGWindowID id, CGRect rect) {
         return true;
     failedChannel();
     return false;
+}
+// A clean handoff retires all records atomically. EOF alone means a crash.
+bool stopRecovery(void) {
+    if (!remember(0, 0, CGRectZero))
+        return false;
+    workerGeneration++;
+    close(channel);
+    channel = -1;
+    return true;
 }
 void discard(pid_t pid, CGWindowID id) {
     if (id)
@@ -150,6 +162,8 @@ int recoveryWorker(void) {
     Record records[WINDOWS], r;
     int count = 0;
     while (fread(&r, sizeof r, 1, stdin) == 1) {
+        if (!r.id && !r.pid)
+            return 0;
         if (!r.id) {
             for (int j = count - 1; j >= 0; j--)
                 if (records[j].pid == r.pid)

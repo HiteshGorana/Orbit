@@ -43,7 +43,7 @@ void endResize(void);
 void runResizes(const char **commands, int count);
 void command(const char *cmd);
 CFDataRef saveSession(void);
-CFDictionaryRef saveDesktops(void);
+CFPropertyListRef saveDesktops(void);
 void loadSession(CFPropertyListRef data);
 void refresh(void);
 typedef enum {
@@ -60,9 +60,17 @@ typedef enum {
     ManualRestore,
     ManualGrow,
     ManualShrink,
+    ManualLeftThird,
+    ManualMiddleThird,
+    ManualRightThird,
+    ManualPreviousDisplay,
+    ManualNextDisplay,
     ManualCount
 } ManualAction;
-void manualTile(ManualAction action);
+bool manualTile(ManualAction action);
+bool snapPointer(CGEventType type, CGPoint point);
+void cancelSnapDrag(void);
+void resetSnapping(void);
 extern bool tilingPaused;
 void setTilingPaused(bool paused);
 void suspendWindowChecks(bool suspended);
@@ -73,6 +81,10 @@ void updateTileOverlay(CGRect frame, bool preview);
 void tilePointer(CGEventType type, CGPoint point);
 void desktopChanged(void);
 void restore(void);
+extern uint64_t windowGeneration;
+bool restoreForDisable(void);
+void releaseTracking(void);
+bool stopRecovery(void);
 void indicator(const char *s);
 typedef struct {
     int ws, appCount, windowCount;
@@ -125,6 +137,5 @@ enum { MasterLeft, MasterRight, MasterTop, MasterBottom, MasterCentered, MasterC
 int masterOrientation(int ws);
 void setMasterLayout(int ws, int orientation);
 bool manualPlacement(void);
-extern void (*manualKeysChanged)(void);
 int workspaceLayout(int ws);
 void setWorkspaceLayout(int ws, int mode);

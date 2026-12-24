@@ -11,7 +11,11 @@ static void finishSession(void) {
     if (history.queue)
         dispatch_sync(history.queue, ^{
                       });
-    CFDictionaryRef data = saveDesktops();
+    if (managementDisabled) {
+        stopTileMonitor();
+        return;
+    }
+    CFPropertyListRef data = saveDesktops();
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
     if (data)
         CFRelease(data);
@@ -69,6 +73,8 @@ static bool isCompetingManager(id running) {
     return name && ONE(BOOL, name, "hasPrefix:", id, STR("bobko.aerospace"));
 }
 static void track(id running) {
+    if (managementDisabled || quitting)
+        return;
     if (isCompetingManager(running)) {
         fprintf(stderr, "Quit the other window manager before starting Orbit.\n");
         stop();
@@ -77,8 +83,8 @@ static void track(id running) {
     if (MSG(long, running, "activationPolicy") == 0)
         observe(MSG(pid_t, running, "processIdentifier"));
 }
-static void listenNotification(id center, const char *name, void (^cb)(id)) {
-    ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
+static id listenNotification(id center, const char *name, void (^cb)(id)) {
+    return ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
         center, sel_registerName("addObserverForName:object:queue:usingBlock:"), STR(name), NULL,
         GET(CLS("NSOperationQueue"), "mainQueue"), cb);
 }
@@ -110,9 +116,12 @@ static bool updateSessionHold(unsigned reason, bool held) {
     sessionLocked = sessionHolds != 0;
     if (wasLocked == sessionLocked)
         return false;
-    suspendWindowChecks(sessionLocked);
-    if (sessionLocked)
+    if (!managementDisabled)
+        suspendWindowChecks(sessionLocked);
+    if (sessionLocked) {
+        cancelSnapDrag();
         hideWindowMap();
+    }
     if (sessionLocked)
         updateTileOverlay(CGRectZero, false);
     return true;
@@ -131,14 +140,15 @@ static void listenSession(id center, const char *begin, const char *end, unsigne
           return;
       if (updateSessionHold(reason, false))
           resume();
-      else if (reason == SystemAsleep && !sessionLocked)
+      else if (!managementDisabled && reason == SystemAsleep && !sessionLocked)
           environmentChanged();
       if (wakePending && !sessionLocked && !quitting) {
           wakePending = false;
-          scheduleWakeRefresh(^{
-            desktopChanged();
-            environmentChanged();
-          });
+          if (!managementDisabled)
+              scheduleWakeRefresh(^{
+                desktopChanged();
+                environmentChanged();
+              });
       }
     });
 }
@@ -167,15 +177,17 @@ static int acquireManagerLock(const char *file) {
     return fd;
 }
 
-static void startupError(const char *reason) {
+static void managerError(const char *title, const char *reason) {
     fprintf(stderr, "%s\n", reason);
     id alert = GET(CLS("NSAlert"), "new");
-    ONE(void, alert, "setMessageText:", id, STR(ORBIT_NAME " couldn’t start"));
+    ONE(void, alert, "setMessageText:", id, STR(title));
     ONE(void, alert, "setInformativeText:", id, STR(reason));
     ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
     MSG(long, alert, "runModal");
     MSG(void, alert, "release");
 }
+
+static void startupError(const char *reason) { managerError(ORBIT_NAME " couldn’t start", reason); }
 
 static void saveSetup(SetupResult result) {
     ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), result.preferStarter,
@@ -190,14 +202,139 @@ static void saveSetup(SetupResult result) {
 
 #include "app/channel_switch.h"
 
-static int runManager(const char *home, id pool, const SetupResult *choices) {
-    id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace"), apps = GET(workspace, "runningApplications");
+static id launchObserver;
+static void startManagement(id apps) {
+    if (apps) {
+        id center = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "notificationCenter");
+        uint64_t generation = windowGeneration;
+        launchObserver = listenNotification(center, "NSWorkspaceDidLaunchApplicationNotification", ^(id note) {
+          if (generation == windowGeneration)
+              track(ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey));
+        });
+    }
+    loadStarterRules(&cfg);
+    suspendWindowChecks(false);
+    startDesktops();
+    startTileMonitor();
+    beginSession();
     unsigned long count = MSG(unsigned long, apps, "count");
     for (unsigned long i = 0; i < count; i++)
-        if (isCompetingManager(ONE(id, apps, "objectAtIndex:", unsigned long, i))) {
-            startupError("Quit the other window manager before starting Orbit.");
-            return 2;
+        track(ONE(id, apps, "objectAtIndex:", unsigned long, i));
+    schedule();
+}
+
+static bool hasCompetingManager(id apps) {
+    unsigned long count = MSG(unsigned long, apps, "count");
+    for (unsigned long i = 0; i < count; i++)
+        if (isCompetingManager(ONE(id, apps, "objectAtIndex:", unsigned long, i)))
+            return true;
+    return false;
+}
+
+static void snappingPermissionError(void) {
+    managerError("Window Snapping needs Accessibility access",
+                 "Allow Accessibility access for " ORBIT_NAME " in System Settings and try again.");
+}
+static void setSnapping(bool enabled) {
+    if (enabled == snappingEnabled)
+        return;
+    snappingEnabled = enabled;
+    if (!enabled) {
+        resetSnapping();
+        if (!managementDisabled)
+            schedule();
+    }
+    updatePointerMonitor();
+    if (!enabled || canRetryShortcuts())
+        bindManualKeys(&cfg);
+    ONE(void, snappingItem, "setState:", long, enabled);
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), enabled,
+                                                STR("WindowSnapping"));
+}
+static void toggleSnapping(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    if (quitting || sessionLocked)
+        return;
+    if (!snappingEnabled && !AXIsProcessTrusted()) {
+        snappingPermissionError();
+        return;
+    }
+    setSnapping(!snappingEnabled);
+}
+
+static const char *changeManagement(id apps, bool trusted) {
+    if (managementDisabled) {
+        if (!trusted)
+            return "Allow Accessibility access for " ORBIT_NAME " in System Settings and try again.";
+        if (hasCompetingManager(apps))
+            return "Quit the other window manager and try again.";
+        if (!startRecovery(stop))
+            return "Couldn’t start window recovery. No windows were moved.";
+        resetSnapping();
+        managementDisabled = false;
+        startManagement(apps);
+    } else {
+        switcherClosePanel(false);
+        closeRules();
+        transitionCancel();
+        dismissHUD();
+        CFPropertyListRef data = saveDesktops();
+        if (!data || !restoreForDisable() || !stopRecovery()) {
+            if (data)
+                CFRelease(data);
+            environmentChanged();
+            return "Orbit couldn’t save the layout or restore all windows. Check Accessibility access and try again.";
         }
+        CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
+        CFRelease(data);
+        managementDisabled = true;
+        if (launchObserver) {
+            id center = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "notificationCenter");
+            ONE(void, center, "removeObserver:", id, launchObserver);
+            launchObserver = NULL;
+        }
+        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), tilingPaused,
+                                                    STR("StartPaused"));
+        wakeGeneration++;
+        pending = false;
+        releaseTracking();
+        stopTileMonitor();
+        updatePointerMonitor();
+    }
+    ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), managementDisabled,
+                                                STR("DisableWindowManagement"));
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+    mode("main");
+    if (!canRetryShortcuts())
+        clearKeysFrom(0);
+    updateManagementMenu();
+    return NULL;
+}
+
+static void toggleManagement(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    if (quitting || sessionLocked)
+        return;
+    bool trusted = managementDisabled && AXIsProcessTrusted();
+    id apps = trusted ? GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "runningApplications") : NULL;
+    const char *error = changeManagement(apps, trusted);
+    if (error)
+        managerError(managementDisabled ? "Automatic Window Management is off"
+                                        : "Automatic Window Management is still on",
+                     error);
+}
+
+static int runManager(const char *home, id pool, const SetupResult *choices) {
+    id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace");
+    id apps = managementDisabled ? NULL : GET(workspace, "runningApplications");
+    if (hasCompetingManager(apps)) {
+        startupError("Quit the other window manager before starting Orbit.");
+        return 2;
+    }
     // Hold both descriptors until exit. Older releases only honor the second lock.
     const char *locks[] = {"local.orbit.lock", "local.aeroc.lock"};
     for (size_t i = 0; i < sizeof locks / sizeof *locks; i++) {
@@ -217,7 +354,6 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
             return 2;
         }
     }
-    manualKeysChanged = refreshManualKeys;
     tilingPaused = choices ? !choices->automatic : ONE(BOOL, preferences, "boolForKey:", id, STR("StartPaused"));
     EventTypeSpec spec[] = {{kEventClassKeyboard, kEventHotKeyPressed}, {kEventClassKeyboard, kEventHotKeyReleased}};
     if (InstallApplicationEventHandler(hotkey, 2, spec, NULL, NULL)) {
@@ -240,7 +376,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
         startupError(reason);
         return 4;
     }
-    if (!startRecovery(stop)) {
+    if (!managementDisabled && !startRecovery(stop)) {
         startupError("Orbit couldn’t start window recovery. No windows were moved. Reopen Orbit to try again.");
         return 5;
     }
@@ -255,7 +391,6 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
           showMenuHint();
         });
     }
-    loadStarterRules(&cfg);
     historyStart();
     startClipboard();
     loadVoicePreference(preferences);
@@ -266,9 +401,10 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
         pmEnsureLoaded();
     expansion.started = true;
     expansionRebuild();
-    startDesktops();
-    startTileMonitor();
-    beginSession();
+    if (!managementDisabled)
+        startManagement(apps);
+    else if (snappingEnabled)
+        updatePointerMonitor();
     trapSignal(SIGTERM);
     trapSignal(SIGINT);
     id center = GET(workspace, "notificationCenter");
@@ -276,7 +412,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       (void)note;
       stopCaptureWorker();
       dismissHUD();
-      if (sessionLocked)
+      if (managementDisabled || sessionLocked)
           return;
       if (layoutPicker.visible)
           switcherClosePanel(false);
@@ -303,6 +439,8 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       clipResetBaseline();
       startClipboard();
       stopCaptureWorker();
+      if (managementDisabled)
+          return;
       desktopChanged();
       id currentApps = GET(workspace, "runningApplications");
       unsigned long nApps = MSG(unsigned long, currentApps, "count");
@@ -324,19 +462,16 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
                   onUnlock);
     void (^activate)(id) = ^(id note) {
       id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
-      schedule();
       expansionActivate();
       clipAppActivated(MSG(pid_t, running, "processIdentifier"));
+      if (managementDisabled)
+          return;
+      schedule();
       track(running);
       if (!sessionLocked && !quitting && running && MSG(long, running, "activationPolicy") == 0)
           followActivation(MSG(pid_t, running, "processIdentifier"));
     };
-    listenNotification(center, "NSWorkspaceDidLaunchApplicationNotification", ^(id note) {
-      track(ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey));
-    });
     listenNotification(center, "NSWorkspaceDidActivateApplicationNotification", activate);
-    for (unsigned long i = 0; i < count; i++)
-        track(ONE(id, apps, "objectAtIndex:", unsigned long, i));
     MSG(void, pool, "drain");
     MSG(void, app, "run");
     return 0;

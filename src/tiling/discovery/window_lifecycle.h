@@ -45,6 +45,13 @@ static void event(AXObserverRef obs, AXUIElementRef ax, CFStringRef name, void *
         watches[j].dirty = true;
     schedule();
 }
+static void removeWatch(int i) {
+    CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(watches[i].observer), kCFRunLoopCommonModes);
+    CFRelease(watches[i].observer);
+    dispatch_source_cancel(watches[i].exitSource);
+    dispatch_release(watches[i].exitSource);
+    watches[i] = watches[--nw];
+}
 void forget(pid_t pid) {
     // A root promotion can change orientation and layout before the next
     // removal. Keep sequential normalization for nested removals with flattening.
@@ -88,12 +95,7 @@ void forget(pid_t pid) {
                 normalize(&desktops[d].workspaces[__builtin_ctz(mask)].root, cfg.flatten);
     for (int i = 0; i < nw; i++)
         if (watches[i].pid == pid) {
-            CFRunLoopRemoveSource(CFRunLoopGetMain(), AXObserverGetRunLoopSource(watches[i].observer),
-                                  kCFRunLoopCommonModes);
-            CFRelease(watches[i].observer);
-            dispatch_source_cancel(watches[i].exitSource);
-            dispatch_release(watches[i].exitSource);
-            watches[i] = watches[--nw];
+            removeWatch(i);
             break;
         }
     schedule();
@@ -114,7 +116,10 @@ static bool subscribeApp(AXObserverRef o, pid_t pid) {
 }
 static void observeAttempt(pid_t pid, int attempt);
 static void retryObserve(pid_t pid, uint64_t started, int attempt) {
+    uint64_t generation = windowGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 150 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (generation != windowGeneration)
+          return;
       if (checksSuspended)
           return;
       uint64_t now = processStart(pid);

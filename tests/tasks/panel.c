@@ -394,6 +394,11 @@ int main(void) {
     assert(taskKeysSuspended && !refs[0]);
     taskClose();
     assert(!taskKeysSuspended && taskKeyRef && refs[0]);
+    managementDisabled = true;
+    assert(bindMode(&cfg, "main") && taskKeyRef && !refs[0]);
+    taskOpen(NULL, NULL, NULL);
+    taskClose();
+    assert(!taskKeysSuspended && taskKeyRef && !refs[0]);
     unlink(tasks.drafts);
     unlink(tasks.path);
     unlink(done);

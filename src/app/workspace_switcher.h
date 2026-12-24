@@ -727,7 +727,8 @@ static void switcherShowList(void) {
 }
 
 static void openWorkspacePanel(bool layoutOnly) {
-    if (quitting || sessionLocked || captureRunning() || (layoutOnly && (current < 0 || current >= cfg.n)))
+    if (managementDisabled || quitting || sessionLocked || captureRunning() ||
+        (layoutOnly && (current < 0 || current >= cfg.n)))
         return;
     taskClose();
     clipClosePanel(false);

@@ -149,6 +149,7 @@ void tilePointer(CGEventType type, CGPoint point) {
     if (hypot(actual.origin.x - w->last.origin.x, actual.origin.y - w->last.origin.y) < 3 &&
         hypot(actual.size.width - w->last.size.width, actual.size.height - w->last.size.height) < 3)
         return;
+    clearWorkspaceSnaps(current);
     if (scrollMode()) {
         if (actual.size.width != w->last.size.width)
             w->stripWidth = actual.size.width;

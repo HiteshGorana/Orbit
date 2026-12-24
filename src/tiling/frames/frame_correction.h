@@ -119,7 +119,7 @@ static void verifyFrames(void) {
     }
 }
 static void checkLater(Window *w) {
-    if (manualPlacement() || checksSuspended)
+    if (w->snapped || manualPlacement() || checksSuspended)
         return;
     if (w->desktop != activeDesktop || w->hidden || w->ws != current || w->minimized || (w->floating && !w->full))
         return;
@@ -127,7 +127,10 @@ static void checkLater(Window *w) {
     if (checkPending)
         return;
     checkPending = true;
+    uint64_t generation = windowGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+      if (generation != windowGeneration)
+          return;
       verifyFrames();
     });
 }

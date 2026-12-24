@@ -322,7 +322,8 @@ static bool clipHasCmdVBinding(void) {
     const char *active = boundMode[0] ? boundMode : "main";
     for (int i = 0; i < cfg.count; i++) {
         const Binding *b = &cfg.binds[i];
-        if (!strcmp(b->mode, active) && b->key == kVK_ANSI_V && b->mods == cmdKey)
+        if (!strcmp(b->mode, active) && b->key == kVK_ANSI_V && b->mods == cmdKey &&
+            (!managementDisabled || utilityBinding(b)))
             return true;
     }
     return false;

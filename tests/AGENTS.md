@@ -47,6 +47,17 @@ requesting approval so the user knows which checks use the foreground desktop.
 - `history-bench` measures clean reopen, recovery and peak reader RSS with 1,000 synthetic rows including 100 image blobs. It skips Keychain, panel and pasteboard access.
 - `clipboard-bench` measures CPU, memory and filter latency over 100 searches of 1,000 rows, then runs the clipboard harness including a 300-image private pasteboard run with 1 MiB padded PNGs. `screenshot-audit` uses synthetic Retina images.
 
+## Window management checks
+
+`ORBIT_MANAGEMENT_REVIEW=1 make -s latency` uses three disposable AX windows, simulated
+shortcut registration and 100 disable/enable cycles. It measures the four combinations of
+automatic management and snapping, checking observer counts, parked windows, pause state,
+pending work and cleanup. Focus, pointer input and hit testing are simulated. AX frame writes
+and readback use real fixture windows. The report includes positioning latency, idle CPU,
+RSS and instrumented AX calls.
+Add `ORBIT_MANAGEMENT_START_ENABLED=1` to measure enabled fixture initialization separately.
+These are foreground fixture measurements and exclude unrelated utility startup.
+
 ## Master checks
 
 Run **make -s tiling-test** for simulated Master layout, lifecycle, drag and session checks.

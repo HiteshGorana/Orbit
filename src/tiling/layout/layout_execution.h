@@ -20,6 +20,8 @@ static CGRect reachableFrame(CGRect saved, CGRect fallback) {
 
 static void placeTile(int index, CGRect frame, CGRect area, CGRect screen, bool constrained) {
     Window *w = &wins[index];
+    if (w->snapped && !w->hidden)
+        return;
     if (constrained) {
         frame.size.width = fmax(frame.size.width, w->minimum.width);
         frame.size.height = fmax(frame.size.height, w->minimum.height);
@@ -28,13 +30,7 @@ static void placeTile(int index, CGRect frame, CGRect area, CGRect screen, bool 
 }
 
 static void layoutWithResizes(const char **remaining, int count) {
-    static bool wasManual;
     bool manual = manualPlacement();
-    if (manual != wasManual) {
-        wasManual = manual;
-        if (manualKeysChanged)
-            manualKeysChanged();
-    }
     displayCount = screens(displays);
     if (displayCount != 1 || !scrollMode())
         stripStop();
@@ -147,6 +143,7 @@ void setTilingPaused(bool paused) {
         if (desktops[w->desktop].workspaces[w->ws].stripMode == LayoutManual)
             continue;
         w->checkFrame = false;
+        w->snapped = false;
         w->manualPrevious = CGRectZero;
         // A parked window still needs its saved frame if we pause again before returning.
         if (!paused && !w->hidden && (!w->floating || w->full))
@@ -161,6 +158,7 @@ void runResizes(const char **commands, int count) {
     int i = selected();
     if (i < 0 || !count)
         return;
+    wins[i].snapped = false;
     if (masterMode()) {
         if (!wins[i].floating && !wins[i].full) {
             for (int k = 0; k < count; k++)

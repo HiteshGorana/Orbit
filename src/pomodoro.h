@@ -173,7 +173,7 @@ static void showTimerValue(void) {
         strlcpy(countdown, value, sizeof countdown);
     else
         countdown[0] = 0;
-    if (pomo.settings[TimerVisible] && indicatorTitle[0])
+    if (pomo.settings[TimerVisible] && (managementDisabled || indicatorTitle[0]))
         setTimerTitle(GET(item, "button"));
     if (pomo.time)
         ONE(void, pomo.time, "setStringValue:", id, STR(value));

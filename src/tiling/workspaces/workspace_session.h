@@ -279,7 +279,10 @@ static void restoreMasterRatios(CFDictionaryRef all) {
                 spaces[ws].masterRatios[side] = ratios[side];
     }
 }
-CFDictionaryRef saveDesktops(void) {
+static CFPropertyListRef startupSession;
+CFPropertyListRef saveDesktops(void) {
+    if (startupSession)
+        return CFRetain(startupSession);
     CFMutableDictionaryRef all =
         CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
     if (!all)
@@ -315,7 +318,6 @@ static bool resumeDesktops(CFPropertyListRef data) {
     selectDesktop(original);
     return resumed;
 }
-static CFPropertyListRef startupSession;
 void loadSession(CFPropertyListRef data) {
     startupSession = data; // Takes ownership until the first scan.
 }

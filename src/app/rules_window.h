@@ -900,7 +900,7 @@ static void makeRulesWindow(void) {
     layoutRulesPanel();
 }
 static void openRulesForApp(bool focused, id front) {
-    if (quitting || sessionLocked || captureRunning())
+    if (managementDisabled || quitting || sessionLocked || captureRunning())
         return;
     WindowRule draft = {0};
     char title[128] = {0};

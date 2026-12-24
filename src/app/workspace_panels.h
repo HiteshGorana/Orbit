@@ -12,13 +12,14 @@ static void setTimerTitle(id button);
 static char indicatorTitle[32];
 static double appliedLen;
 void indicator(const char *s) {
-    s = compactTitle(s);
+    s = managementDisabled ? "" : compactTitle(s);
     char *last = indicatorTitle;
-    if (deferIndicator || !strcmp(s, last))
+    if (deferIndicator || (!managementDisabled && !strcmp(s, last)))
         return;
     id button = GET(item, "button");
     if (!button)
         return;
+    ONE(void, button, "setAccessibilityLabel:", id, STR(managementDisabled ? ORBIT_NAME : s));
     bool hasSuffix = countdown[0] || scratchpadVisible();
     bool compact = singleDigit(s) && !hasSuffix;
     strlcpy(last, s, sizeof indicatorTitle);
@@ -143,7 +144,7 @@ static void presentHUD(id title, int hideMs) {
     });
 }
 static void queueHUD(id message) {
-    if (hudDisabled || captureRunning())
+    if (managementDisabled || hudDisabled || captureRunning())
         return;
     if (message)
         MSG(void, message, "retain");

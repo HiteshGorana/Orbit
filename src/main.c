@@ -17,7 +17,10 @@ extern id const NSWorkspaceApplicationKey, NSEventTrackingRunLoopMode;
 
 static id app, item;
 static char path[PATH_MAX];
-static bool useStarter;
+static bool useStarter, managementDisabled, snappingEnabled;
+static void toggleSnapping(id, SEL, id);
+static void snappingPermissionError(void);
+static void toggleManagement(id, SEL, id);
 static char boundMode[32];
 static bool pending, quitting, deferIndicator, sessionLocked;
 
@@ -25,16 +28,19 @@ static void stop(void);
 static void captureAction(id self, SEL action, id sender);
 static void quitAction(id self, SEL action, id sender);
 static void quitNotice(id self, SEL action, id note);
-static void listenNotification(id center, const char *name, void (^cb)(id));
+static id listenNotification(id center, const char *name, void (^cb)(id));
 
 #include "scratchpad/scratchpad.h"
 #include "app/workspace_panels.h"
 
 void schedule(void) {
-    if (pending || quitting || sessionLocked)
+    if (managementDisabled || pending || quitting || sessionLocked)
         return;
     pending = true;
+    uint64_t generation = windowGeneration;
     dispatch_async(dispatch_get_main_queue(), ^{
+      if (generation != windowGeneration)
+          return;
       pending = false;
       if (!quitting && !sessionLocked)
           refresh();
@@ -55,6 +61,7 @@ int screens(CGRect *out) {
     return count;
 }
 
+static bool utilityBinding(const Binding *binding);
 static void taskClose(void);
 static bool taskVoiceInsert(id value);
 static void switcherClosePanel(bool restoreApp);
@@ -234,7 +241,8 @@ int main(int argc, char **argv) {
         return !ok;
     }
     SetupResult choices = {0};
-    if (first || !AXIsProcessTrusted()) {
+    loadWindowPreferences();
+    if (first || (!managementDisabled && !AXIsProcessTrusted())) {
         if (!first)
             request.mode = SetupAccessOnly;
         request.loginEnabled =

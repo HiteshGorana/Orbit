@@ -524,6 +524,166 @@ static void benchmarkMaster(void) {
     restore();
     exit(0);
 }
+#ifndef FRAMEWORKS
+static void managementIdle(void) {
+    pump();
+    int before = 0;
+    for (int i = 0; i < used; i++)
+        before += calls[i].count;
+    uint64_t cpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID);
+    uint64_t elapsed = now();
+    for (int i = 0; i < 5; i++)
+        pump();
+    elapsed = now() - elapsed;
+    cpu = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID) - cpu;
+    struct proc_taskinfo task;
+    assert(proc_pidinfo(getpid(), PROC_PIDTASKINFO, 0, &task, sizeof task) == sizeof task);
+    int after = 0;
+    for (int i = 0; i < used; i++)
+        after += calls[i].count;
+    printf("automatic %s, snapping %s idle CPU %.3f%%, RSS %.2f MiB, AX calls %d, observers %d, pending "
+           "frame/strip/map %d/%d/%d\n",
+           managementDisabled ? "off" : "on", snappingEnabled ? "on" : "off", 100. * cpu / elapsed,
+           task.pti_resident_size / 1048576., after - before, nw, checkPending, strip.pending, windowMap.waiting);
+}
+
+static void benchmarkSnapping(AXUIElementRef ax, AXUIElementRef neighbour) {
+    CGRect initial, other, actual;
+    assert(frame(ax, &initial) && frame(neighbour, &other));
+    snapFixture = ax;
+    EventRef event;
+    assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &event));
+    double times[30];
+    for (int i = 0; i < 30; i++) {
+        ManualAction action = i % 2 ? ManualBottomRight : ManualTopLeft;
+        EventHotKeyID key = {0x41455243, snappingEnabled ? manualIDs[action] : (unsigned)ManualBase + action};
+        assert(!SetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
+        int writesBefore = positions + sizes;
+        uint64_t begin = now();
+        OSStatus status = hotkey(NULL, event, NULL);
+        if (snappingEnabled) {
+            assert(!status && positions + sizes > writesBefore);
+        } else {
+            assert(status == eventNotHandledErr && positions + sizes == writesBefore);
+            if (!managementDisabled) {
+                int index = find(ax, 0);
+                assert(index >= 0);
+                wins[index].last = CGRectZero;
+                layout();
+            }
+        }
+        assert(frame(ax, &actual));
+        times[i] = (now() - begin) / 1e6;
+    }
+    ReleaseEvent(event);
+    qsort(times, 30, sizeof(double), compare);
+    if (snappingEnabled || !managementDisabled)
+        printf("%s positioning p50 %.2f ms, p95 %.2f ms including frame read\n",
+               snappingEnabled ? "Manual" : "Automatic", times[14], times[28]);
+    else
+        assert(CGRectEqualToRect(initial, actual));
+    if (snappingEnabled) {
+        assert(manualTile(ManualRestore));
+        assert(frame(ax, &actual));
+        CGPoint grip = CGPointMake(actual.origin.x + 40, actual.origin.y + 10);
+        snapHit = ax;
+        assert(!snapPointer(kCGEventLeftMouseDown, grip));
+        assert(!snapPointer(kCGEventLeftMouseDragged, grip));
+        snapHit = NULL;
+        assert(snapDrag.ax);
+        Window source = {.ax = ax};
+        assert(position(&source, CGPointMake(actual.origin.x + 15, actual.origin.y + 15)));
+        CGRect screen = CGDisplayBounds(CGMainDisplayID());
+        assert(snapPointer(kCGEventLeftMouseUp, CGPointMake(1, CGRectGetMidY(screen))));
+        assert(!snapDrag.ax && frame(ax, &actual) && actual.origin.x < 100);
+        pump();
+        assert(frame(neighbour, &actual) && CGRectEqualToRect(other, actual));
+        assert(manualTile(ManualRestore));
+    }
+    snapFixture = NULL;
+}
+static void benchmarkManagement(pid_t pid) {
+    assert(load(NULL, &cfg));
+    managementDisabled = !getenv("ORBIT_MANAGEMENT_START_ENABLED");
+    uint64_t start = now();
+    assert(bindMode(&cfg, "main"));
+    menu();
+    if (!managementDisabled) {
+        assert(startRecovery(stop));
+        startManagement(NULL);
+        observe(pid);
+        while (pending && now() - start < NSEC_PER_SEC)
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, .001, false);
+        assert(n == 3 && nw == 1);
+    }
+    printf("%s fixture initialization %.2f ms\n", managementDisabled ? "disabled" : "enabled", (now() - start) / 1e6);
+    if (!managementDisabled) {
+        assert(restoreForDisable() && stopRecovery());
+        releaseTracking();
+        stopTileMonitor();
+        return;
+    }
+    assert(changeManagement(NULL, false) && managementDisabled && channel < 0);
+    AXUIElementRef fixture = AXUIElementCreateApplication(pid);
+    CFArrayRef list = readAttr(fixture, kAXWindowsAttribute);
+    assert(list && CFArrayGetCount(list) == 3);
+    for (int enabled = 0; enabled < 2; enabled++) {
+        setSnapping(enabled);
+        managementIdle();
+        benchmarkSnapping(CFArrayGetValueAtIndex(list, 0), CFArrayGetValueAtIndex(list, 1));
+    }
+    CFRelease(list);
+    CFRelease(fixture);
+    setSnapping(false);
+    double elapsed = 0;
+    for (int i = 0; i < 100; i++) {
+        id pool = GET(CLS("NSAutoreleasePool"), "new");
+        tilingPaused = i % 2;
+        start = now();
+        // Never enumerate the desktop. Only the validated child may be observed.
+        assert(!changeManagement(NULL, true));
+        observe(pid);
+        observe(pid);
+        while (pending && now() - start < NSEC_PER_SEC)
+            CFRunLoopRunInMode(kCFRunLoopDefaultMode, .001, false);
+        elapsed += (now() - start) / 1e6;
+        assert(!quitting && !pending && nw == 1 && n == 3 && channel >= 0);
+        if (!i) {
+            moveToSpace(&wins[0], 1, false);
+            layout();
+            for (int enabled = 0; enabled < 2; enabled++) {
+                setSnapping(enabled);
+                managementIdle();
+                benchmarkSnapping(wins[1].ax, wins[2].ax);
+            }
+        }
+        setSnapping(i % 2);
+        int parked = 0;
+        for (int k = 0; k < n; k++)
+            parked += wins[k].hidden;
+        assert(parked == 1);
+        assert(!changeManagement(NULL, false));
+        assert(ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWindowManagement")));
+        assert(tilingPaused == (bool)(i % 2) && managementDisabled && channel < 0 && !n && !nw &&
+               (tileMonitor != NULL) == snappingEnabled && !windowMap.monitor && !pending && !checkPending &&
+               !strip.pending);
+        schedule();
+        assert(!pending);
+        MSG(void, pool, "drain");
+    }
+    setSnapping(false);
+    assert(!tileMonitor && !snapCount && !snapDrag.ax);
+    managementIdle();
+    printf("100 cycles passed, mean enable through discovery %.2f ms\n", elapsed / 100);
+    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), NULL, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("DisableWindowManagement"), NULL, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("WindowSnapping"), NULL, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("StartPaused"), NULL, kCFPreferencesCurrentApplication);
+    CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
+}
+
+#endif
+
 static void benchmark(pid_t pid) {
     validateFixture(pid);
     assert(startRecovery(stop));

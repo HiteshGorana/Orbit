@@ -28,8 +28,9 @@ static CGEventRef menuKeyCallback(CGEventTapProxy proxy, CGEventType type, CGEve
             continue;
         lastMenuBuiltin = b;
         lastMenuBuiltinNs = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        uint64_t generation = windowGeneration;
         CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{
-          if (quitting || captureRunning())
+          if (generation != windowGeneration || quitting || captureRunning())
               return;
           MSG(void, GET(item, "menu"), "cancelTrackingWithoutAnimation");
           runBuiltin(b);

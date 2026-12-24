@@ -1,8 +1,8 @@
 #pragma once
 
-static bool place(Window *w, CGRect r) {
-    if (!manualPlacement() && (!w->floating || w->full) && w->clampedHeight && r.size.height == w->clampedHeight &&
-        r.origin.y == w->clampedY)
+static bool writeFrame(Window *w, CGRect r, bool automatic) {
+    if (automatic && !manualPlacement() && (!w->floating || w->full) && w->clampedHeight &&
+        r.size.height == w->clampedHeight && r.origin.y == w->clampedY)
         r.size.height--;
     bool resize = !CGSizeEqualToSize(w->last.size, r.size);
     bool move = w->hidden || !CGPointEqualToPoint(r.origin, w->last.origin) || CGRectIsEmpty(w->last);
@@ -24,6 +24,8 @@ static bool place(Window *w, CGRect r) {
         sized = setSize(w, r.size);
     w->hidden = false;
     w->last = sized ? r : CGRectZero;
+    if (!automatic)
+        return sized;
     if (!redistributing)
         w->revisions = 0;
     w->settled = false;
@@ -32,9 +34,11 @@ static bool place(Window *w, CGRect r) {
     checkLater(w);
     return sized;
 }
+static bool place(Window *w, CGRect r) { return writeFrame(w, r, true); }
 // Park at the rightmost screen's lower outside corner. Keep the visible
 // geometry separate so a returning tile goes directly to its final frame.
 static void park(Window *w, CGPoint corner) {
+    w->snapped = false;
     if (w->hidden && !w->repark && CGPointEqualToPoint(w->parked, corner))
         return;
     if (!w->hidden && (tilingPaused || spaces[w->ws].stripMode == LayoutManual || (w->floating && !w->full))) {

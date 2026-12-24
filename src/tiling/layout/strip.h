@@ -70,7 +70,10 @@ static void stripSchedule(void) {
         else if (elapsed + delay > 180 * NSEC_PER_MSEC)
             delay = 180 * NSEC_PER_MSEC - elapsed;
     }
+    uint64_t generation = windowGeneration;
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, delay), dispatch_get_main_queue(), ^{
+      if (generation != windowGeneration)
+          return;
       strip.pending = false;
       stripTick();
     });
@@ -141,7 +144,9 @@ static void stripLayout(CGRect area, int focused) {
         Window *w = list[j];
         CGRect r = CGRectMake(x, area.origin.y, w->stripWidth, fmax(area.size.height, w->minimum.height));
         bool visible = CGRectIntersectsRect(r, displays[0]);
-        if (w->full)
+        if (w->snapped && !w->hidden)
+            visible = true;
+        else if (w->full)
             place(w, w->noGaps ? displays[0] : area);
         else if (visible)
             place(w, r);
@@ -256,10 +261,16 @@ static void stripResize(Window *w, const char *cmd) {
 }
 int workspaceLayout(int ws) { return spaces[ws].stripMode; }
 
+static void clearWorkspaceSnaps(int ws) {
+    for (int i = 0; i < n; i++)
+        if (wins[i].desktop == activeDesktop && wins[i].ws == ws)
+            wins[i].snapped = false;
+}
 void setWorkspaceLayout(int ws, int mode) {
     if (displayCount != 1 || tilingPaused || ws < 0 || ws >= cfg.n || mode < 0 || mode >= LayoutCount)
         return;
     Workspace *s = &spaces[ws];
+    clearWorkspaceSnaps(ws);
     if (mode != s->stripMode && ws == current) {
         cancelTileDrag();
         endResize();

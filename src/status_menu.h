@@ -344,17 +344,35 @@ static void switchToStable(id self, SEL action, id sender) {
 }
 #endif
 #include "app/local_menu.h"
+static id managementItem, snappingItem, workspaceHUDItem;
+static void updateManagementMenu(void) {
+    id root = GET(item, "menu");
+    // The leading group ends at the separator before Capture Screenshot.
+    for (long i = 0; i < MSG(long, root, "numberOfItems"); i++) {
+        id entry = ONE(id, root, "itemAtIndex:", long, i);
+        ONE(void, entry, "setHidden:", BOOL, managementDisabled);
+        if (MSG(BOOL, entry, "isSeparatorItem"))
+            break;
+    }
+    ONE(void, workspaceHUDItem, "setHidden:", BOOL, managementDisabled);
+    ONE(void, positionItem, "setHidden:", BOOL, managementDisabled);
+    ONE(void, managementItem, "setState:", long, !managementDisabled);
+    ONE(void, snappingItem, "setState:", long, snappingEnabled);
+    bool dim = !managementDisabled && tilingPaused;
+    id button = GET(item, "button");
+    ONE(void, button, "setAlphaValue:", double, dim ? .6 : 1.);
+    ONE(void, button, "setToolTip:", id, dim ? STR("Tiling paused") : NULL);
+    indicator(cfg.names[current]);
+}
 static void menu(void) {
     item = ONE(id, GET(CLS("NSStatusBar"), "systemStatusBar"), "statusItemWithLength:", double, -1.);
     MSG(id, item, "retain");
     styleIndicator(GET(item, "button"));
-    if (tilingPaused) {
-        ONE(void, GET(item, "button"), "setAlphaValue:", double, .6);
-        ONE(void, GET(item, "button"), "setToolTip:", id, STR("Tiling paused"));
-    }
     id menu = GET(CLS("NSMenu"), "new");
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);
+    class_addMethod(cls, sel_registerName("toggleSnapping:"), (IMP)toggleSnapping, "v@:@");
+    class_addMethod(cls, sel_registerName("toggleManagement:"), (IMP)toggleManagement, "v@:@");
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("tasks:"), (IMP)taskOpen, "v@:@");
     class_addMethod(cls, sel_registerName("selectionTask:"), (IMP)saveSelectionAction, "v@:@");
@@ -458,8 +476,8 @@ static void menu(void) {
     id clear = menuEntry(choices, target, "Clear Clipboard History", "historyControl:");
     ONE(void, clear, "setTag:", long, -1);
     MSG(void, choices, "release");
-    id hudItem = menuEntry(options, target, "Show Workspace HUD", "toggleHUD:");
-    ONE(void, hudItem, "setState:", long, !hudDisabled);
+    workspaceHUDItem = menuEntry(options, target, "Show Workspace HUD", "toggleHUD:");
+    ONE(void, workspaceHUDItem, "setState:", long, !hudDisabled);
     positionItem = menuEntry(options, NULL, "HUD Position", NULL);
     id positions = GET(CLS("NSMenu"), "new");
     ONE(void, positions, "setDelegate:", id, target);
@@ -482,6 +500,8 @@ static void menu(void) {
     MSG(void, browserMenu, "release");
     if (ORBIT_INSTALLABLE && CLS("SMAppService"))
         loginItem = menuEntry(options, target, "Start at Login", "toggleLogin:");
+    managementItem = menuEntry(options, target, "Automatic Window Management", "toggleManagement:");
+    snappingItem = menuEntry(options, target, "Window Snapping", "toggleSnapping:");
     shortcutWarning = menuEntry(options, NULL, "Unavailable Shortcuts", NULL);
     id conflicts = GET(CLS("NSMenu"), "new");
     ONE(void, conflicts, "setAutoenablesItems:", BOOL, NO);
@@ -516,7 +536,8 @@ static void menu(void) {
     listenNotification(center, "NSApplicationDidChangeScreenParametersNotification", ^(id note) {
       (void)note;
       stopCaptureWorker();
-      environmentChanged();
+      if (!managementDisabled)
+          environmentChanged();
     });
-    indicator(cfg.names[current]);
+    updateManagementMenu();
 }
