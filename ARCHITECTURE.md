@@ -78,7 +78,13 @@ The channel preference `DisableWindowManagement` defaults to false. The followin
 enabled startup. Disabled startup keeps the Orbit locks, utility shortcuts, menu, signal handlers
 and shared activation, display and session notifications. It skips the competing manager check,
 window recovery, desktops, app discovery and AX observers. It leaves the saved session intact.
-The independent `WindowSnapping` preference initially inherits the old combined choice. In
+Automatic Tiling takes precedence over a legacy dual-enabled configuration. When
+`DisableWindowManagement` is true, `WindowSnapping` selects snapping or Off.
+`app/saved_layouts.h` owns the transient picker and editor. `app/layout_store.h` keeps
+normalized geometry and window metadata in `SavedLayoutsV1`, discovers visible windows
+only on request and discards AX references after each pass. A generation invalidates
+pending launch completions on another apply, lock, quit or mode exit. Only the most recent
+undo snapshot lives in memory. `hotkeys.h` binds saved shortcuts after utility and manual keys. In
 snapping-only mode, `tiling/manual_tiling.h` resolves the focused window on a shortcut or
 the hit window on the first drag event. A bounded restore cache stores frames by PID,
 process start and window ID without holding AX references. The monitor releases the dragged

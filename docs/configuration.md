@@ -184,5 +184,5 @@ Choose **Settings → Default Browser** in the menu bar and select a browser. Co
 
 - **Setup stalls.** Quit other window managers. In System Settings → Privacy & Security → Accessibility, confirm that the copy of Orbit in Applications has access. After replacing a build you may need to grant access again. Replay setup from **Settings → Welcome to Orbit…** in the Orbit menu.
 - **A shortcut does nothing.** Check **Unavailable Shortcuts** in the menu bar, resolve the conflict and retry. Imported bindings can override defaults. With VoiceOver enabled, use **Window Layout…** from the menu.
-- **Windows stopped tiling.** Check **Settings → Automatic Window Management**, **Resume Tiling** in the menu and the workspace’s [layout](window-management.md#window-layout). Master and scrolling require one display.
+- **Windows stopped tiling.** Check **Settings → Window Management → Automatic Tiling**, **Resume Tiling** in the menu and the workspace’s [layout](window-management.md#window-layout). Master and scrolling require one display.
 - **Capture won’t start.** Check [Screen Recording access](screenshots.md) and reopen Orbit.

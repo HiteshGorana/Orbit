@@ -18,7 +18,9 @@ extern id const NSWorkspaceApplicationKey, NSEventTrackingRunLoopMode;
 static id app, item;
 static char path[PATH_MAX];
 static bool useStarter, managementDisabled, snappingEnabled;
-static void toggleSnapping(id, SEL, id);
+static id preferences;
+static void closeLibrary(void);
+static bool recordingLayoutKey(void);
 static void snappingPermissionError(void);
 static void toggleManagement(id, SEL, id);
 static char boundMode[32];
@@ -111,6 +113,7 @@ static void loadStarterRules(Config *config) {
         config->ruleCount = saved.ruleCount;
     }
 }
+#include "app/layout_store.h"
 #include "hotkeys.h"
 
 static void captureFinished(void) {
@@ -140,6 +143,7 @@ static void captureAction(id self, SEL action, id sender) {
         }
     }
     dismissHUD();
+    closeLibrary();
     taskClose();
     switcherClosePanel(false);
     clipClosePanel(false);

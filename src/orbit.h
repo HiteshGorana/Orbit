@@ -67,6 +67,10 @@ typedef enum {
     ManualNextDisplay,
     ManualCount
 } ManualAction;
+bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title);
+bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect area);
+int displayForFrame(CGRect actual, const CGRect *list, int count);
+CGRect manualTarget(ManualAction action, CGRect r, CGRect screen);
 bool manualTile(ManualAction action);
 bool snapPointer(CGEventType type, CGPoint point);
 void cancelSnapDrag(void);

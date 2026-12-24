@@ -37,7 +37,7 @@ Press **⌃⌥ Space** to choose a layout. Orbit remembers each workspace’s c
 
 | Layout | How it works |
 | --- | --- |
-| <img src="docs/assets/layout-manual.svg" width="104" alt="Overlapping windows"> | **Manual** · Place windows freely or snap them to halves and quarters. |
+| <img src="docs/assets/layout-manual.svg" width="104" alt="Overlapping windows"> | **Manual** · Place windows freely on this workspace. |
 | <img src="docs/assets/layout-tiling.svg" width="104" alt="Two equal tiles"> | **Tiling** · Automatically fit new windows into the available space. Drag tile edges to resize. |
 | <img src="docs/assets/layout-master.svg" width="104" alt="Large left tile with two stacked windows"> | **Master & Stack** · Keep one window large. Press **⌥⇧R** to rotate through left, right, top, bottom and centered. |
 | <img src="docs/assets/layout-smart.svg" width="104" alt="Focused window aligned to the right edge"> | **Smart** · Scroll just far enough to bring the focused window into view. |
@@ -197,7 +197,7 @@ Turn off **Settings → Clipboard Storage → Save Future Copies**. This clears 
 <details>
 <summary>Can I run another window manager alongside Orbit?</summary>
 
-Turn off [Settings → Automatic Window Management](docs/window-management.md#turn-window-management-on-or-off) before starting another manager. Turn off **Window Snapping** too if the other manager handles positioning. Orbit’s other tools stay available.
+Choose [Settings → Window Management → Off](docs/window-management.md#turn-window-management-on-or-off) before starting another manager. Choose **Window Snapping** for manual positioning and [saved layouts](docs/window-management.md#saved-layouts). Orbit’s other tools stay available.
 
 </details>
 

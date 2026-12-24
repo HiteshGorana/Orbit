@@ -602,6 +602,56 @@ static void benchmarkSnapping(AXUIElementRef ax, AXUIElementRef neighbour) {
     }
     snapFixture = NULL;
 }
+static void benchmarkLayouts(pid_t pid) {
+    id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t, pid);
+    assert(running);
+    CGRect areas[SPACES];
+    int total = screens(areas);
+    assert(total > 0);
+    id original = GET(CLS("NSMutableArray"), "array");
+    collectLayoutWindows(original, NULL, running, STR("fixture"), areas, total, NULL);
+    assert(countOf(original) == 3);
+    double times[30];
+    for (int iteration = 0; iteration < 30; iteration++) {
+        id pool = GET(CLS("NSAutoreleasePool"), "new");
+        id wanted = GET(CLS("NSMutableArray"), "array");
+        for (long i = 2; i >= 0; i--) {
+            id slot = mutableLayoutCopy(at(original, i));
+            setLayoutRect(slot, positionRatio((i + iteration) % 2));
+            put(slot, "display", STR("disconnected"));
+            ONE(void, wanted, "addObject:", id, slot);
+        }
+        id missing = mutableLayoutCopy(at(original, 0));
+        put(missing, "bundle", STR("absent"));
+        ONE(void, wanted, "addObject:", id, missing);
+        uint64_t start = now();
+        id live = GET(CLS("NSMutableArray"), "array");
+        CFMutableArrayRef elements = CFArrayCreateMutable(NULL, 0, &kCFTypeArrayCallBacks);
+        collectLayoutWindows(live, elements, running, STR("fixture"), areas, total, NULL);
+        assert(countOf(positionLayout(wanted, live, elements, areas, total, false, false)) == 3);
+        times[iteration] = (now() - start) / 1e6;
+        for (int i = 0; i < 3; i++) {
+            CGRect actual;
+            assert(frame(CFArrayGetValueAtIndex(elements, i), &actual));
+            for (int j = 0; j < 3; j++)
+                if (integerField(at(live, i), "window") == integerField(at(wanted, j), "window")) {
+                    CGRect expected = restoredFrame(layoutRect(at(wanted, j)), areas[0]);
+                    assert(fabs(actual.origin.x - expected.origin.x) < 2 &&
+                           fabs(actual.size.width - expected.size.width) < 2);
+                }
+        }
+        if (iteration == 29) {
+            MSG(void, live, "removeAllObjects");
+            CFArrayRemoveAllValues(elements);
+            collectLayoutWindows(live, elements, running, STR("fixture"), areas, total, NULL);
+            assert(countOf(positionLayout(original, live, elements, areas, total, false, true)) == 3);
+        }
+        CFRelease(elements);
+        MSG(void, pool, "drain");
+    }
+    qsort(times, 30, sizeof(double), compare);
+    printf("Saved layout three windows, discovery + writes p50 %.2f ms p95 %.2f ms\n", times[14], times[28]);
+}
 static void benchmarkManagement(pid_t pid) {
     assert(load(NULL, &cfg));
     managementDisabled = !getenv("ORBIT_MANAGEMENT_START_ENABLED");
@@ -634,6 +684,7 @@ static void benchmarkManagement(pid_t pid) {
     }
     CFRelease(list);
     CFRelease(fixture);
+    benchmarkLayouts(pid);
     setSnapping(false);
     double elapsed = 0;
     for (int i = 0; i < 100; i++) {
@@ -651,13 +702,9 @@ static void benchmarkManagement(pid_t pid) {
         if (!i) {
             moveToSpace(&wins[0], 1, false);
             layout();
-            for (int enabled = 0; enabled < 2; enabled++) {
-                setSnapping(enabled);
-                managementIdle();
-                benchmarkSnapping(wins[1].ax, wins[2].ax);
-            }
+            managementIdle();
+            benchmarkSnapping(wins[1].ax, wins[2].ax);
         }
-        setSnapping(i % 2);
         int parked = 0;
         for (int k = 0; k < n; k++)
             parked += wins[k].hidden;
@@ -667,6 +714,9 @@ static void benchmarkManagement(pid_t pid) {
         assert(tilingPaused == (bool)(i % 2) && managementDisabled && channel < 0 && !n && !nw &&
                (tileMonitor != NULL) == snappingEnabled && !windowMap.monitor && !pending && !checkPending &&
                !strip.pending);
+        setSnapping(true);
+        assert(tileMonitor);
+        setSnapping(false);
         schedule();
         assert(!pending);
         MSG(void, pool, "drain");

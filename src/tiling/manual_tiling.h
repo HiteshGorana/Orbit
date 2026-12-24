@@ -1,6 +1,39 @@
 #pragma once
 
-static CGRect manualTarget(ManualAction action, CGRect r, CGRect screen) {
+bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringRef *title) {
+    bool minimized = false;
+    *title = NULL;
+    return !_AXUIElementGetWindow(ax, wid) && *wid && discoverWindow(ax, actual, &minimized, title) && !minimized;
+}
+
+bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect area) {
+    Window local = {.ax = ax, .last = before};
+    if (AXUIElementGetPid(ax, &local.pid))
+        return false;
+    local.application = AXUIElementCreateApplication(local.pid);
+    // Reuse negative enhanced-UI answers for this single frame transaction.
+    stripPlainApp = 0;
+    bool ok = writeFrame(&local, target, false);
+    // Apps enforce their own minimum size. Re-anchor an oversized result once
+    // when there is a risk of pushing its title bar or edge off the display.
+    if (ok && !CGSizeEqualToSize(before.size, target.size) &&
+        (target.origin.x > area.origin.x || target.origin.y > area.origin.y)) {
+        CGRect actual;
+        if (frame(ax, &actual) && (actual.size.width > target.size.width || actual.size.height > target.size.height)) {
+            CGPoint point = target.origin;
+            point.x = fmax(area.origin.x, fmin(point.x, CGRectGetMaxX(area) - actual.size.width));
+            point.y = fmax(area.origin.y, fmin(point.y, CGRectGetMaxY(area) - actual.size.height));
+            if (!CGPointEqualToPoint(point, actual.origin))
+                ok = position(&local, point);
+        }
+    }
+    stripPlainApp = -1;
+    if (local.application)
+        CFRelease(local.application);
+    return ok;
+}
+
+CGRect manualTarget(ManualAction action, CGRect r, CGRect screen) {
     double width = screen.size.width, height = screen.size.height;
     if (action >= ManualLeftThird && action <= ManualRightThird) {
         int column = action - ManualLeftThird;
@@ -35,7 +68,7 @@ static CGRect manualTarget(ManualAction action, CGRect r, CGRect screen) {
     return screen;
 }
 
-static int displayForFrame(CGRect actual, const CGRect *list, int count) {
+int displayForFrame(CGRect actual, const CGRect *list, int count) {
     int best = -1;
     double largest = 0;
     for (int i = 0; i < count; i++) {

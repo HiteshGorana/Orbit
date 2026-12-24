@@ -4,15 +4,16 @@
 
 ## Turn window management on or off
 
-Orbit remembers two independent checkboxes in **Settings**. Both start on by default. If you
-turned off the earlier **Window Management** setting, both start off after the upgrade.
+Choose one mode in **Settings → Window Management**. Orbit remembers your choice.
 
-| Automatic Window Management | Window Snapping | What stays active |
-| --- | --- | --- |
-| On | On | Automatic layouts, workspaces and manual positioning |
-| On | Off | Automatic layouts, workspaces and tile gestures |
-| Off | On | [Positioning shortcuts and screen-edge drops](#manual-tiling) for one window at a time |
-| Off | Off | Only the independent utilities |
+| Mode | What stays active |
+| --- | --- |
+| Automatic Tiling | Workspaces, automatic layouts, application rules and tile gestures |
+| Window Snapping | [Positioning shortcuts and screen-edge drops](#manual-tiling) and [Saved Layouts](#saved-layouts) |
+| Off | Only the independent utilities |
+
+Automatic Tiling is the default. If both old options were enabled, Orbit keeps automatic
+workspaces. Snapping-only and fully disabled installations retain their previous behavior.
 
 Turning off automatic management restores parked windows, releases workspace shortcuts and
 hides the workspace number, layout controls, rules and HUD. Orbit uses an available display
@@ -21,7 +22,27 @@ keeps automatic management on and reports the problem.
 
 Quit any other automatic window manager before enabling Orbit’s. Orbit checks Accessibility
 access and matches surviving windows to your saved layout. Rules and Pause Tiling are preserved.
-Snapping also needs Accessibility. Neither setting requires a restart.
+Snapping also needs Accessibility. Changing modes requires no restart.
+
+## Saved layouts
+
+In Window Snapping mode, arrange your windows and choose **Save Current Layout…**.
+Name the arrangement, click a position to change it, or choose **Record Shortcut** and
+press a modified key. Press Return to save or Escape to cancel. The **…** menu controls
+which windows to include, target displays, custom percentages, launching missing apps,
+raising windows and replacing the arrangement with the current one.
+
+Open **Saved Layouts…** and search or use the arrow keys. Space previews the geometry.
+Return or a double click applies the layout once. Use **… → Undo Last Layout** or
+⌘Z in the picker to undo the last application in this session. Edit with ⌘E, duplicate
+with ⌘D and delete with ⌘Delete. Duplicates have no shortcut. ⌘N starts another capture.
+
+Orbit stores application identifiers, window titles and geometry in local preferences.
+It captures visible standard windows and skips minimized and fullscreen windows. It first
+matches surviving windows, then titles, then available windows in relaunched applications.
+Launching an application does not reopen specific documents. A slow launch may require
+applying again. Positions scale with each display’s usable area. Missing displays fall
+back to the main display. Applications can enforce their own minimum sizes.
 
 ## Window Layout
 
@@ -32,7 +53,7 @@ marks a different keyboard choice. Return or a click applies the choice.
 Escape cancels. Both return to the Switcher when opened there. Clicking outside dismisses the panel.
 
 **Manual** lets apps place windows freely on this workspace. Move, overlap and resize windows
-or use [manual snapping](#manual-tiling). Orbit remembers the layout choice across restarts.
+as needed. Orbit remembers the layout choice across restarts.
 **Tiling** restores the workspace’s tiling tree. Layout changes require one display and automatic
 tiling. Pausing tiling or connecting another display suspends Master and Scroll and keeps the saved preference.
 
@@ -131,13 +152,12 @@ The focused-window accent border is off by default (`focus-border-width = 0`). S
 
 ## Manual tiling
 
-Enable **Settings → Window Snapping** to place the focused window with the shortcuts below.
+Enable **Settings → Window Management → Window Snapping** to place the focused window with the shortcuts below.
 Drag a title bar to the left or right edge for a half, to a corner for a quarter, to the top
 to maximize, or to the bottom for the lower half. Release at the edge to apply the change.
 Only the window you move changes position. Other windows may overlap it.
 
-With automatic management on, a snapped tile keeps its place in the tree. Choose a layout
-to reapply automatic placement. To keep windows free, choose **Manual** in Window Layout
+In Automatic Tiling mode, choose **Manual** in Window Layout
 for one workspace or **Pause Tiling** for all workspaces. Pausing dims the icon. You can
 still switch workspaces, move windows between them and reload the configuration.
 
@@ -157,9 +177,8 @@ still switch workspaces, move windows between them and reload the configuration.
 
 Orbit uses the display containing the largest part of the window and leaves space for the menu bar and Dock. Each size step changes width and height by 10% of the visible display dimensions, keeping the window centered around its current position where possible. Apps can enforce their own size limits.
 
-With snapping on, ⌃⌥← and ⌃⌥→ position windows even if you normally use them to switch
-workspaces. Turn snapping off to restore the configured window shortcuts. Custom Tasks and
-Prompt Manager shortcuts keep priority.
+In Automatic Tiling, ⌃⌥← and ⌃⌥→ retain their configured workspace actions.
+Custom Tasks and Prompt Manager shortcuts keep priority.
 
 **Restore** works once per window. For example, drag a window into position, press ⌃⌥← to give it the left half, then press ⌃⌥⌫ to return it to the position and size you chose.
 

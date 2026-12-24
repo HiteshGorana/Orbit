@@ -10,6 +10,10 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
                               EventHotKeyRef *ref) {
     (void)target;
     (void)flags;
+    if (key.signature == 0x4f524c59) {
+        *ref = (EventHotKeyRef)(uintptr_t)(code + 1);
+        return noErr;
+    }
     if (key.id == 0)
         mainRegistrations++;
     if ((int)key.id == rejectedSlot)
@@ -822,6 +826,73 @@ static BOOL enabledPreference(id self, SEL action) {
     (void)action;
     return YES;
 }
+static void testLibrary(void) {
+    assert(MSG(long, snappingItem, "state") && !MSG(BOOL, pickerEntry, "isHidden"));
+    CGRect second = CGRectMake(-1920, 32, 1920, 1080);
+    CGRect right = restoredFrame(CGRectMake(.5, 0, .5, 1), second);
+    assert(CGRectEqualToRect(right, CGRectMake(-960, 32, 960, 1080)));
+    assert(CGRectEqualToRect(relativeFrame(right, second), CGRectMake(.5, 0, .5, 1)));
+    showLibrary(NULL, -1);
+    closeLibrary();
+    const char *names[] = {"Development", "Research", "Meetings"};
+    const char *apps[] = {"Zed", "Google Chrome", "Terminal"};
+    const char *bundles[] = {"dev.zed.Zed", "com.google.Chrome", "com.apple.Terminal"};
+    unsigned codes[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3};
+    for (int k = 0; k < 3; k++) {
+        id draft = GET(CLS("NSMutableDictionary"), "dictionary"), rows = GET(CLS("NSMutableArray"), "array");
+        put(draft, "windows", rows);
+        for (int i = 0; i < (k == 2 ? 2 : 3); i++) {
+            id row = GET(CLS("NSMutableDictionary"), "dictionary");
+            put(row, "bundle", STR(bundles[i]));
+            put(row, "name", STR(apps[i]));
+            put(row, "display", screenIdentifier(0));
+            setLayoutRect(row, k == 1   ? positionRatio(8 + i)
+                               : k == 2 ? positionRatio(i)
+                               : i      ? CGRectMake(.6, (i - 1) * .5, .4, .5)
+                                        : CGRectMake(0, 0, .6, 1));
+            ONE(void, rows, "addObject:", id, row);
+        }
+        showLibrary(draft, -1);
+        ONE(void, library.chrome.searchField, "setStringValue:", id, STR(names[k]));
+        libraryChanged(NULL, NULL, NULL);
+        libraryAction(SavedRecord);
+        assert(libraryKey(codes[k], 3UL << 18));
+        assert(libraryKey(kVK_Return, 0));
+        assert(!library.chrome.panel && countOf(layoutLibrary()) == k + 1);
+    }
+    assert(!savedKeyAvailable(kVK_LeftArrow, controlKey | optionKey, -1));
+    assert(!savedKeyAvailable(kVK_ANSI_N, cmdKey, -1));
+    assert(!savedKeyAvailable(codes[0], controlKey | optionKey, 1));
+    showLibrary(NULL, -1);
+    ONE(void, library.chrome.searchField, "setStringValue:", id, STR("research"));
+    libraryChanged(NULL, NULL, NULL);
+    assert(countOf(library.indices) == 1 && libraryIndex() == 1);
+    ONE(void, library.chrome.searchField, "setStringValue:", id, STR(""));
+    libraryChanged(NULL, NULL, NULL);
+    assert(libraryKey(kVK_Space, 0) && library.preview);
+    assert(libraryKey(kVK_Escape, 0) && !library.preview);
+    assert(libraryKey(kVK_DownArrow, 0) && libraryIndex() == 1);
+    assert(libraryKey(kVK_ANSI_D, 1UL << 20) && countOf(layoutLibrary()) == 4);
+    assert(!integerField(librarySelection(), "mods"));
+    assert(libraryKey(kVK_ANSI_E, 1UL << 20) && library.draft);
+    assert(layoutRaises(library.draft));
+    libraryAction(SavedPosition + 5);
+    libraryAction(SavedInclude + 1);
+    libraryAction(SavedLaunch);
+    libraryAction(SavedRaise);
+    assert(libraryKey(kVK_Return, 0));
+    assert(integerField(at(layoutLibrary(), 3), "launch") && !layoutRaises(at(layoutLibrary(), 3)));
+    showLibrary(NULL, -1);
+    for (int i = 0; i < 8; i++)
+        assert(libraryKey(kVK_ANSI_D, 1UL << 20));
+    assert(countOf(library.indices) == 12 &&
+           rect(library.scroll, "frame").size.height < rect(library.chrome.listView, "frame").size.height);
+    for (int i = 0; i < 12; i++)
+        assert(libraryKey(kVK_Delete, 1UL << 20));
+    assert(!countOf(layoutLibrary()));
+    assert(libraryKey(kVK_Escape, 0));
+    assert(!savedKeyCount && !library.chrome.panel);
+}
 int main(void) {
     alarm(22);
     id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -1027,9 +1098,11 @@ int main(void) {
     id settings = ONE(id, entries, "itemWithTitle:", id, STR("Settings"));
     id options = GET(settings, "submenu");
     assert(managementItem && MSG(long, managementItem, "state"));
-    assert(menuActionIndex(options, "toggleSnapping:") == menuActionIndex(options, "toggleManagement:") + 1);
+    id modes = GET(ONE(id, options, "itemWithTitle:", id, STR("Window Management")), "submenu");
+    assert(MSG(long, modes, "numberOfItems") == 3 && GET(snappingItem, "menu") == modes);
+    put(preferences, "WindowSnapping", num(1));
     loadWindowPreferences();
-    assert(!managementDisabled && snappingEnabled);
+    assert(!managementDisabled && !snappingEnabled);
     ONE(void, preferences, "removeObjectForKey:", id, STR("WindowSnapping"));
     ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), YES,
                                                 STR("DisableWindowManagement"));
@@ -1039,7 +1112,8 @@ int main(void) {
     loadWindowPreferences();
     assert(!managementDisabled && !snappingEnabled);
     if (loginItem)
-        assert(menuActionIndex(options, "toggleManagement:") == menuActionIndex(options, "toggleLogin:") + 1);
+        assert(ONE(long, options, "indexOfItemWithTitle:", id, STR("Window Management")) ==
+               menuActionIndex(options, "toggleLogin:") + 1);
     managementDisabled = true;
     assert(bindMode(&cfg, "main"));
     updateManagementMenu();
@@ -1049,7 +1123,12 @@ int main(void) {
         assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, i), "isHidden"));
     assert(MSG(BOOL, positionItem, "isHidden") && MSG(BOOL, workspaceHUDItem, "isHidden"));
     assert(!switcherKey && !layoutKey && !createRuleKey && !refs[0]);
+    put(preferences, "DisableWindowManagement", num(1));
     setSnapping(true);
+    loadWindowPreferences();
+    assert(snappingEnabled && managementDisabled);
+    testLibrary();
+    ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
     assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
     setSnapping(false);
     assert(!tileMonitor && !refs[ManualBase]);
@@ -1133,16 +1212,16 @@ int main(void) {
     const unsigned long masks[] = {
         (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
     for (long i = 0; i < 10; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 5 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 8 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 15), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 16);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 17);
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 18), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 19);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 20);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 21), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
@@ -1322,9 +1401,13 @@ int main(void) {
     strlcpy(boundMode, "main", sizeof boundMode);
     long pauseIndex = menuActionIndex(entries, "toggleTiling:");
     id pauseItem = ONE(id, entries, "itemAtIndex:", long, pauseIndex);
+    ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
+    assert(tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Resume Tiling")));
+    ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
+    managementDisabled = true;
+    assert(bindMode(&cfg, "main"));
     setSnapping(true);
     assert(!tilingPaused && refs[ManualBase] && MSG(long, snappingItem, "state"));
-    ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
     for (int k = 0; k <= ShiftPlus; k++) {
         EventRef press;
         assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &press));
@@ -1352,28 +1435,16 @@ int main(void) {
                              .count = 1,
                              .cmd = {"workspace --wrap-around next"}};
     bindManualKeys(&cfg);
-    EventRef arrows[2];
-    for (unsigned i = 0; i < 2; i++) {
-        assert(!refs[ManualBase + i]);
-        assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &arrows[i]));
-        EventHotKeyID key = {0x41455243, i};
-        assert(!SetEventParameter(arrows[i], kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
-        ManualAction action = ManualCount;
-        assert(!bindingFor(arrows[i], &action) && action == (i ? ManualRight : ManualLeft));
-        assert(!bindingFor(arrows[i], NULL));
-    }
-    assert(tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Resume Tiling")));
-    ONE(void, entries, "performActionForItemAtIndex:", long, pauseIndex);
-    assert(manualForID(0) == ManualLeft);
+    assert(refs[ManualBase] && refs[ManualBase + 1] && manualForID(0) == ManualCount);
     setSnapping(false);
-    for (int k = 0; k <= ShiftPlus; k++)
-        assert(manualIDs[k] == KeySlots);
+    managementDisabled = false;
+    assert(bindMode(&cfg, "main"));
     for (int i = 0; i < 2; i++) {
-        ManualAction action = ManualCount;
-        assert(bindingFor(arrows[i], &action) == &cfg.binds[i] && action == ManualCount);
-        ReleaseEvent(arrows[i]);
+        assert(refs[i] && manualForID(i) == ManualCount);
         cfg.binds[i] = savedBindings[i];
     }
+    assert(bindMode(&cfg, "main"));
+    updateManagementMenu();
     for (int k = ManualBase; k < KeySlots; k++)
         assert(!refs[k]);
     assert(!tilingPaused && ONE(BOOL, GET(pauseItem, "title"), "isEqualToString:", id, STR("Pause Tiling")));

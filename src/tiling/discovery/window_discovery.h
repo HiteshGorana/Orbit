@@ -2,12 +2,16 @@
 
 // A discovery snapshot lasts only until registration. Some providers
 // implement individual attributes but not the multi-attribute request.
-static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) {
-    const void *keys[] = {kAXSubroleAttribute, CFSTR("AXFullScreen"), CFSTR("AXFrame"), kAXMinimizedAttribute};
-    CFArrayRef attrs = CFArrayCreate(NULL, keys, 4, &kCFTypeArrayCallBacks), values = NULL;
+static bool discoverWindow(AXUIElementRef ax, CGRect *r, bool *minimized, CFStringRef *title) {
+    // Saved layouts request the title in the same round trip. Normal discovery
+    // retains its four-attribute fast path and partial-reply handling.
+    CFIndex count = title ? 5 : 4;
+    const void *keys[] = {kAXSubroleAttribute, CFSTR("AXFullScreen"), CFSTR("AXFrame"), kAXMinimizedAttribute,
+                          kAXTitleAttribute};
+    CFArrayRef attrs = CFArrayCreate(NULL, keys, count, &kCFTypeArrayCallBacks), values = NULL;
     AXError error = AXUIElementCopyMultipleAttributeValues(ax, attrs, 0, &values);
     CFRelease(attrs);
-    if (!error && values && CFArrayGetCount(values) == 4) {
+    if (!error && values && CFArrayGetCount(values) == count) {
         // Partial replies can carry an AX error in an individual slot.
         for (int i = 0; i < 4; i++) {
             CFTypeRef v = CFArrayGetValueAtIndex(values, i);
@@ -33,6 +37,11 @@ static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) {
         if (manage)
             *minimized = CFGetTypeID(mini) == CFBooleanGetTypeID() ? CFEqual(mini, kCFBooleanTrue)
                                                                    : eq(ax, kAXMinimizedAttribute, kCFBooleanTrue);
+        if (title && manage && !*minimized) {
+            CFTypeRef value = CFArrayGetValueAtIndex(values, 4);
+            if (CFGetTypeID(value) == CFStringGetTypeID())
+                *title = CFRetain(value);
+        }
         CFRelease(values);
         return manage;
     }
@@ -42,8 +51,16 @@ static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) {
         eq(ax, CFSTR("AXFullScreen"), kCFBooleanTrue) || !frame(ax, r))
         return false;
     *minimized = eq(ax, kAXMinimizedAttribute, kCFBooleanTrue);
+    if (title && !*minimized) {
+        CFTypeRef value = readAttr(ax, kAXTitleAttribute);
+        if (value && CFGetTypeID(value) == CFStringGetTypeID())
+            *title = value;
+        else if (value)
+            CFRelease(value);
+    }
     return true;
 }
+static bool discover(AXUIElementRef ax, CGRect *r, bool *minimized) { return discoverWindow(ax, r, minimized, NULL); }
 typedef struct {
     bool retryDesktop, rescan;
 } ScanResult;

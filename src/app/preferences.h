@@ -2,15 +2,8 @@
 
 static void loadWindowPreferences(void) {
     managementDisabled = ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWindowManagement"));
-    id key = STR("WindowSnapping");
-    if (ONE(id, preferences, "objectForKey:", id, key)) {
-        snappingEnabled = ONE(BOOL, preferences, "boolForKey:", id, key);
-    } else {
-        // Freeze the old combined choice before either preference can change.
-        snappingEnabled = !managementDisabled;
-        ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), snappingEnabled,
-                                                    key);
-    }
+    // Legacy dual-enabled installations retain automatic workspaces.
+    snappingEnabled = managementDisabled && ONE(BOOL, preferences, "boolForKey:", id, STR("WindowSnapping"));
 }
 
 static void loadPanelPreferences(void) {

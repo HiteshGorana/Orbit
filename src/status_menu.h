@@ -1,6 +1,6 @@
 #pragma once
 
-static id preferences, positionItem, browserMenu, loginItem;
+static id positionItem, browserMenu, loginItem;
 static id menuEntry(id menu, id target, const char *title, const char *action);
 #ifdef ORBIT_RELEASE
 // NSMenuItem holds a weak target. Keep one controller for the manager lifetime.
@@ -344,7 +344,8 @@ static void switchToStable(id self, SEL action, id sender) {
 }
 #endif
 #include "app/local_menu.h"
-static id managementItem, snappingItem, workspaceHUDItem;
+#include "app/saved_layouts.h"
+static id managementItem, snappingItem, offItem, workspaceHUDItem, saveEntry, pickerEntry, layoutSeparator;
 static void updateManagementMenu(void) {
     id root = GET(item, "menu");
     // The leading group ends at the separator before Capture Screenshot.
@@ -358,6 +359,10 @@ static void updateManagementMenu(void) {
     ONE(void, positionItem, "setHidden:", BOOL, managementDisabled);
     ONE(void, managementItem, "setState:", long, !managementDisabled);
     ONE(void, snappingItem, "setState:", long, snappingEnabled);
+    ONE(void, offItem, "setState:", long, managementDisabled && !snappingEnabled);
+    ONE(void, saveEntry, "setHidden:", BOOL, !snappingEnabled);
+    ONE(void, pickerEntry, "setHidden:", BOOL, !snappingEnabled);
+    ONE(void, layoutSeparator, "setHidden:", BOOL, !snappingEnabled);
     bool dim = !managementDisabled && tilingPaused;
     id button = GET(item, "button");
     ONE(void, button, "setAlphaValue:", double, dim ? .6 : 1.);
@@ -371,7 +376,7 @@ static void menu(void) {
     id menu = GET(CLS("NSMenu"), "new");
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);
-    class_addMethod(cls, sel_registerName("toggleSnapping:"), (IMP)toggleSnapping, "v@:@");
+    class_addMethod(cls, sel_registerName("openLayouts:"), (IMP)openLayouts, "v@:@");
     class_addMethod(cls, sel_registerName("toggleManagement:"), (IMP)toggleManagement, "v@:@");
     class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("tasks:"), (IMP)taskOpen, "v@:@");
@@ -433,6 +438,11 @@ static void menu(void) {
     ruleShortcut = menuTool(rules, target, "Create Rule for Focused Window…", "quickRule:", &createRuleBinding);
     MSG(void, rules, "release");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    saveEntry = menuEntry(menu, target, "Save Current Layout…", "openLayouts:");
+    ONE(void, saveEntry, "setTag:", long, 1);
+    pickerEntry = menuEntry(menu, target, "Saved Layouts…", "openLayouts:");
+    layoutSeparator = GET(CLS("NSMenuItem"), "separatorItem");
+    ONE(void, menu, "addItem:", id, layoutSeparator);
     menuTool(menu, target, "Capture Screenshot", "capture:", &captureBinding);
     menuTool(menu, target, "Clipboard History", "clipboard:", &clipboardBinding);
     menuTool(menu, target, "Text Expander", "snippets:", &snippetBinding);
@@ -500,8 +510,13 @@ static void menu(void) {
     MSG(void, browserMenu, "release");
     if (ORBIT_INSTALLABLE && CLS("SMAppService"))
         loginItem = menuEntry(options, target, "Start at Login", "toggleLogin:");
-    managementItem = menuEntry(options, target, "Automatic Window Management", "toggleManagement:");
-    snappingItem = menuEntry(options, target, "Window Snapping", "toggleSnapping:");
+    id modes = GET(CLS("NSMenu"), "new");
+    ONE(void, menuEntry(options, NULL, "Window Management", NULL), "setSubmenu:", id, modes);
+    ONE(void, modes, "setDelegate:", id, target);
+    managementItem = menuEntry(modes, target, "Automatic Tiling", "toggleManagement:");
+    snappingItem = menuEntry(modes, target, "Window Snapping", "toggleManagement:");
+    offItem = menuEntry(modes, target, "Off", "toggleManagement:");
+    MSG(void, modes, "release");
     shortcutWarning = menuEntry(options, NULL, "Unavailable Shortcuts", NULL);
     id conflicts = GET(CLS("NSMenu"), "new");
     ONE(void, conflicts, "setAutoenablesItems:", BOOL, NO);

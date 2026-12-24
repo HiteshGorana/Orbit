@@ -27,6 +27,8 @@ static void stop(void) {
     if (quitting)
         return;
     quitting = true;
+    forgetLayoutSession();
+    clearSavedKeys();
     stopClipboard();
     clipClosePanel(false);
     switcherClosePanel(false);
@@ -63,6 +65,8 @@ static void quitNotice(id self, SEL action, id note) {
     dismissHUD();
     if (!quitting) {
         quitting = true;
+        forgetLayoutSession();
+        clearSavedKeys();
         stopCaptureWorker();
         finishSession();
     }
@@ -119,6 +123,7 @@ static bool updateSessionHold(unsigned reason, bool held) {
     if (!managementDisabled)
         suspendWindowChecks(sessionLocked);
     if (sessionLocked) {
+        forgetLayoutSession();
         cancelSnapDrag();
         hideWindowMap();
     }
@@ -236,34 +241,22 @@ static void snappingPermissionError(void) {
                  "Allow Accessibility access for " ORBIT_NAME " in System Settings and try again.");
 }
 static void setSnapping(bool enabled) {
-    if (enabled == snappingEnabled)
+    if ((enabled && !managementDisabled) || enabled == snappingEnabled)
         return;
+    if (!enabled)
+        forgetLayoutSession();
     snappingEnabled = enabled;
-    if (!enabled) {
+    if (!enabled)
         resetSnapping();
-        if (!managementDisabled)
-            schedule();
-    }
     updatePointerMonitor();
-    if (!enabled || canRetryShortcuts())
+    if (!enabled || canRetryShortcuts()) {
         bindManualKeys(&cfg);
-    ONE(void, snappingItem, "setState:", long, enabled);
+        bindSavedKeys();
+    }
+    updateManagementMenu();
     ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), enabled,
                                                 STR("WindowSnapping"));
 }
-static void toggleSnapping(id self, SEL action, id sender) {
-    (void)self;
-    (void)action;
-    (void)sender;
-    if (quitting || sessionLocked)
-        return;
-    if (!snappingEnabled && !AXIsProcessTrusted()) {
-        snappingPermissionError();
-        return;
-    }
-    setSnapping(!snappingEnabled);
-}
-
 static const char *changeManagement(id apps, bool trusted) {
     if (managementDisabled) {
         if (!trusted)
@@ -272,7 +265,7 @@ static const char *changeManagement(id apps, bool trusted) {
             return "Quit the other window manager and try again.";
         if (!startRecovery(stop))
             return "Couldn’t start window recovery. No windows were moved.";
-        resetSnapping();
+        setSnapping(false);
         managementDisabled = false;
         startManagement(apps);
     } else {
@@ -289,6 +282,8 @@ static const char *changeManagement(id apps, bool trusted) {
         }
         CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
         CFRelease(data);
+        // Clear a legacy dual-enabled value before committing Off.
+        ONE(void, preferences, "removeObjectForKey:", id, STR("WindowSnapping"));
         managementDisabled = true;
         if (launchObserver) {
             id center = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "notificationCenter");
@@ -316,16 +311,23 @@ static const char *changeManagement(id apps, bool trusted) {
 static void toggleManagement(id self, SEL action, id sender) {
     (void)self;
     (void)action;
-    (void)sender;
     if (quitting || sessionLocked)
         return;
-    bool trusted = managementDisabled && AXIsProcessTrusted();
-    id apps = trusted ? GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "runningApplications") : NULL;
-    const char *error = changeManagement(apps, trusted);
-    if (error)
-        managerError(managementDisabled ? "Automatic Window Management is off"
-                                        : "Automatic Window Management is still on",
-                     error);
+    bool automatic = sender == managementItem, snap = sender == snappingItem;
+    if (snap && !AXIsProcessTrusted()) {
+        snappingPermissionError();
+        return;
+    }
+    if (automatic == managementDisabled) {
+        bool trusted = automatic && AXIsProcessTrusted();
+        id apps = trusted ? GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "runningApplications") : NULL;
+        const char *error = changeManagement(apps, trusted);
+        if (error) {
+            managerError(automatic ? "Automatic Tiling is off" : "Automatic Tiling is still on", error);
+            return;
+        }
+    }
+    setSnapping(snap);
 }
 
 static int runManager(const char *home, id pool, const SetupResult *choices) {

@@ -2,7 +2,7 @@
 
 Default and built-in keyboard shortcuts for Orbit. Window management bindings are configured in `~/.config/orbit/config.toml`.
 
-Turning off **Settings → Automatic Window Management** releases workspace, layout, rule and service mode shortcuts. **Settings → Window Snapping** controls manual positioning separately. Utility shortcuts, including custom main-mode bindings for `tasks` and `prompt-manager`, remain available.
+Leaving **Settings → Window Management → Automatic Tiling** releases workspace, layout, rule and service mode shortcuts. Utility shortcuts, including custom main-mode bindings for `tasks` and `prompt-manager`, remain available.
 
 ## First launch
 
@@ -32,8 +32,8 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
 | Switch to `dev` | `⌥ D` |
 | Switch workspace `1`–`9` | `⌥ 1`–`9` |
-| Previous workspace (snapping off) | `⌃ ⌥ ←` |
-| Next workspace (snapping off) | `⌃ ⌥ →` |
+| Previous workspace (Automatic Tiling) | `⌃ ⌥ ←` |
+| Next workspace (Automatic Tiling) | `⌃ ⌥ →` |
 | Last workspace (back and forth) | `⌥ Tab` |
 | Move workspace to next display | `⌥ ⇧ Tab` |
 
@@ -108,7 +108,10 @@ Press `⌥ ⇧ ;` to enter service mode, then press one action (each returns to 
 
 ## Manual Tiling
 
-Enable **Settings → Window Snapping** to use these shortcuts in main mode with or without automatic management. They take precedence over matching window-management shortcuts.
+Choose **Settings → Window Management → Window Snapping** for the following shortcuts.
+In [Saved Layouts](docs/window-management.md#saved-layouts), use ↑/↓ to select, Space to preview,
+Return to apply, ⌘Z to undo, ⌘N to create, ⌘E to edit, ⌘D to duplicate, ⌘Delete to delete
+and Escape to close. Recorded layout shortcuts are active only in Window Snapping.
 
 | Action | Shortcut |
 | --- | --- |

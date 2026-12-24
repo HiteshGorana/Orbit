@@ -125,14 +125,74 @@ static void layoutShortcut(const char *cmd, char *out, size_t size) {
              mods & cmdKey ? "⌘" : "", key);
 }
 
+enum { SavedSignature = 0x4f524c59 };
+static EventHotKeyRef *savedKeys;
+static long savedKeyCount;
+static void clearSavedKeys(void) {
+    for (long i = 0; i < savedKeyCount; i++)
+        if (savedKeys[i])
+            UnregisterEventHotKey(savedKeys[i]);
+    free(savedKeys);
+    savedKeys = NULL;
+    savedKeyCount = 0;
+}
+static bool savedKeyAvailable(unsigned code, unsigned mods, long editing) {
+    // Do not shadow picker commands, including native editing operations.
+    if (mods == cmdKey &&
+        (code == kVK_ANSI_N || code == kVK_ANSI_E || code == kVK_ANSI_D || code == kVK_Delete || code == kVK_ANSI_Z ||
+         code == kVK_ANSI_X || code == kVK_ANSI_C || code == kVK_ANSI_V || code == kVK_ANSI_A))
+        return false;
+    if (mods == (controlKey | optionKey))
+        for (int k = 0; k < ManualCount; k++)
+            if (manualKeys[k].key == code)
+                return false;
+    id list = layoutLibrary();
+    for (long i = 0; i < countOf(list); i++) {
+        id layout = at(list, i);
+        if (i != editing && integerField(layout, "mods") == mods && integerField(layout, "key") == code)
+            return false;
+    }
+    if (editing >= 0 && editing < savedKeyCount && savedKeys[editing] &&
+        integerField(at(list, editing), "mods") == mods && integerField(at(list, editing), "key") == code)
+        return true;
+    EventHotKeyRef probe = NULL;
+    if (RegisterEventHotKey(code, mods, (EventHotKeyID){SavedSignature, UINT32_MAX}, GetApplicationEventTarget(), 0,
+                            &probe))
+        return false;
+    UnregisterEventHotKey(probe);
+    return true;
+}
+static void bindSavedKeys(void) {
+    clearSavedKeys();
+    if (!snappingEnabled || strcmp(boundMode, "main"))
+        return;
+    id list = layoutLibrary();
+    long count = countOf(list);
+    if (!count)
+        return;
+    savedKeys = calloc(count, sizeof *savedKeys);
+    if (!savedKeys)
+        return;
+    savedKeyCount = count;
+    for (long i = 0; i < count; i++) {
+        id layout = at(list, i);
+        unsigned mods = (unsigned)integerField(layout, "mods");
+        if (mods &&
+            RegisterEventHotKey((unsigned)integerField(layout, "key"), mods, (EventHotKeyID){SavedSignature, (UInt32)i},
+                                GetApplicationEventTarget(), 0, &savedKeys[i]))
+            fprintf(stderr, "Saved layout shortcut unavailable\n");
+    }
+}
 static void clearKeysFrom(int first) {
+    if (first <= ManualBase)
+        clearSavedKeys();
     for (int i = first; i < KeySlots; i++)
         if (refs[i]) {
             UnregisterEventHotKey(refs[i]);
             refs[i] = NULL;
         }
 }
-// Reuse the existing Carbon registration when a configured key has a manual action.
+// Manual registrations never share a slot with an automatic workspace command.
 static unsigned manualIDs[ShiftPlus + 1];
 static ManualAction manualForID(unsigned key) {
     if (snappingEnabled && boundMode[0] && key < KeySlots)
@@ -160,13 +220,9 @@ static void bindManualKeys(const Config *config) {
                     reserved = true;
                     break;
                 }
-                if (managementDisabled)
-                    continue;
-                manualIDs[k] = i;
-                break;
             }
         }
-        if (reserved || manualIDs[k] != KeySlots)
+        if (reserved)
             continue;
         if (!registerShortcut(ManualBase + k, code, mods))
             manualIDs[k] = ManualBase + k;
@@ -242,6 +298,8 @@ static bool bindMode(const Config *config, const char *name) {
                 fputs(builtinKeys[k].warn, stderr);
         }
     }
+    if (any)
+        bindSavedKeys();
     return any;
 }
 static bool canRetryShortcuts(void) {
@@ -263,6 +321,7 @@ static void retryShortcuts(id self, SEL action, id sender) {
         else if (i >= KEYS && i < ManualBase)
             defaultAvailable[i - KEYS] = true;
     }
+    bindSavedKeys();
 }
 
 void mode(const char *name) {
@@ -419,6 +478,18 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
     if (GetEventKind(event) == kEventHotKeyReleased) {
         if (!managementDisabled)
             endResize();
+        return noErr;
+    }
+    if (recordingLayoutKey())
+        return noErr;
+    EventHotKeyID key;
+    if (savedKeyCount &&
+        !GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof key, NULL, &key) &&
+        key.signature == SavedSignature) {
+        if (key.id < savedKeyCount && savedKeys[key.id] && !captureRunning()) {
+            closeLibrary();
+            applySaved(at(layoutLibrary(), key.id));
+        }
         return noErr;
     }
     ManualAction action = ManualCount;
