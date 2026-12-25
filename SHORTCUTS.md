@@ -128,7 +128,7 @@ and Escape to close. Recorded layout shortcuts are active only in Window Snappin
 ## Window Stash
 
 In **Window Snapping**, enable **Window Stash…** and expand **Shortcuts**.
-All nine commands start unassigned. Select Record Shortcut and press a combination with
+All nine commands start unassigned. Select **Record…** and press a combination with
 Command, Control or Option. Delete clears the binding and Escape cancels recording.
 
 - Stash Left, Stash Right, Stash Top and Stash Bottom park the focused window.

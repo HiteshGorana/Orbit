@@ -36,7 +36,7 @@ static void stashSetting(id self, SEL cmd, id sender) {
     long tag = MSG(long, sender, "tag");
     if (stashUI.record) {
         id previous = field(stashPrefs(), stashNames[MSG(long, stashUI.record, "tag") - 10]);
-        ONE(void, stashUI.record, "setTitle:", id, previous ? shortcutString(previous) : STR("Record Shortcut"));
+        ONE(void, stashUI.record, "setTitle:", id, previous ? shortcutString(previous) : STR("Record…"));
         stashUI.record = NULL;
     }
     if (tag == 9) {
@@ -84,11 +84,12 @@ static id stashControl(const char *className, CGRect box, long tag, const char *
 }
 static void drawStashSettings(void) {
     int section = stashUI.section;
-    double h = 270 + (section == 7 ? StashCommands * 32 : section == 8 ? 64 : 0);
+    enum { BaseHeight = 46 + 6 * 32 + 8, KeyRow = 28 };
+    double h = BaseHeight + (section == 7 ? StashCommands * KeyRow + 6 : section == 8 ? 64 : 0);
     id panel = stashUI.surface.panel, fx = stashUI.surface.fxView;
     CGRect area = rect(GET(CLS("NSScreen"), "mainScreen"), "visibleFrame");
     CGRect frame = rect(panel, "frame");
-    double top = frame.size.height > 1 ? CGRectGetMaxY(frame) : CGRectGetMidY(area) + 135;
+    double top = frame.size.height > 1 ? CGRectGetMaxY(frame) : CGRectGetMidY(area) + BaseHeight / 2;
     ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(
         panel, sel_registerName("setFrame:display:"),
         CGRectMake(round(CGRectGetMidX(area) - 180), fmax(area.origin.y + 8, top - h), 360, h), NO);
@@ -97,7 +98,10 @@ static void drawStashSettings(void) {
     id mark = ONE(id, CLS("NSImageView"), "imageViewWithImage:", id, orbitMarkImage(18., true));
     ONE(void, mark, "setFrame:", CGRect, CGRectMake(16, h - 32, 18, 18));
     ONE(void, fx, "addSubview:", id, mark);
-    panelLabel(fx, STR("Window Stash"), CGRectMake(44, h - 34, 180, 22), uiInkColor(.95), 15);
+    id title = panelLabel(fx, STR("Window Stash"), CGRectMake(44, h - 34, 180, 22), uiInkColor(.95), 15);
+    ONE(void, title, "setFont:", id,
+        ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
+                                                        15., .20));
     id close = stashControl("NSButton", CGRectMake(323, h - 34, 22, 22), 9, "Close");
     ONE(void, close, "setBordered:", BOOL, NO);
     ONE(void, close, "setTitle:", id, STR(""));
@@ -111,39 +115,51 @@ static void drawStashSettings(void) {
         int tag = order[j];
         if (j >= 7 && section != 8)
             break;
-        uiDivider(fx, CGRectMake(16, y, 328, 1));
-        y -= 32;
+        if (tag != 0) {
+            double inset = tag == 1 || tag == 7 ? 16 : tag >= 5 ? 36 : 18;
+            uiDivider(fx, CGRectMake(inset, y, 344 - inset, 1));
+            y -= 32;
+        }
         const char *label = labels[tag];
         if (tag >= 7) {
-            id button = stashControl("NSButton", CGRectMake(14, y + 3, 330, 26), tag, label);
+            id button = stashControl("NSButton", CGRectMake(18, y + 3, 326, 26), tag, label);
             ONE(void, button, "setBordered:", BOOL, NO);
             ONE(void, button, "setAlignment:", long, 0);
-            ONE(void, button, "setTitle:", id, STR(label));
-            ONE(void, button, "setImage:", id,
-                clipSymbol(section == tag ? "chevron.down" : "chevron.right", label, 11, .25));
-            ONE(void, button, "setImagePosition:", long, 2);
-            if (section == 7 && tag == 7)
+            char text[48];
+            snprintf(text, sizeof text, "%s   %s", section == tag ? "⌄" : "›", label);
+            ONE(void, button, "setTitle:", id, STR(text));
+            ONE(void, button, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 13.));
+            ONE(void, button, "setContentTintColor:", id, uiInkColor(.92));
+            ONE(void, button, "setAccessibilityExpanded:", BOOL, section == tag);
+            if (section == 7 && tag == 7) {
                 for (int i = 0; i < StashCommands; i++) {
-                    y -= 32;
-                    panelLabel(fx, STR(stashNames[i]), CGRectMake(22, y + 6, 182, 20), uiInkColor(.92), 12);
+                    y -= KeyRow;
+                    panelLabel(fx, STR(stashNames[i]), CGRectMake(36, y + 2, 178, 20), uiInkColor(.92), 12);
                     id key = field(stashPrefs(), stashNames[i]);
-                    id record = stashControl("NSButton", CGRectMake(203, y + 3, 144, 26), 10 + i, stashNames[i]);
-                    ONE(void, record, "setBezelStyle:", long, 1);
-                    ONE(void, record, "setTitle:", id, key ? shortcutString(key) : STR("Record Shortcut"));
+                    id record = stashControl("NSButton", CGRectMake(214, y + 2, 130, 24), 10 + i, stashNames[i]);
+                    ONE(void, record, "setBordered:", BOOL, NO);
+                    ONE(void, record, "setAlignment:", long, 2);
+                    ONE(void, record, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 12.));
+                    ONE(void, record, "setContentTintColor:", id, GET(CLS("NSColor"), "controlAccentColor"));
+                    ONE(void, record, "setTitle:", id, key ? shortcutString(key) : STR("Record…"));
                     ONE(void, record, "setToolTip:", id, STR("Press Delete while recording to clear"));
                 }
+                y -= 6;
+            }
             continue;
         }
-        panelLabel(fx, STR(label), CGRectMake(18, y + 6, 182, 20), uiInkColor(.92), 13);
+        if (tag != 0)
+            panelLabel(fx, STR(label), CGRectMake(tag >= 5 ? 36 : 18, y + 6, 182, 20), uiInkColor(.92), 13);
         long value = stashOption(stashFields[tag], tag == 0               ? 0
                                                    : tag == 1             ? optionKey
                                                    : tag == 6             ? 12
                                                    : tag == 2 || tag == 3 ? 3
                                                                           : 1);
         if (tag == 1) {
-            id popup = stashControl("NSPopUpButton", CGRectMake(224, y + 3, 122, 26), tag, label);
+            id popup = stashControl("NSPopUpButton", CGRectMake(246, y + 4, 98, 26), tag, label);
             const char *options[] = {"⌥ Drag", "⌃ Drag", "⇧ Drag", "⌘ Drag"};
             ONE(void, popup, "setBordered:", BOOL, NO);
+            ONE(void, popup, "setAlignment:", long, 2);
             for (int k = 0; k < 4; k++) {
                 ONE(void, popup, "addItemWithTitle:", id, STR(options[k]));
                 if (value == stashModifiers[k])
@@ -162,7 +178,8 @@ static void drawStashSettings(void) {
             ONE(void, step, "setMaxValue:", double, tag == 6 ? 48. : 30.);
             ONE(void, step, "setIntegerValue:", long, value);
         } else {
-            id toggle = stashControl("NSSwitch", CGRectMake(300, y + 5, 44, 22), tag, label);
+            id toggle = stashControl(
+                "NSSwitch", tag == 0 ? CGRectMake(270, h - 34, 44, 22) : CGRectMake(300, y + 5, 44, 22), tag, label);
             ONE(void, toggle, "setControlSize:", long, 1);
             ONE(void, toggle, "setState:", long, value);
         }

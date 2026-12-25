@@ -1418,8 +1418,15 @@ int main(void) {
     assert(!handleStashDrag(NULL, CGRectZero, CGPointMake(-1439, 400), 0, false, &highlight, mockDisplays, 2));
     assert(CGPointEqualToPoint(parkingCorner(mockDisplays, 2), CGPointMake(1439, 824)));
     assert(CGPointEqualToPoint(parkingCorner(mockDisplays, 1), CGPointMake(-1, 824)));
-    stashUI.section = 7;
-    drawStashSettings();
+    for (int tag = 8; tag >= 7; tag--) {
+        id disclosure = ONE(id, stashUI.surface.fxView, "viewWithTag:", long, tag);
+        assert(disclosure);
+        stashSetting(NULL, NULL, disclosure);
+        assert(stashUI.section == tag);
+        for (int i = 0; i < 2; i++)
+            capturePanelView(stashUI.surface.panel, tag == 7 ? "shortcuts" : "advanced", i,
+                             getenv("ORBIT_STASH_CAPTURE"));
+    }
     stashUI.record = ONE(id, stashUI.surface.fxView, "viewWithTag:", long, 10);
     assert(stashUI.record && stashRecordKey(kVK_LeftArrow, 3UL << 18) && stashUI.record);
     assert(stashRecordKey(kVK_ANSI_B, 3UL << 19) && !stashUI.record);

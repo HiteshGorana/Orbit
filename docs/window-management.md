@@ -41,7 +41,7 @@ modifier key and **Reset to Defaults**. All settings persist automatically.
 
 ## Window Stash
 
-Choose **Window Snapping**, open **Window Stash…** and turn on **Enable Window Stash**.
+Choose **Window Snapping**, open **Window Stash…** and turn on the switch beside the title.
 It starts off. Hold Option while dragging a standard window’s title bar to an edge of the
 usable desktop. Release on the highlighted edge. Drop above the Dock or below the menu
 bar. Shared display boundaries are reserved for moving windows between displays.
