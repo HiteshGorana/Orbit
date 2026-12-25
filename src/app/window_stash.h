@@ -339,7 +339,8 @@ static void stashTabAction(id self, SEL cmd, id sender) {
             showStash(&stash.windows[i], true);
 }
 static void stashCandidate(AXUIElementRef ax, CGRect original, CGRect area, int edge, id row) {
-    if (stash.count >= WINDOWS || stashIndex(ax) >= 0)
+    int existing = stashIndex(ax);
+    if (existing < 0 && stash.count >= WINDOWS)
         return;
     pid_t pid;
     if (AXUIElementGetPid(ax, &pid) || pid == getpid() || pid <= 0)
@@ -374,10 +375,20 @@ static void stashCandidate(AXUIElementRef ax, CGRect original, CGRect area, int 
     }
     int count = 1;
     for (int i = 0; i < stash.count; i++)
-        if (stash.windows[i].edge == edge && CGRectEqualToRect(stash.windows[i].area, area))
+        if (i != existing && stash.windows[i].edge == edge && CGRectEqualToRect(stash.windows[i].area, area))
             count++;
     if ((edge < 2 ? area.size.height : area.size.width) < 80 + count * 24)
         return;
+    if (existing >= 0) {
+        // Reuse the tab and keep the recovery frame from the first stash.
+        StashedWindow *entry = &stash.windows[existing];
+        if (!entry->visible || !hideStash(entry))
+            return;
+        entry->edge = edge;
+        entry->area = area;
+        layoutStashTabs();
+        return;
+    }
     if (!stash.worker && !(stash.worker = startRecovery(stop)))
         return;
     if (!remember(pid, wid, original))
@@ -446,8 +457,8 @@ static unsigned stashModifier;
 static double stashDistance;
 static bool handleStashDrag(AXUIElementRef ax, CGRect original, CGPoint point, unsigned mods, bool commit,
                             CGRect *preview, const CGRect *areas, int n) {
-    int index = commit ? stashIndex(ax) : -1;
     if (!(mods & stashModifier)) {
+        int index = commit ? stashIndex(ax) : -1;
         if (commit && index >= 0) {
             CGRect current;
             if (readWindowFrame(ax, &current) &&
@@ -473,8 +484,7 @@ static bool handleStashDrag(AXUIElementRef ax, CGRect original, CGPoint point, u
             if (j != i && CGRectContainsPoint(areas[j], beyond))
                 return true;
         if (commit) {
-            if (index < 0)
-                stashWindow(ax, original, a, edge);
+            stashWindow(ax, original, a, edge);
         } else if (edge < 2)
             *preview = CGRectMake(edge ? CGRectGetMaxX(a) - 3 : a.origin.x, a.origin.y + 10, 3, a.size.height - 20);
         else

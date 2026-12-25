@@ -48,8 +48,8 @@ bar. Shared display boundaries are reserved for moving windows between displays.
 Ordinary drags still use Snap Areas. If both features use the same modifier, Stash takes priority.
 
 Hover over a tab for 0.3 seconds to peek. Leave both the window and tab for 0.3 seconds
-to hide it, or press Escape. Click the tab to keep the window visible. Drag the window
-away to remove its tab, or drag a tab over another on that edge to swap their positions.
+to hide it, or press Escape. Click the tab to keep the window visible. Option-drag it back to the same edge or another edge to stash it again.
+Drag the window away without Option to remove its tab, or drag a tab over another on that edge to swap their positions.
 Turn off **Show app icons** for narrow handles. Hover for the window title.
 
 The panel saves the modifier, delays, icon setting and shortcuts. **Advanced** controls

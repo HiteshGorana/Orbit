@@ -885,6 +885,16 @@ static void benchmarkStash(pid_t pid) {
     stashPointer(6, other);
     stashPointer(2, other);
     assert(CFEqual(stash.windows[1].ax, first) && stash.windows[1].pinned);
+    StashedWindow *entry = &stash.windows[1];
+    id originalTab = entry->surface.panel;
+    for (int edge = 1; edge >= 0; edge--) {
+        CGPoint drop = CGPointMake(edge ? CGRectGetMaxX(area) - 1 : area.origin.x + 1, CGRectGetMidY(area));
+        assert(handleStashDrag(first, entry->shown, drop, optionKey, true, NULL, &area, 1));
+        assert(stash.count == 2 && entry->surface.panel == originalTab && entry->edge == edge);
+        assert(!entry->visible && !entry->pinned && CGRectEqualToRect(entry->original, original));
+        if (edge)
+            showStash(entry, true);
+    }
     assert(restoreStashes(true) && !stash.local && !stash.global);
     assert(frame(first, &actual) && CGRectEqualToRect(original, actual));
     // Deliver EOF without the clean shutdown record, exactly as on manager death.
