@@ -59,6 +59,7 @@ static bool layoutContains(id rows, id bundle) {
             return true;
     return false;
 }
+static int stashIndex(AXUIElementRef ax);
 static void collectLayoutWindows(id rows, CFMutableArrayRef elements, id running, id bundle, CGRect *areas, int total,
                                  CFSetRef visible) {
     pid_t pid = MSG(pid_t, running, "processIdentifier");
@@ -82,7 +83,7 @@ static void collectLayoutWindows(id rows, CFMutableArrayRef elements, id running
         CGWindowID wid;
         CFStringRef title = NULL;
         bool minimized = false;
-        if (!snapshotFrame(ax, &actual, &wid, &title, &minimized))
+        if (stashIndex(ax) >= 0 || !snapshotFrame(ax, &actual, &wid, &title, &minimized))
             continue;
         id nameOfWindow = GET((id)title, "autorelease");
         if (visible && (minimized || !CFSetContainsValue(visible, num(wid))))

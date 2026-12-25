@@ -346,6 +346,10 @@ static void switchToStable(id self, SEL action, id sender) {
 #include "app/local_menu.h"
 #include "app/saved_layouts.h"
 #include "app/snap_areas.h"
+static void managerError(const char *title, const char *reason);
+#include "app/window_stash.h"
+#include "app/stash_settings.h"
+static id stashEntry;
 static id managementItem, snappingItem, offItem, workspaceHUDItem, saveEntry, pickerEntry, snapAreasEntry,
     layoutSeparator;
 static void updateManagementMenu(void) {
@@ -364,6 +368,7 @@ static void updateManagementMenu(void) {
     ONE(void, offItem, "setState:", long, managementDisabled && !snappingEnabled);
     ONE(void, saveEntry, "setHidden:", BOOL, !snappingEnabled);
     ONE(void, pickerEntry, "setHidden:", BOOL, !snappingEnabled);
+    ONE(void, stashEntry, "setHidden:", BOOL, !snappingEnabled);
     ONE(void, snapAreasEntry, "setHidden:", BOOL, !snappingEnabled);
     ONE(void, layoutSeparator, "setHidden:", BOOL, !snappingEnabled);
     bool dim = !managementDisabled && tilingPaused;
@@ -381,6 +386,7 @@ static void menu(void) {
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);
     class_addMethod(cls, sel_registerName("openLayouts:"), (IMP)openLayouts, "v@:@");
+    class_addMethod(cls, sel_registerName("openStashSettings:"), (IMP)openStashSettings, "v@:@");
     class_addMethod(cls, sel_registerName("openSnapAreas:"), (IMP)openSnapAreas, "v@:@");
     class_addMethod(cls, sel_registerName("toggleManagement:"), (IMP)toggleManagement, "v@:@");
     class_addMethod(cls, sel_registerName("tasks:"), (IMP)taskOpen, "v@:@");
@@ -447,6 +453,7 @@ static void menu(void) {
     ONE(void, saveEntry, "setTag:", long, 1);
     pickerEntry = menuEntry(menu, target, "Saved Layouts…", "openLayouts:");
     snapAreasEntry = menuEntry(menu, target, "Snap Areas…", "openSnapAreas:");
+    stashEntry = menuEntry(menu, target, "Window Stash…", "openStashSettings:");
     layoutSeparator = GET(CLS("NSMenuItem"), "separatorItem");
     ONE(void, menu, "addItem:", id, layoutSeparator);
     menuTool(menu, target, "Capture Screenshot", "capture:", &captureBinding);
@@ -554,6 +561,8 @@ static void menu(void) {
     listenNotification(center, "NSApplicationDidChangeScreenParametersNotification", ^(id note) {
       (void)note;
       stopCaptureWorker();
+      if (stash.count)
+          restoreStashes(true);
       updateLayoutDisplays(true);
       if (!managementDisabled)
           environmentChanged();

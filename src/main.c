@@ -22,6 +22,7 @@ static bool useStarter, managementDisabled, snappingEnabled;
 static id preferences;
 static void closeLibrary(void);
 static void closeSnapAreas(void);
+static void closeStashSettings(void);
 static void updatePointerMonitor(void);
 static bool recordingLayoutKey(void);
 static void snappingPermissionError(void);
@@ -152,6 +153,7 @@ static void captureAction(id self, SEL action, id sender) {
     dismissHUD();
     closeLibrary();
     closeSnapAreas();
+    closeStashSettings();
     taskClose();
     switcherClosePanel(false);
     clipClosePanel(false);

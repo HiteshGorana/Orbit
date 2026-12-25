@@ -128,7 +128,27 @@ static void layoutShortcut(const char *cmd, char *out, size_t size) {
 enum { SavedSignature = 0x4f524c59 };
 static EventHotKeyRef *savedKeys;
 static long savedKeyCount;
+enum { StashSignature = 0x53747368, StashCommands = 9 };
+static const char *const stashNames[StashCommands] = {"Stash Left",
+                                                      "Stash Right",
+                                                      "Stash Top",
+                                                      "Stash Bottom",
+                                                      "Toggle Stash",
+                                                      "Unstash Focused Window",
+                                                      "Cycle Stashed Windows",
+                                                      "Stash All Except Focused",
+                                                      "Unstash All"};
+static EventHotKeyRef stashKeys[StashCommands];
+static id stashPrefs(void) { return ONE(id, preferences, "dictionaryForKey:", id, STR("WindowStashV1")); }
+static bool stashEnabled(void) { return integerField(stashPrefs(), "enabled") != 0; }
+static void stashCommand(unsigned action);
+static bool recordingStashKey(void);
 static void clearSavedKeys(void) {
+    for (int i = 0; i < StashCommands; i++)
+        if (stashKeys[i]) {
+            UnregisterEventHotKey(stashKeys[i]);
+            stashKeys[i] = NULL;
+        }
     for (long i = 0; i < savedKeyCount; i++)
         if (savedKeys[i])
             UnregisterEventHotKey(savedKeys[i]);
@@ -166,6 +186,14 @@ static void bindSavedKeys(void) {
     clearSavedKeys();
     if (!snappingEnabled || strcmp(boundMode, "main"))
         return;
+    if (stashEnabled())
+        for (unsigned i = 0; i < StashCommands; i++) {
+            id key = field(stashPrefs(), stashNames[i]);
+            unsigned mods = integerField(key, "mods");
+            if (mods && RegisterEventHotKey(integerField(key, "key"), mods, (EventHotKeyID){StashSignature, i},
+                                            GetApplicationEventTarget(), 0, &stashKeys[i]))
+                fprintf(stderr, "Window Stash shortcut unavailable: %s\n", stashNames[i]);
+        }
     id list = layoutLibrary();
     long count = countOf(list);
     if (!count)
@@ -486,9 +514,15 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
             endResize();
         return noErr;
     }
-    if (recordingLayoutKey())
+    if (recordingStashKey() || recordingLayoutKey())
         return noErr;
     EventHotKeyID key;
+    if (!GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof key, NULL, &key) &&
+        key.signature == StashSignature) {
+        if (key.id < StashCommands && stashKeys[key.id] && !sessionLocked && !quitting && !captureRunning())
+            stashCommand(key.id);
+        return noErr;
+    }
     if (savedKeyCount &&
         !GetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, NULL, sizeof key, NULL, &key) &&
         key.signature == SavedSignature) {

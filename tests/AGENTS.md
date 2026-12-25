@@ -65,6 +65,17 @@ This captures both appearances in the disposable AppKit fixture. Add
 `ORBIT_LAYOUT_WINDOWS=1` for individual window screenshots including file panels.
 That mode requires Screen Recording. Review native file picker contents before sharing.
 
+## Window Stash checks
+
+Create `build/stash-review` and run
+`ORBIT_STASH_CAPTURE="$PWD/build/stash-review" make -s overview-test` for the settings
+captures, simulated shortcut conflicts, tab spacing and display boundaries.
+`ORBIT_STASH_REVIEW=1 make -s latency` runs three disposable windows with real AX
+operations, idle measurements, timed preview and hide, and worker recovery on pipe EOF.
+It needs Accessibility and can change focus. Add `ORBIT_STASH_MOVIE=1` for a six-second
+screen recording of scripted callbacks in `build/stash-review/stash.mov`. This requires
+Screen Recording. Keep the right edge of the primary screen clear.
+
 ## Master checks
 
 Run **make -s tiling-test** for simulated Master layout, lifecycle, drag and session checks.

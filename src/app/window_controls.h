@@ -15,7 +15,7 @@ static void handleSnapFeedback(bool firstShow, bool haptic) {
         removeSnapEscMonitor();
         return;
     }
-    if (firstShow && borderPanel && snapAreas.animate && uiMotionEnabled())
+    if (firstShow && borderPanel && (haptic ? snapAreas.animate : stashOption("animate", 1)) && uiMotionEnabled())
         uiReveal(GET(borderPanel, "contentView"), .12);
     if (haptic && snapAreas.haptics) {
         id performer = GET(CLS("NSHapticFeedbackManager"), "defaultPerformer");
@@ -70,7 +70,12 @@ void updateTileOverlay(CGRect frame, bool preview) {
 static void updatePointerMonitor(void) {
     cancelSnapDrag();
     removeSnapEscMonitor();
-    if (managementDisabled && (!snappingEnabled || !snapAreas.enabled)) {
+    stashDrag = snappingEnabled && stashEnabled() ? handleStashDrag : NULL;
+    if (stashDrag) {
+        stashModifier = stashOption("modifier", optionKey);
+        stashDistance = stashOption("distance", 12);
+    }
+    if (managementDisabled && (!snappingEnabled || (!snapAreas.enabled && !stashDrag))) {
         snapFeedback = NULL;
         if (tileMonitor)
             ONE(void, CLS("NSEvent"), "removeMonitor:", id, tileMonitor);

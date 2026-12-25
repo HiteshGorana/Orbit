@@ -125,6 +125,17 @@ and Escape to close. Recorded layout shortcuts are active only in Window Snappin
 | Maximize | `⌃ ⌥ Return` |
 | Restore previous frame | `⌃ ⌥ Delete` |
 
+## Window Stash
+
+In **Window Snapping**, enable **Window Stash…** and expand **Shortcuts**.
+All nine commands start unassigned. Select Record Shortcut and press a combination with
+Command, Control or Option. Delete clears the binding and Escape cancels recording.
+
+- Stash Left, Stash Right, Stash Top and Stash Bottom park the focused window.
+- Toggle Stash uses the right edge for a new window. Unstash Focused Window restores its original frame.
+- Cycle Stashed Windows previews the next tab. Escape dismisses temporary previews.
+- Stash All Except Focused uses the right edge of each window’s display. Unstash All restores the group.
+
 ## Screenshot Editor (`⇧ ⌘ X`)
 
 | Action | Shortcut |

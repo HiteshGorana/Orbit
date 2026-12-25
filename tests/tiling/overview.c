@@ -1400,6 +1400,44 @@ int main(void) {
            MSG(long, statusBtn, "imagePosition") == 1 && !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
     testLibrary();
     testSnapAreas();
+    assert(!stashEnabled());
+    openStashSettings(NULL, NULL, NULL);
+    assert(stashUI.surface.panel);
+    stashSave("enabled", num(1));
+    drawStashSettings();
+    for (int i = 0; i < 2; i++)
+        capturePanelView(stashUI.surface.panel, "stash", i, getenv("ORBIT_STASH_CAPTURE"));
+    CGRect mockDisplays[] = {CGRectMake(-1440, 25, 1440, 800), CGRectMake(0, 25, 1440, 800)};
+    CGRect highlight = CGRectZero;
+    stashModifier = optionKey;
+    stashDistance = 12;
+    assert(handleStashDrag(NULL, CGRectZero, CGPointMake(-1, 400), optionKey, false, &highlight, mockDisplays, 2));
+    assert(CGRectIsEmpty(highlight));
+    assert(handleStashDrag(NULL, CGRectZero, CGPointMake(-1439, 400), optionKey, false, &highlight, mockDisplays, 2));
+    assert(!CGRectIsEmpty(highlight));
+    assert(!handleStashDrag(NULL, CGRectZero, CGPointMake(-1439, 400), 0, false, &highlight, mockDisplays, 2));
+    assert(CGPointEqualToPoint(parkingCorner(mockDisplays, 2), CGPointMake(1439, 824)));
+    assert(CGPointEqualToPoint(parkingCorner(mockDisplays, 1), CGPointMake(-1, 824)));
+    stashUI.section = 7;
+    drawStashSettings();
+    stashUI.record = ONE(id, stashUI.surface.fxView, "viewWithTag:", long, 10);
+    assert(stashUI.record && stashRecordKey(kVK_LeftArrow, 3UL << 18) && stashUI.record);
+    assert(stashRecordKey(kVK_ANSI_B, 3UL << 19) && !stashUI.record);
+    stashUI.record = ONE(id, stashUI.surface.fxView, "viewWithTag:", long, 11);
+    assert(stashRecordKey(kVK_ANSI_B, 3UL << 19) && stashUI.record);
+    closeStashSettings();
+    put(preferences, "WindowStashV1", NULL);
+    bindSavedKeys();
+    for (int edge = 0; edge < 4; edge++) {
+        CGRect area = CGRectMake(-1440, 25, 1440, 800);
+        for (int j = 0; j < 12; j++) {
+            CGRect tab = stashTabRect(area, edge, j, 12, true);
+            assert(CGRectContainsRect(area, tab));
+            assert(stashEdge(CGPointMake(CGRectGetMidX(tab), CGRectGetMidY(tab)), area, 20) == edge);
+            if (j)
+                assert(!CGRectIntersectsRect(tab, stashTabRect(area, edge, j - 1, 12, true)));
+        }
+    }
     ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
     assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
     setSnapping(false);
@@ -1505,16 +1543,16 @@ int main(void) {
         (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
     assert(menuActionIndex(entries, "openSnapAreas:") == 7);
     for (long i = 0; i < 10; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 9 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 10 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 19), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 20);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 21);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 22), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 20), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 21);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 22);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 23), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));

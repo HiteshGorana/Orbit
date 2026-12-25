@@ -197,7 +197,7 @@ Turn off **Settings → Clipboard Storage → Save Future Copies**. This clears 
 <details>
 <summary>Can I run another window manager alongside Orbit?</summary>
 
-Choose [Settings → Window Management → Off](docs/window-management.md#turn-window-management-on-or-off) before starting another manager. Choose **Window Snapping** for manual positioning and [saved layouts](docs/window-management.md#saved-layouts). Orbit’s other tools stay available.
+Choose [Settings → Window Management → Off](docs/window-management.md#turn-window-management-on-or-off) before starting another manager. Choose **Window Snapping** for manual positioning, [Window Stash](docs/window-management.md#window-stash) and [saved layouts](docs/window-management.md#saved-layouts). Orbit’s other tools stay available.
 
 </details>
 

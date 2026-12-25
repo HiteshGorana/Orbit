@@ -449,8 +449,11 @@ static void unsnapDraggedWindow(CGPoint point) {
         CFRelease(local.application);
 }
 
+StashDragHandler stashDrag;
+bool readWindowFrame(AXUIElementRef ax, CGRect *out) { return frame(ax, out); }
+
 bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods) {
-    if (!snapAreas.enabled) {
+    if (!snapAreas.enabled && !stashDrag) {
         if (snapDrag.ax || snapDrag.armed)
             cancelSnapDrag();
         return false;
@@ -499,6 +502,26 @@ bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods) {
         }
         if (!snapDrag.ax)
             return false;
+        CGRect edge = CGRectZero;
+        if (stashDrag &&
+            stashDrag(snapDrag.ax, snapDrag.frame, point, mods, false, &edge, snapDrag.screens, snapDrag.screenCount)) {
+            if (CGRectIsEmpty(edge))
+                clearSnapPreview();
+            else if (!CGRectEqualToRect(edge, snapDrag.target)) {
+                bool first = !snapDrag.previewing;
+                snapDrag.previewing = true;
+                snapDrag.zone = SnapZoneCount;
+                snapDrag.target = edge;
+                updateTileOverlay(edge, true);
+                if (snapFeedback && first)
+                    snapFeedback(true, false);
+            }
+            return true;
+        }
+        if (!snapAreas.enabled) {
+            clearSnapPreview();
+            return false;
+        }
         if (snapDrag.canUnsnap && hypot(point.x - snapDrag.start.x, point.y - snapDrag.start.y) >= 18)
             unsnapDraggedWindow(point);
         if (snapAreas.modifier && (mods & snapAreas.modifier) != snapAreas.modifier) {
@@ -539,7 +562,13 @@ bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods) {
     }
     if (type == kCGEventLeftMouseUp) {
         bool placed = false;
-        if (snapDrag.ax && (!snapAreas.modifier || (mods & snapAreas.modifier) == snapAreas.modifier)) {
+        if (snapDrag.ax && stashDrag &&
+            stashDrag(snapDrag.ax, snapDrag.frame, point, mods, true, NULL, snapDrag.screens, snapDrag.screenCount)) {
+            cancelSnapDrag();
+            return true;
+        }
+        if (snapAreas.enabled && snapDrag.ax &&
+            (!snapAreas.modifier || (mods & snapAreas.modifier) == snapAreas.modifier)) {
             CGDirectDisplayID did;
             uint32_t count;
             if (!CGGetDisplaysWithPoint(point, 1, &did, &count) && count) {

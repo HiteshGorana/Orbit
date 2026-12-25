@@ -28,7 +28,7 @@ static void raiseWindow(int i) {
     AXUIElementSetAttributeValue(w->ax, kAXMainAttribute, kCFBooleanTrue);
 }
 
-static AXUIElementRef copyFocusedWindow(void) {
+AXUIElementRef copyFocusedWindow(void) {
     AXUIElementRef sys = AXUIElementCreateSystemWide(), app = readAttr(sys, kAXFocusedApplicationAttribute);
     CFRelease(sys);
     if (!app)

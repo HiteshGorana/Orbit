@@ -128,13 +128,13 @@ static int fixtureCount(void) {
 // First size measured from a disposable TextEdit document. Larger floors force overflow.
 static const CGSize reviewMinimum[] = {{115, 46}, {340, 200}, {380, 220}, {420, 240}};
 static void fixture(void) {
-    ONE(BOOL, app, "setActivationPolicy:", long, 1);
+    ONE(BOOL, app, "setActivationPolicy:", long, getenv("ORBIT_STASH_REVIEW") ? 0 : 1);
     void (^createWindow)(int) = ^(int i) {
       id win = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
           GET(CLS("NSWindow"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"),
           CGRectMake(140 + 20 * i, 200, 320, 240), 15, 2, NO);
       ONE(void, win, "setTitle:", id, STR("Orbit isolated window test"));
-      if (getenv("ORBIT_MASTER_REVIEW")) {
+      if (getenv("ORBIT_MASTER_REVIEW") || getenv("ORBIT_STASH_REVIEW")) {
           if (getenv("ORBIT_MASTER_WINDOWS"))
               ONE(void, win, "setMinSize:", CGSize, reviewMinimum[i % 4]);
           const char *titles[] = {"Editor", "Documentation", "Terminal", "Notes"};
@@ -448,6 +448,10 @@ int main(int argc, char **argv) {
             validateFixture(pid);
             benchmarkManagement(pid);
             MSG(void, pool, "drain");
+            return 0;
+        }
+        if (getenv("ORBIT_STASH_REVIEW")) {
+            benchmarkStash(atoi(argv[2]));
             return 0;
         }
         benchmark(atoi(argv[2]));

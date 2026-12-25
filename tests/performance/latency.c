@@ -1,3 +1,4 @@
+#include <sys/stat.h>
 // Included by live.c only for the latency target. All events stay in this app.
 enum { warmup = 20, samples = 300 };
 static int iteration, workload;
@@ -807,6 +808,154 @@ static void benchmarkManagement(pid_t pid) {
 }
 
 #endif
+
+static void benchmarkStash(pid_t pid) {
+    validateFixture(pid);
+    managementDisabled = snappingEnabled = true;
+    id suite = GET(GET(CLS("NSUUID"), "UUID"), "UUIDString");
+    preferences = ONE(id, GET(CLS("NSUserDefaults"), "alloc"), "initWithSuiteName:", id, suite);
+    AXUIElementRef appAX = AXUIElementCreateApplication(pid);
+    CFArrayRef list = readAttr(appAX, kAXWindowsAttribute);
+    assert(list && CFArrayGetCount(list) == 3);
+    AXUIElementRef first = CFArrayGetValueAtIndex(list, 0), second = CFArrayGetValueAtIndex(list, 1);
+    CGRect original, actual, areas[SPACES];
+    assert(screens(areas) && frame(first, &original));
+    CGRect area = areas[0];
+    snapAreasDefaults(&snapAreas);
+    updatePointerMonitor();
+    puts("Snapping baseline");
+    managementIdle();
+    double times[30];
+    startProfile();
+    for (int i = 0; i < 30; i++) {
+        CGRect target = CGRectOffset(original, i % 2 ? -20 : 20, 0);
+        uint64_t begin = now();
+        assert(applySnapshotFrame(first, original, target, area) && frame(first, &actual));
+        times[i] = (now() - begin) / 1e6;
+        assert(applySnapshotFrame(first, actual, original, area) && frame(first, &actual));
+    }
+    qsort(times, 30, sizeof(double), compare);
+    printf("Direct move p50 %.2f p95 %.2f ms. 30 move/restore pairs %d reads, %d moves, %d resizes\n", times[14],
+           times[28], reads, positions, sizes);
+    stashSave("enabled", num(1));
+    updatePointerMonitor();
+    assert(stashDrag);
+    for (int i = 0; i < 12; i++) {
+        stashWindow(first, CGRectZero, area, i % 4);
+        assert(stash.count == 1);
+        assert(restoreStash(0, false) && frame(first, &actual) && CGRectEqualToRect(original, actual));
+    }
+    stashWindow(first, CGRectZero, area, 1);
+    stashWindow(second, CGRectZero, area, 1);
+    assert(stash.count == 2 && !CGRectIntersectsRect(stash.windows[0].tab, stash.windows[1].tab));
+    puts("Two tabs");
+    managementIdle();
+    id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace");
+    pid_t before = MSG(pid_t, GET(workspace, "frontmostApplication"), "processIdentifier");
+    startProfile();
+    for (int i = 0; i < 30; i++) {
+        uint64_t begin = now();
+        showStash(&stash.windows[0], false);
+        times[i] = (now() - begin) / 1e6;
+        assert(stash.windows[0].visible && hideStash(&stash.windows[0]));
+    }
+    qsort(times, 30, sizeof(double), compare);
+    printf("Reveal including frame verification p50 %.2f p95 %.2f ms. 30 reveal/hide pairs %d reads, %d moves, %d "
+           "resizes\n",
+           times[14], times[28], reads, positions, sizes);
+    assert(before == MSG(pid_t, GET(workspace, "frontmostApplication"), "processIdentifier"));
+    uint64_t scheduled = now();
+    CGPoint tab = CGPointMake(CGRectGetMidX(stash.windows[0].tab), CGRectGetMidY(stash.windows[0].tab));
+    stashPointer(5, tab);
+    while (!stash.windows[0].visible && now() - scheduled < NSEC_PER_SEC)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, .001, false);
+    assert(stash.windows[0].visible && !stash.windows[0].pinned && now() - scheduled >= 300 * NSEC_PER_MSEC);
+    printf("Scheduled preview including 300 ms hover delay %.2f ms\n", (now() - scheduled) / 1e6);
+    scheduled = now();
+    stashPointer(5, area.origin);
+    while (stash.windows[0].visible && now() - scheduled < NSEC_PER_SEC)
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, .001, false);
+    assert(!stash.windows[0].visible && now() - scheduled >= 300 * NSEC_PER_MSEC);
+    printf("Scheduled hide including 300 ms delay %.2f ms\n", (now() - scheduled) / 1e6);
+    stashPointer(1, tab);
+    stashPointer(2, tab);
+    assert(stash.windows[0].visible && stash.windows[0].pinned);
+    CGPoint other = CGPointMake(CGRectGetMidX(stash.windows[1].tab), CGRectGetMidY(stash.windows[1].tab));
+    stashPointer(1, tab);
+    stashPointer(6, other);
+    stashPointer(2, other);
+    assert(CFEqual(stash.windows[1].ax, first) && stash.windows[1].pinned);
+    assert(restoreStashes(true) && !stash.local && !stash.global);
+    assert(frame(first, &actual) && CGRectEqualToRect(original, actual));
+    // Deliver EOF without the clean shutdown record, exactly as on manager death.
+    stashWindow(first, CGRectZero, area, 1);
+    assert(stash.count == 1 && channel >= 0);
+    workerGeneration++;
+    close(channel);
+    channel = -1;
+    stash.worker = false;
+    for (int i = 0; i < 5; i++) {
+        pump();
+        if (frame(first, &actual) && CGRectEqualToRect(original, actual))
+            break;
+    }
+    assert(frame(first, &actual) && CGRectEqualToRect(original, actual));
+    removeStash(0);
+    puts("Recovery worker restored the parked fixture after EOF");
+    if (getenv("ORBIT_STASH_MOVIE")) {
+        assert(!mkdir("build/stash-review", 0755) || errno == EEXIST);
+        CGRect crop = CGRectMake(CGRectGetMaxX(area) - 640, CGRectGetMidY(area) - 210, 638, 420);
+        OrbitPanel backdrop = makeOrbitSurface(CGRectMake(0, 0, 638, 420));
+        ONE(void, backdrop.panel, "setLevel:", long, 3);
+        ONE(void, backdrop.panel, "setOpaque:", BOOL, YES);
+        ONE(void, backdrop.panel, "setBackgroundColor:", id, clipRgba(.09, .19, .32, 1));
+        ONE(void, backdrop.panel, "setContentView:", id, GET(GET(CLS("NSView"), "new"), "autorelease"));
+        ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(backdrop.panel, sel_registerName("setFrame:display:"),
+                                                        stashFlip(crop), YES);
+        MSG(void, backdrop.panel, "orderFrontRegardless");
+        CGRect start = CGRectMake(crop.origin.x + 48, crop.origin.y + 60, 340, 270);
+        assert(applySnapshotFrame(first, original, start, area));
+        pump();
+        char region[96];
+        snprintf(region, sizeof region, "-R%.0f,%.0f,638,420", crop.origin.x, crop.origin.y);
+        char movie[128];
+        snprintf(movie, sizeof movie, "build/stash-review/recording-%d.mov", getpid());
+        char *args[] = {"/usr/sbin/screencapture", "-x", "-V6", region, movie, NULL};
+        pid_t capture;
+        assert(!posix_spawn(&capture, args[0], NULL, NULL, args, environ));
+        pump();
+        pump();
+        CGPoint point = CGPointMake(CGRectGetMaxX(area) - 2, CGRectGetMidY(area));
+        CGRect preview = CGRectZero;
+        assert(handleStashDrag(first, start, point, optionKey, false, &preview, &area, 1));
+        updateTileOverlay(preview, true);
+        pump();
+        updateTileOverlay(CGRectZero, true);
+        assert(handleStashDrag(first, start, point, optionKey, true, NULL, &area, 1) && stash.count == 1);
+        pump();
+        pump();
+        stashDelay(&stash.windows[0], false);
+        pump();
+        pump();
+        pump();
+        stashDelay(&stash.windows[0], true);
+        pump();
+        pump();
+        showStash(&stash.windows[0], true);
+        pump();
+        pump();
+        assert(restoreStashes(false));
+        int status;
+        assert(waitpid(capture, &status, 0) == capture && status == 0);
+        assert(!rename(movie, "build/stash-review/stash.mov"));
+        ONE(void, backdrop.panel, "orderOut:", id, NULL);
+        MSG(void, backdrop.panel, "release");
+    }
+    stopTileMonitor();
+    ONE(void, preferences, "removePersistentDomainForName:", id, suite);
+    CFRelease(list);
+    CFRelease(appAX);
+}
 
 static void benchmark(pid_t pid) {
     validateFixture(pid);

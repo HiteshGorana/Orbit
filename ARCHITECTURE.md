@@ -98,6 +98,15 @@ cancels on Escape via a monitor installed only while a preview is visible. A bou
 restore cache stores frames by PID, process start and window ID without holding AX
 references. The monitor releases the dragged window on mouse-up, lock or teardown.
 
+[Window Stash](src/app/window_stash.h) shares the snapping drag and its cached display
+geometry. It keeps AX elements and a panel per stashed window, shares an observer per PID
+and installs pointer and Escape monitors while tabs exist. A generation cancels stale
+hover and hide callbacks. The first stash starts the existing recovery worker and records
+the original frame before moving. Restoration verifies placement before dropping the record.
+Mode changes retire the snapping worker before automatic management starts.
+[Settings](src/app/stash_settings.h) stores preferences and recorded keys in the channel’s
+`WindowStashV1` dictionary. Carbon registration and dispatch stay in `hotkeys.h`.
+
 1. `runManager` in `manager_lifecycle.h` checks for a known conflicting manager and acquires
    `local.orbit.lock` plus the legacy lock. Both descriptors stay open until exit.
 2. The manager chooses the paused state, installs the Carbon hotkey handler,

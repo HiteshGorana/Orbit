@@ -12,6 +12,8 @@ static void finishSession(void) {
         dispatch_sync(history.queue, ^{
                       });
     if (managementDisabled) {
+        closeStashSettings();
+        restoreStashes(false);
         stopTileMonitor();
         return;
     }
@@ -126,6 +128,8 @@ static bool updateSessionHold(unsigned reason, bool held) {
     if (sessionLocked) {
         forgetLayoutSession();
         closeSnapAreas();
+        closeStashSettings();
+        cancelStashDelay();
         cancelSnapDrag();
         hideWindowMap();
     }
@@ -248,6 +252,12 @@ static void setSnapping(bool enabled) {
     if ((enabled && !managementDisabled) || enabled == snappingEnabled)
         return;
     if (!enabled) {
+        if (!restoreStashes(false)) {
+            managerError("Window Snapping is still on",
+                         "Couldn’t restore all stashed windows. Try again when the application responds.");
+            return;
+        }
+        closeStashSettings();
         forgetLayoutSession();
         closeSnapAreas();
     }
@@ -270,6 +280,8 @@ static const char *changeManagement(id apps, bool trusted) {
             return "Allow Accessibility access for " ORBIT_NAME " in System Settings and try again.";
         if (hasCompetingManager(apps))
             return "Quit the other window manager and try again.";
+        if (!restoreStashes(false))
+            return "Couldn’t restore all stashed windows.";
         if (!startRecovery(stop))
             return "Couldn’t start window recovery. No windows were moved.";
         setSnapping(false);
@@ -427,6 +439,15 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       if (!MSG(long, running, "activationPolicy") && GET(running, "bundleIdentifier"))
           scheduleLayout(LayoutOpened, GET(running, "bundleIdentifier"));
     });
+    listenNotification(center, "NSWorkspaceDidTerminateApplicationNotification", ^(id note) {
+      if (!stash.count)
+          return;
+      id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
+      pid_t pid = MSG(pid_t, running, "processIdentifier");
+      for (int i = stash.count - 1; i >= 0; i--)
+          if (stash.windows[i].pid == pid)
+              removeStash(i);
+    });
     listenNotification(center, "NSWorkspaceActiveSpaceDidChangeNotification", ^(id note) {
       (void)note;
       stopCaptureWorker();
@@ -483,6 +504,8 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     void (^activate)(id) = ^(id note) {
       id running = ONE(id, GET(note, "userInfo"), "objectForKey:", id, NSWorkspaceApplicationKey);
       expansionActivate();
+      if (stash.count && !sessionLocked && !quitting)
+          stashActivated(MSG(pid_t, running, "processIdentifier"));
       clipAppActivated(MSG(pid_t, running, "processIdentifier"));
       if (managementDisabled)
           return;

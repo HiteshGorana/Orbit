@@ -1,4 +1,11 @@
 #pragma once
+CGPoint parkingCorner(const CGRect *list, int count) {
+    CGRect edge = list[0];
+    for (int k = 1; k < count; k++)
+        if (CGRectGetMaxX(list[k]) > CGRectGetMaxX(edge))
+            edge = list[k];
+    return CGPointMake(CGRectGetMaxX(edge) - 1, CGRectGetMaxY(edge) - 1);
+}
 
 static void resizeTile(Window *w, const char *cmd) {
     char dim[64];
@@ -50,11 +57,7 @@ static void layoutWithResizes(const char **remaining, int count) {
     area.origin.y += cfg.top;
     area.size.width = fmax(1, area.size.width - cfg.left - cfg.right);
     area.size.height = fmax(1, area.size.height - cfg.top - cfg.bottom);
-    CGRect edge = displays[0];
-    for (int k = 1; k < displayCount; k++)
-        if (CGRectGetMaxX(displays[k]) > CGRectGetMaxX(edge))
-            edge = displays[k];
-    CGPoint corner = CGPointMake(CGRectGetMaxX(edge) - 1, CGRectGetMaxY(edge) - 1);
+    CGPoint corner = parkingCorner(displays, displayCount);
     int focused = selected();
     AttachBatch batch = {0};
     bool constrained = false;

@@ -116,6 +116,11 @@ bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect 
 int displayForFrame(CGRect actual, const CGRect *list, int count);
 CGRect manualTarget(ManualAction action, CGRect r, CGRect screen);
 bool manualTile(ManualAction action);
+CGPoint parkingCorner(const CGRect *list, int count);
+AXUIElementRef copyFocusedWindow(void);
+bool readWindowFrame(AXUIElementRef ax, CGRect *out);
+typedef bool (*StashDragHandler)(AXUIElementRef, CGRect, CGPoint, unsigned, bool, CGRect *, const CGRect *, int);
+extern StashDragHandler stashDrag;
 bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods);
 bool snapPointer(CGEventType type, CGPoint point);
 void cancelSnapDrag(void);

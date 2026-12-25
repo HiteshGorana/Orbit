@@ -9,7 +9,7 @@ Choose one mode in **Settings → Window Management**. Orbit remembers your choi
 | Mode | What stays active |
 | --- | --- |
 | Automatic Tiling | Workspaces, automatic layouts, application rules and tile gestures |
-| Window Snapping | [Positioning shortcuts](#manual-tiling), [Snap Areas](#snap-areas) and [Saved Layouts](#saved-layouts) |
+| Window Snapping | [Positioning shortcuts](#manual-tiling), [Snap Areas](#snap-areas), [Window Stash](#window-stash) and [Saved Layouts](#saved-layouts) |
 | Off | Only the independent utilities |
 
 Automatic Tiling is the default. If both old options were enabled, Orbit keeps automatic
@@ -38,6 +38,24 @@ Release to snap, or move away or press Escape to cancel. Dragging a snapped wind
 restores its previous size automatically. Open **…** in the Snap Areas header to configure
 haptic feedback, preview animation, activation distance (6, 12 or 24 px), an optional
 modifier key and **Reset to Defaults**. All settings persist automatically.
+
+## Window Stash
+
+Choose **Window Snapping**, open **Window Stash…** and turn on **Enable Window Stash**.
+It starts off. Hold Option while dragging a standard window’s title bar to an edge of the
+usable desktop. Release on the highlighted edge. Drop above the Dock or below the menu
+bar. Shared display boundaries are reserved for moving windows between displays.
+Ordinary drags still use Snap Areas. If both features use the same modifier, Stash takes priority.
+
+Hover over a tab for 0.3 seconds to peek. Leave both the window and tab for 0.3 seconds
+to hide it, or press Escape. Click the tab to keep the window visible. Drag the window
+away to remove its tab, or drag a tab over another on that edge to swap their positions.
+Turn off **Show app icons** for narrow handles. Hover for the window title.
+
+The panel saves the modifier, delays, icon setting and shortcuts. **Advanced** controls
+edge distance and tab and highlight animations. Turning Stash off, changing modes or
+quitting restores the windows. A display change also clears the tabs and fits the windows
+to the available screens. Orbit skips fullscreen, minimized and unsupported windows.
 
 ## Saved layouts
 
