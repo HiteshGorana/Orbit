@@ -10,7 +10,7 @@ typedef struct {
     int edge;
     OrbitPanel surface;
     id button;
-    bool visible, pinned;
+    bool visible, pinned, optionHid;
     uint64_t pending;
 } StashedWindow;
 static struct {
@@ -225,7 +225,7 @@ static void stashDelay(StashedWindow *w, bool hide) {
       }
     });
 }
-static void stashPointer(long type, CGPoint p) {
+static void stashPointerWithFlags(long type, CGPoint p, bool option) {
     StashedWindow *hit = NULL, *pressed = NULL;
     for (int i = 0; i < stash.count; i++) {
         StashedWindow *w = &stash.windows[i];
@@ -252,20 +252,27 @@ static void stashPointer(long type, CGPoint p) {
             showStash(hit, true);
         stash.pressed = NULL;
     }
+    if (option && hit && hit->visible && !stash.pressed && type != 6) {
+        if (hideStash(hit))
+            hit->optionHid = true;
+    }
     // Leaving one tab and entering another can start two independent delays.
     for (int i = 0; i < stash.count; i++) {
         StashedWindow *w = &stash.windows[i];
+        if (hit != w)
+            w->optionHid = false;
         bool inside = w->visible && CGRectContainsPoint(w->shown, p);
         if (type == 1 && inside && !hit)
             w->pinned = true;
         if (w->visible && !w->pinned && !inside && w != hit)
             stashDelay(w, true);
-        else if (!w->visible && hit == w && !stash.pressed && type != 6)
+        else if (!w->visible && hit == w && !option && !w->optionHid && !stash.pressed && type != 6 && type != 12)
             stashDelay(w, false);
         else
             w->pending = 0;
     }
 }
+static inline void stashPointer(long type, CGPoint p) { stashPointerWithFlags(type, p, false); }
 static void stashEvent(id event) {
     if (quitting || sessionLocked)
         return;
@@ -279,14 +286,16 @@ static void stashEvent(id event) {
                 hideStash(&stash.windows[i]);
         return;
     }
+    unsigned long flags = MSG(unsigned long, event, "modifierFlags");
+    bool option = (flags & (1UL << 19)) != 0;
     CGPoint p = MSG(CGPoint, CLS("NSEvent"), "mouseLocation");
     p.y = stash.height - p.y;
-    stashPointer(type, p);
+    stashPointerWithFlags(type, p, option);
 }
 static void watchStash(void) {
     if (stash.local)
         return;
-    unsigned long mask = (1UL << 1) | (1UL << 2) | (1UL << 5) | (1UL << 6) | (1UL << 10);
+    unsigned long mask = (1UL << 1) | (1UL << 2) | (1UL << 5) | (1UL << 6) | (1UL << 10) | (1UL << 12);
     stash.local = ((id (*)(id, SEL, unsigned long, id (^)(id)))objc_msgSend)(
         (id)CLS("NSEvent"), sel_registerName("addLocalMonitorForEventsMatchingMask:handler:"), mask, ^id(id ev) {
           stashEvent(ev);
