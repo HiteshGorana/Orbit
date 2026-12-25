@@ -35,6 +35,21 @@ static unsigned cgEventModifiers(CGEventFlags flags) {
     return (flags & kCGEventFlagMaskCommand ? cmdKey : 0) | (flags & kCGEventFlagMaskAlternate ? optionKey : 0) |
            (flags & kCGEventFlagMaskControl ? controlKey : 0) | (flags & kCGEventFlagMaskShift ? shiftKey : 0);
 }
+static id pointerOverlay(CGRect frame) {
+    id panel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
+        GET(CLS("NSPanel"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame, 1UL << 7,
+        2, NO);
+    ONE(void, panel, "setAnimationBehavior:", long, 2);
+    ONE(void, panel, "setHidesOnDeactivate:", BOOL, NO);
+    ONE(void, panel, "setIgnoresMouseEvents:", BOOL, YES);
+    ONE(void, panel, "setHasShadow:", BOOL, NO);
+    ONE(void, panel, "setOpaque:", BOOL, NO);
+    ONE(void, panel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
+    ONE(void, panel, "setCollectionBehavior:", unsigned long, (1 << 1) | (1 << 4) | (1 << 6));
+    ONE(void, GET(panel, "contentView"), "setWantsLayer:", BOOL, YES);
+    return panel;
+}
+
 void updateTileOverlay(CGRect frame, bool preview) {
     if ((!preview && !cfg.borderWidth) || sessionLocked || quitting || CGRectIsEmpty(frame)) {
         if (borderPanel)
@@ -42,19 +57,8 @@ void updateTileOverlay(CGRect frame, bool preview) {
         return;
     }
     frame.origin.y = CGDisplayBounds(CGMainDisplayID()).size.height - CGRectGetMaxY(frame);
-    if (!borderPanel) {
-        borderPanel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
-            GET(CLS("NSPanel"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"), frame,
-            1UL << 7, 2, NO);
-        ONE(void, borderPanel, "setAnimationBehavior:", long, 2);
-        ONE(void, borderPanel, "setHidesOnDeactivate:", BOOL, NO);
-        ONE(void, borderPanel, "setIgnoresMouseEvents:", BOOL, YES);
-        ONE(void, borderPanel, "setHasShadow:", BOOL, NO);
-        ONE(void, borderPanel, "setOpaque:", BOOL, NO);
-        ONE(void, borderPanel, "setBackgroundColor:", id, GET(CLS("NSColor"), "clearColor"));
-        ONE(void, borderPanel, "setCollectionBehavior:", unsigned long, (1 << 1) | (1 << 4) | (1 << 6));
-        ONE(void, GET(borderPanel, "contentView"), "setWantsLayer:", BOOL, YES);
-    }
+    if (!borderPanel)
+        borderPanel = pointerOverlay(frame);
     id layer = GET(GET(borderPanel, "contentView"), "layer");
     ONE(void, layer, "setCornerRadius:", double, 12);
     bool contrast = MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldIncreaseContrast");
@@ -67,7 +71,9 @@ void updateTileOverlay(CGRect frame, bool preview) {
     ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"), frame, YES);
     MSG(void, borderPanel, "orderFrontRegardless");
 }
+#include "app/window_throw.h"
 static void updatePointerMonitor(void) {
+    configureThrow(snappingEnabled);
     cancelSnapDrag();
     removeSnapEscMonitor();
     stashDrag = snappingEnabled && stashEnabled() ? handleStashDrag : NULL;
@@ -107,6 +113,7 @@ static void startTileMonitor(void) {
     updatePointerMonitor();
 }
 static void stopTileMonitor(void) {
+    configureThrow(false);
     cancelSnapDrag();
     removeSnapEscMonitor();
     snapFeedback = NULL;

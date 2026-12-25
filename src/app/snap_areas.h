@@ -442,6 +442,7 @@ static bool snapAreaKey(unsigned code, unsigned long flags) {
 }
 
 static void showSnapAreas(void) {
+    closeThrowSettings();
     closeLibrary();
     closeSnapAreas();
     Class cls = CLS("OrbitSnapAreasActions");

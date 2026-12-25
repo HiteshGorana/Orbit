@@ -1180,6 +1180,19 @@ static void manualTests(void) {
     CGRect c = manualTarget(ManualRightThird, original, screen);
     assert(a.size.width == 333 && b.size.width == 334 && c.size.width == 334);
     assert(CGRectGetMaxX(a) == b.origin.x && CGRectGetMaxX(b) == c.origin.x && CGRectGetMaxX(c) == 0);
+    for (int i = 0; i < 8; i++) {
+        double a = i * M_PI / 4;
+        CGPoint step = CGPointMake(13 * cos(a), 13 * sin(a));
+        assert(throwDirection(step, 12, true) == i);
+        assert(throwDirection(step, 24, true) == -1);
+        step.x *= 6;
+        step.y *= 6;
+        assert(throwDirection(step, 12, true) == i + 8);
+        assert(throwDirection(step, 12, false) == i);
+    }
+    assert(throwDirection(CGPointZero, 6, true) == -1);
+    assert(throwDirection(CGPointMake(12, 0), 12, true) == 0);
+    assert(throwDirection(CGPointMake(-60, 0), 12, true) == 12);
     assert(snapZoneAt(CGPointMake(-1000, 23), screen, 12) == SnapTopLeft &&
            snapAreas.actions[SnapTopLeft] == SnapActTopLeft);
     assert(snapZoneAt(CGPointMake(-1, 821), screen, 12) == SnapBottomRight &&

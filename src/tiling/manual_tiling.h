@@ -452,6 +452,51 @@ static void unsnapDraggedWindow(CGPoint point) {
 StashDragHandler stashDrag;
 bool readWindowFrame(AXUIElementRef ax, CGRect *out) { return frame(ax, out); }
 
+static AXUIElementRef copySnapHit(CGPoint point) {
+    AXUIElementRef ax = NULL;
+    AXUIElementRef sys = AXUIElementCreateSystemWide(), hit = NULL;
+    AXUIElementCopyElementAtPosition(sys, point.x, point.y, &hit);
+    CFRelease(sys);
+    if (!hit)
+        return NULL;
+    ax = readAttr(hit, kAXWindowAttribute);
+    if (!ax && eq(hit, kAXRoleAttribute, kAXWindowRole))
+        ax = CFRetain(hit);
+    CFRelease(hit);
+
+    return ax;
+}
+
+AXUIElementRef copyThrowWindow(CGPoint point, CGRect *actual, CGRect *previous, pid_t *pid) {
+    AXUIElementRef ax = copySnapHit(point);
+    if (!ax)
+        return NULL;
+    CGWindowID wid;
+    bool minimized;
+    if (AXUIElementGetPid(ax, pid) || *pid == getpid() || _AXUIElementGetWindow(ax, &wid) || !wid ||
+        !discover(ax, actual, &minimized) || minimized || !CGRectContainsPoint(*actual, point)) {
+        CFRelease(ax);
+        return NULL;
+    }
+    SnapRecord *record = findSnapRecord(*pid, wid, processStart(*pid));
+    *previous = record ? record->previous : CGRectZero;
+    return ax;
+}
+
+bool applyThrow(AXUIElementRef ax, CGRect target, bool restore) {
+    if (CGRectIsEmpty(target))
+        return false;
+    return snapWindowCore(ax, restore ? ManualRestore : ManualCount, restore ? CGRectZero : target, CGRectZero,
+                          CGRectZero);
+}
+
+int throwDirection(CGPoint delta, double threshold, bool secondary) {
+    double distance = hypot(delta.x, delta.y);
+    if (distance < threshold)
+        return -1;
+    return ((int)lround(atan2(delta.y, delta.x) * 4 / M_PI) + 8) % 8 + (secondary && distance >= threshold * 5 ? 8 : 0);
+}
+
 bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods) {
     if (!snapAreas.enabled && !stashDrag) {
         if (snapDrag.ax || snapDrag.armed)
@@ -468,15 +513,7 @@ bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods) {
         if (snapDrag.armed) {
             snapDrag.armed = false;
             // Resolve the dragged window once. Ordinary clicks never perform AX calls.
-            AXUIElementRef sys = AXUIElementCreateSystemWide(), hit = NULL;
-            AXUIElementCopyElementAtPosition(sys, point.x, point.y, &hit);
-            CFRelease(sys);
-            if (!hit)
-                return false;
-            snapDrag.ax = readAttr(hit, kAXWindowAttribute);
-            if (!snapDrag.ax && eq(hit, kAXRoleAttribute, kAXWindowRole))
-                snapDrag.ax = CFRetain(hit);
-            CFRelease(hit);
+            snapDrag.ax = copySnapHit(point);
             if (!snapDrag.ax || !frame(snapDrag.ax, &snapDrag.frame) ||
                 !CGRectContainsPoint(CGRectInset(snapDrag.frame, -6, -6), point) ||
                 point.y - snapDrag.frame.origin.y > 52) {

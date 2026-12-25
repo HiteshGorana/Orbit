@@ -548,6 +548,221 @@ static void managementIdle(void) {
            task.pti_resident_size / 1048576., after - before, nw, checkPending, strip.pending, windowMap.waiting);
 }
 
+static void captureThrow(CGRect crop, const char *name) {
+    pump();
+    char cmd[256];
+    snprintf(cmd, sizeof cmd,
+             "/usr/sbin/screencapture -x -R%.0f,%.0f,%.0f,%.0f "
+             "build/throw-review/%s.png",
+             crop.origin.x, crop.origin.y, crop.size.width, crop.size.height, name);
+    assert(!system(cmd));
+}
+// Drive the production callback without posting input to the user's session.
+static void checkThrowInput(CGPoint center, CGRect start) {
+    CGEventFlags mods = kCGEventFlagMaskControl | kCGEventFlagMaskAlternate;
+    CGEventRef event = CGEventCreateMouseEvent(NULL, kCGEventOtherMouseDown, center, kCGMouseButtonCenter);
+    CGEventSetFlags(event, mods);
+    assert(throwEvent(NULL, kCGEventFlagsChanged, event, NULL) && throwing.ax);
+    CGEventSetLocation(event, CGPointMake(center.x + 32, center.y));
+    assert(throwEvent(NULL, kCGEventMouseMoved, event, NULL) && throwing.selection == 0);
+    CGEventRef key = CGEventCreateKeyboardEvent(NULL, kVK_ANSI_C, true);
+    assert(throwEvent(NULL, kCGEventKeyDown, key, NULL) == key && !throwing.ax);
+    CFRelease(key);
+    CGEventSetLocation(event, center);
+    throwOptions[ThrowPreview] = 1;
+    throwOptions[ThrowLong] = 1;
+    throwOptions[ThrowInput] = 1;
+    CGEventSetIntegerValueField(event, kCGMouseEventButtonNumber, 2);
+    assert(!throwEvent(NULL, kCGEventOtherMouseDown, event, NULL));
+    CGEventSetLocation(event, CGPointMake(center.x + 70, center.y));
+    assert(!throwEvent(NULL, kCGEventOtherMouseDragged, event, NULL) && throwing.selection == 8);
+    assert(CGRectEqualToRect(throwing.target, manualTarget(ManualRightThird, start, throwing.area)));
+    assert(!throwEvent(NULL, kCGEventOtherMouseUp, event, NULL) && !throwing.ax);
+    CGEventSetLocation(event, center);
+    CFRelease(event);
+    event = CGEventCreateMouseEvent(NULL, kCGEventLeftMouseDown, center, kCGMouseButtonLeft);
+    CGEventSetFlags(event, mods);
+    for (int drag = ThrowMove; drag <= ThrowResize; drag++) {
+        throwOptions[drag] = 1;
+        assert(!throwEvent(NULL, kCGEventLeftMouseDown, event, NULL) && throwing.drag == drag);
+        CGEventSetLocation(event, CGPointMake(center.x + 30, center.y + 10));
+        assert(!throwEvent(NULL, kCGEventLeftMouseDragged, event, NULL));
+        CGRect expected = start;
+        if (drag == ThrowMove)
+            expected = CGRectOffset(start, 30, 10);
+        else {
+            expected.size.width += 30;
+            expected.size.height += 10;
+        }
+        assert(CGRectEqualToRect(throwing.target, expected));
+        assert(!throwEvent(NULL, kCGEventLeftMouseUp, event, NULL) && !throwing.ax);
+        CGEventSetLocation(event, center);
+        throwOptions[drag] = 0;
+    }
+    throwOptions[ThrowInput] = 4;
+    assert(throwEvent(NULL, kCGEventFlagsChanged, event, NULL) && throwing.ax);
+    CGEventRef scroll = CGEventCreateScrollWheelEvent(NULL, kCGScrollEventUnitPixel, 2, 20, 0);
+    CGEventSetFlags(scroll, mods);
+    CGEventSetIntegerValueField(scroll, kCGScrollWheelEventIsContinuous, 1);
+    CGEventSetIntegerValueField(scroll, kCGScrollWheelEventPointDeltaAxis1, 20);
+    assert(!throwEvent(NULL, kCGEventScrollWheel, scroll, NULL) && throwing.selection == 6);
+    CFRelease(scroll);
+    CGEventSetFlags(event, 0);
+    assert(throwEvent(NULL, kCGEventFlagsChanged, event, NULL) && !throwing.ax);
+    CFRelease(event);
+    CGRect actual;
+    assert(frame(snapHit, &actual) && CGRectEqualToRect(actual, start));
+    loadThrowOptions();
+}
+
+static void benchmarkThrow(pid_t pid) {
+    validateFixture(pid);
+    managementDisabled = snappingEnabled = true;
+    id suite = GET(GET(CLS("NSUUID"), "UUID"), "UUIDString");
+    preferences = ONE(id, GET(CLS("NSUserDefaults"), "alloc"), "initWithSuiteName:", id, suite);
+    loadThrowOptions();
+    assert(!throwOptions[ThrowEnabled] && !beginThrow(CGPointMake(100, 100), 0));
+    AXUIElementRef application = AXUIElementCreateApplication(pid);
+    CFArrayRef list = readAttr(application, kAXWindowsAttribute);
+    assert(list && CFArrayGetCount(list) == 1);
+    snapHit = CFArrayGetValueAtIndex(list, 0);
+    CGRect areas[SPACES], original, actual;
+    assert(screens(areas) && frame(snapHit, &original));
+    CGRect area = areas[0];
+    CGPoint center = CGPointMake(floor(CGRectGetMidX(area)), floor(CGRectGetMidY(area)));
+    CGRect crop = CGRectMake(center.x - 400, center.y - 250, 800, 500);
+    CGRect start = CGRectMake(center.x - 220, center.y - 155, 440, 310);
+    CGPoint left = CGPointMake(center.x - 48, center.y), down = CGPointMake(center.x, center.y + 30);
+    assert(applySnapshotFrame(snapHit, original, start, area));
+    pump();
+    assert(frame(snapHit, &start));
+    assert(beginThrow(center, 0));
+    moveThrow(left);
+    assert(throwing.selection == 4);
+    moveThrow(center);
+    assert(CGRectIsEmpty(throwing.target));
+    finishThrow(true);
+    assert(!throwing.ax && frame(snapHit, &actual) && CGRectEqualToRect(start, actual));
+    throwOptions[ThrowPreview] = 1;
+    assert(beginThrow(center, 0));
+    moveThrow(left);
+    finishThrow(true);
+    throwOptions[ThrowPreview] = 0;
+    assert(frame(snapHit, &actual) && CGRectEqualToRect(start, actual));
+    assert(beginThrow(center, 0));
+    moveThrow(left);
+    CGEventRef escape = CGEventCreateKeyboardEvent(NULL, kVK_Escape, true);
+    assert(!throwEvent(NULL, kCGEventKeyDown, escape, NULL) && !throwing.ax);
+    CFRelease(escape);
+    assert(frame(snapHit, &actual) && CGRectEqualToRect(start, actual));
+    id workspace = GET(CLS("NSWorkspace"), "sharedWorkspace");
+    pid_t front = MSG(pid_t, GET(workspace, "frontmostApplication"), "processIdentifier");
+    checkThrowInput(center, start);
+    ONE(void, borderPanel, "setLevel:", long, 5);
+    startProfile();
+    double times[3][30];
+    for (int i = 0; i < 30; i++) {
+        id pool = GET(CLS("NSAutoreleasePool"), "new");
+        uint64_t t = now();
+        assert(beginThrow(center, 0));
+        times[0][i] = (now() - t) / 1e6;
+        int before = reads;
+        t = now();
+        moveThrow(left);
+        times[1][i] = (now() - t) / 1e6;
+        for (int j = 0; j < 100; j++)
+            moveThrow(left);
+        assert(before == reads);
+        t = now();
+        finishThrow(true);
+        assert(frame(snapHit, &actual));
+        CGRect expected = manualTarget(ManualLeft, start, area);
+        // AppKit can reserve the last point above the Dock for full-height windows.
+        if (actual.size.height == expected.size.height - 1)
+            expected.size.height--;
+        assert(CGRectEqualToRect(actual, expected));
+        times[2][i] = (now() - t) / 1e6;
+        CGPoint inside = CGPointMake(center.x - 60, center.y);
+        assert(beginThrow(inside, 0));
+        moveThrow(CGPointMake(inside.x, down.y));
+        finishThrow(true);
+        assert(frame(snapHit, &actual) && CGRectEqualToRect(actual, start));
+        MSG(void, pool, "drain");
+    }
+    struct rusage r;
+    assert(!getrusage(RUSAGE_SELF, &r));
+    assert(front == MSG(pid_t, GET(workspace, "frontmostApplication"), "processIdentifier"));
+    printf("Frontmost application unchanged (fixture %s)\n", front == pid ? "foreground" : "background");
+    printf("30 throw/restore pairs CPU %.2f ms peak RSS %.2f MiB\n", cpu(r) - startCPU, r.ru_maxrss / 1048576.);
+    const char *stages[] = {"Begin", "Preview", "Release + AX readback"};
+    for (int i = 0; i < 3; i++) {
+        qsort(times[i], 30, sizeof(double), compare);
+        printf("%s p50 %.3f p95 %.3f ms\n", stages[i], times[i][14], times[i][28]);
+    }
+    managementIdle();
+    if (getenv("ORBIT_THROW_MOVIE")) {
+        assert(!mkdir("build/throw-review", 0755) || errno == EEXIST);
+        id backdrop = pointerOverlay(stashFlip(CGRectInset(area, -10, -10)));
+        ONE(void, backdrop, "setBackgroundColor:", id, clipRgba(.08, .20, .30, 1));
+        ONE(void, backdrop, "setOpaque:", BOOL, YES);
+        ONE(void, backdrop, "setLevel:", long, 3);
+        MSG(void, backdrop, "orderFrontRegardless");
+        id controller = GET(CLS("NSObject"), "new");
+        openThrowSettings(controller, NULL, NULL);
+        for (int dark = 0; dark < 2; dark++) {
+            id ap = ONE(id, CLS("NSAppearance"), "appearanceNamed:", id,
+                        STR(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+            ONE(void, throwUI.surface.panel, "setAppearance:", id, ap);
+            throwUI.section = dark;
+            drawThrowSettings();
+            captureThrow(crop, dark ? "directions" : "settings");
+        }
+        closeThrowSettings();
+        MSG(void, controller, "release");
+        pump();
+        // Leave the outer desktop edges clear of unrelated floating utilities.
+        CGRect recording = area;
+        recording.size.width -= 56;
+        char region[96], movie[128];
+        snprintf(region, sizeof region, "-R%.0f,%.0f,%.0f,%.0f", recording.origin.x, recording.origin.y,
+                 recording.size.width, recording.size.height);
+        snprintf(movie, sizeof movie, "build/throw-review/throw-%d.mov", getpid());
+        char *args[] = {"/usr/sbin/screencapture", "-x", "-V8", region, movie, NULL};
+        pid_t capture;
+        assert(!posix_spawn(&capture, args[0], NULL, NULL, args, environ));
+        pump();
+        pump();
+        CGPoint hover = CGPointMake(center.x + 55, center.y);
+        assert(beginThrow(hover, 0));
+        captureThrow(crop, "initial");
+        pump();
+        moveThrow(CGPointMake(hover.x - 54, hover.y));
+        captureThrow(crop, "left");
+        pump();
+        pump();
+        finishThrow(true);
+        captureThrow(recording, "released");
+        pump();
+        CGPoint inside = CGPointMake(center.x - 100, center.y);
+        assert(beginThrow(inside, 0));
+        moveThrow(CGPointMake(inside.x, inside.y + 36));
+        pump();
+        pump();
+        finishThrow(true);
+        int status;
+        assert(waitpid(capture, &status, 0) == capture && status == 0);
+        assert(!rename(movie, "build/throw-review/throw.mov"));
+        ONE(void, backdrop, "orderOut:", id, NULL);
+        MSG(void, backdrop, "release");
+    }
+    stopTileMonitor();
+    assert(!throwPicker.panel && !throwing.ax);
+    snapHit = NULL;
+    CFRelease(list);
+    CFRelease(application);
+    ONE(void, preferences, "removePersistentDomainForName:", id, suite);
+}
+
 static void benchmarkSnapping(AXUIElementRef ax, AXUIElementRef neighbour) {
     CGRect initial, other, actual;
     assert(frame(ax, &initial) && frame(neighbour, &other));

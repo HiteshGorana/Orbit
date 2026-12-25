@@ -23,6 +23,8 @@ static id preferences;
 static void closeLibrary(void);
 static void closeSnapAreas(void);
 static void closeStashSettings(void);
+static void closeThrowSettings(void);
+static void finishThrow(bool commit);
 static void updatePointerMonitor(void);
 static bool recordingLayoutKey(void);
 static void snappingPermissionError(void);
@@ -154,6 +156,8 @@ static void captureAction(id self, SEL action, id sender) {
     closeLibrary();
     closeSnapAreas();
     closeStashSettings();
+    closeThrowSettings();
+    finishThrow(false);
     taskClose();
     switcherClosePanel(false);
     clipClosePanel(false);

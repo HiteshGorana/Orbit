@@ -234,6 +234,7 @@ static void openStashSettings(id self, SEL cmd, id sender) {
         return;
     }
     closeLibrary();
+    closeThrowSettings();
     closeSnapAreas();
     Class cls = CLS("OrbitStashActions");
     if (!cls) {

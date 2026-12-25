@@ -125,6 +125,12 @@ and Escape to close. Recorded layout shortcuts are active only in Window Snappin
 | Maximize | `⌃ ⌥ Return` |
 | Restore previous frame | `⌃ ⌥ Delete` |
 
+## Window Throw
+
+Enable [Window Throw](docs/window-management.md#window-throw) in Window Snapping.
+Hold `⌃ ⌥` over a window, move toward a destination and release. Escape cancels.
+Change the modifiers and input method in **Window Throw…**.
+
 ## Window Stash
 
 In **Window Snapping**, enable **Window Stash…** and expand **Shortcuts**.

@@ -98,6 +98,14 @@ cancels on Escape via a monitor installed only while a preview is visible. A bou
 restore cache stores frames by PID, process start and window ID without holding AX
 references. The monitor releases the dragged window on mouse-up, lock or teardown.
 
+[Window Throw](src/app/window_throw.h) uses the snapping monitor lifecycle. The optional
+session event taps run on the main queue. Pointer movement, scroll and key monitoring
+run only during a gesture. The session retains one AX hit and caches display bounds and
+restore geometry. Selection changes use the shared preview. Release revalidates the
+target through the manual frame writer without activating the app. Lock, Space and
+display changes cancel the session. [Throw settings](src/app/throw_settings.h) persist
+in the channel’s `WindowThrowV1` preferences.
+
 [Window Stash](src/app/window_stash.h) shares the snapping drag and its cached display
 geometry. It keeps AX elements and a panel per stashed window, shares an observer per PID
 and installs pointer and Escape monitors while tabs exist. A generation cancels stale

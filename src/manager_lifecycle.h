@@ -13,6 +13,8 @@ static void finishSession(void) {
                       });
     if (managementDisabled) {
         closeStashSettings();
+        closeThrowSettings();
+        finishThrow(false);
         restoreStashes(false);
         stopTileMonitor();
         return;
@@ -129,6 +131,8 @@ static bool updateSessionHold(unsigned reason, bool held) {
         forgetLayoutSession();
         closeSnapAreas();
         closeStashSettings();
+        closeThrowSettings();
+        finishThrow(false);
         cancelStashDelay();
         cancelSnapDrag();
         hideWindowMap();
@@ -258,6 +262,8 @@ static void setSnapping(bool enabled) {
             return;
         }
         closeStashSettings();
+        closeThrowSettings();
+        finishThrow(false);
         forgetLayoutSession();
         closeSnapAreas();
     }
@@ -451,6 +457,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
     listenNotification(center, "NSWorkspaceActiveSpaceDidChangeNotification", ^(id note) {
       (void)note;
       stopCaptureWorker();
+      finishThrow(false);
       dismissHUD();
       if (managementDisabled || sessionLocked)
           return;
@@ -472,6 +479,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       stopClipboard();
       voiceCancelNow();
       stopCaptureWorker();
+      finishThrow(false);
       dismissHUD();
       trimMemory();
     };

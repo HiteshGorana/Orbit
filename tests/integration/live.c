@@ -43,7 +43,7 @@ static AXError fixtureHit(AXUIElementRef *hit) {
     *hit = CFRetain(snapHit);
     return kAXErrorSuccess;
 }
-#define AXUIElementCopyElementAtPosition(sys, x, y, hit) fixtureHit(hit)
+#define AXUIElementCopyElementAtPosition(sys, x, y, hit) ((void)(x), (void)(y), fixtureHit(hit))
 static AXError timedRead(AXUIElementRef ax, CFStringRef key, CFTypeRef *v) {
 #ifdef FRAMEWORKS
     if (omitWindows && CFEqual(key, kAXWindowsAttribute)) {
@@ -108,6 +108,8 @@ static void countFree(void *p) {
 #include <sys/wait.h>
 static int fixtureCount(void) {
 #ifdef LATENCY
+    if (getenv("ORBIT_THROW_REVIEW"))
+        return 1;
     if (getenv("ORBIT_MASTER_REVIEW")) {
         const char *windows = getenv("ORBIT_MASTER_WINDOWS");
         if (!windows)
@@ -128,13 +130,14 @@ static int fixtureCount(void) {
 // First size measured from a disposable TextEdit document. Larger floors force overflow.
 static const CGSize reviewMinimum[] = {{115, 46}, {340, 200}, {380, 220}, {420, 240}};
 static void fixture(void) {
-    ONE(BOOL, app, "setActivationPolicy:", long, getenv("ORBIT_STASH_REVIEW") ? 0 : 1);
+    ONE(BOOL, app, "setActivationPolicy:", long,
+        (getenv("ORBIT_STASH_REVIEW") || getenv("ORBIT_THROW_REVIEW")) ? 0 : 1);
     void (^createWindow)(int) = ^(int i) {
       id win = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
           GET(CLS("NSWindow"), "alloc"), sel_registerName("initWithContentRect:styleMask:backing:defer:"),
           CGRectMake(140 + 20 * i, 200, 320, 240), 15, 2, NO);
       ONE(void, win, "setTitle:", id, STR("Orbit isolated window test"));
-      if (getenv("ORBIT_MASTER_REVIEW") || getenv("ORBIT_STASH_REVIEW")) {
+      if (getenv("ORBIT_MASTER_REVIEW") || getenv("ORBIT_STASH_REVIEW") || getenv("ORBIT_THROW_REVIEW")) {
           if (getenv("ORBIT_MASTER_WINDOWS"))
               ONE(void, win, "setMinSize:", CGSize, reviewMinimum[i % 4]);
           const char *titles[] = {"Editor", "Documentation", "Terminal", "Notes"};
@@ -443,6 +446,10 @@ int main(int argc, char **argv) {
     }
 #ifdef LATENCY
     if (argc == 3 && !strcmp(argv[1], "--latency")) {
+        if (getenv("ORBIT_THROW_REVIEW")) {
+            benchmarkThrow(atoi(argv[2]));
+            return 0;
+        }
         if (getenv("ORBIT_MANAGEMENT_REVIEW")) {
             pid_t pid = atoi(argv[2]);
             validateFixture(pid);

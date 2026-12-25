@@ -65,6 +65,15 @@ This captures both appearances in the disposable AppKit fixture. Add
 `ORBIT_LAYOUT_WINDOWS=1` for individual window screenshots including file panels.
 That mode requires Screen Recording. Review native file picker contents before sharing.
 
+## Window Throw checks
+
+`make -s tiling-test` checks the eight sectors and activation distances.
+`ORBIT_THROW_REVIEW=1 make -s latency` uses one disposable foreground AX window and
+scripted callbacks with simulated hit testing. It measures 30 throw and restore pairs,
+including release through AX frame readback. Idle samples exclude global event taps.
+Add `ORBIT_THROW_MOVIE=1` for screenshots and a recording in **build/throw-review**.
+This requires Screen Recording. Keep the primary display clear during capture.
+
 ## Window Stash checks
 
 Create `build/stash-review` and run

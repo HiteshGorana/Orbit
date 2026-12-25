@@ -1400,6 +1400,27 @@ int main(void) {
            MSG(long, statusBtn, "imagePosition") == 1 && !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
     testLibrary();
     testSnapAreas();
+    assert(throwEntry && !MSG(BOOL, throwEntry, "isHidden"));
+    openThrowSettings(GET(throwEntry, "target"), NULL, NULL);
+    assert(throwUI.surface.panel && !throwOptions[ThrowEnabled] && !throwIdleTap);
+    id sections = ONE(id, throwUI.surface.fxView, "viewWithTag:", long, ThrowEnd + 2);
+    CGRect initialThrowFrame = rect(throwUI.surface.panel, "frame");
+    for (int section = 3; section >= 1; section--) {
+        ONE(void, sections, "setSelectedSegment:", long, section);
+        changeThrow(NULL, NULL, sections);
+        assert(throwUI.tabs == sections && GET(sections, "window") == throwUI.surface.panel);
+        assert(CGRectGetMaxY(rect(throwUI.surface.panel, "frame")) == CGRectGetMaxY(initialThrowFrame));
+        assert((ONE(id, throwUI.rows, "viewWithTag:", long, ThrowLong + 1) != NULL) == (section == 2));
+    }
+    assert(throwUI.section == 1);
+    id rightAction = ONE(id, throwUI.surface.fxView, "viewWithTag:", long, ThrowDirections + 1);
+    assert(MSG(long, rightAction, "indexOfSelectedItem") == ManualRight);
+    ONE(void, rightAction, "selectItemAtIndex:", long, ManualCenter);
+    changeThrow(NULL, NULL, rightAction);
+    closeThrowSettings();
+    loadThrowOptions();
+    assert(throwOptions[ThrowDirections] == ManualCenter && !throwIdleTap && !throwUI.monitor && !throwUI.outside);
+    ONE(void, preferences, "removeObjectForKey:", id, STR("WindowThrowV1"));
     assert(!stashEnabled());
     openStashSettings(NULL, NULL, NULL);
     assert(stashUI.surface.panel);
@@ -1549,17 +1570,19 @@ int main(void) {
     const unsigned long masks[] = {
         (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
     assert(menuActionIndex(entries, "openSnapAreas:") == 7);
+    assert(menuActionIndex(entries, "openThrowSettings:") == 8);
+    assert(menuActionIndex(entries, "openStashSettings:") == 9);
     for (long i = 0; i < 10; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 10 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 11 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 20), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 21);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 22);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 23), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 21), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 22);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 23);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 24), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));

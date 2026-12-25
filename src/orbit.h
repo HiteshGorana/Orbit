@@ -115,6 +115,9 @@ bool snapshotFrame(AXUIElementRef ax, CGRect *actual, CGWindowID *wid, CFStringR
 bool applySnapshotFrame(AXUIElementRef ax, CGRect before, CGRect target, CGRect area);
 int displayForFrame(CGRect actual, const CGRect *list, int count);
 CGRect manualTarget(ManualAction action, CGRect r, CGRect screen);
+int throwDirection(CGPoint delta, double threshold, bool secondary);
+AXUIElementRef copyThrowWindow(CGPoint point, CGRect *actual, CGRect *previous, pid_t *pid);
+bool applyThrow(AXUIElementRef ax, CGRect target, bool restore);
 bool manualTile(ManualAction action);
 CGPoint parkingCorner(const CGRect *list, int count);
 AXUIElementRef copyFocusedWindow(void);

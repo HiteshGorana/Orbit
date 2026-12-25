@@ -9,7 +9,7 @@ Choose one mode in **Settings → Window Management**. Orbit remembers your choi
 | Mode | What stays active |
 | --- | --- |
 | Automatic Tiling | Workspaces, automatic layouts, application rules and tile gestures |
-| Window Snapping | [Positioning shortcuts](#manual-tiling), [Snap Areas](#snap-areas), [Window Stash](#window-stash) and [Saved Layouts](#saved-layouts) |
+| Window Snapping | [Positioning shortcuts](#manual-tiling), [Snap Areas](#snap-areas), [Window Throw](#window-throw), [Window Stash](#window-stash) and [Saved Layouts](#saved-layouts) |
 | Off | Only the independent utilities |
 
 Automatic Tiling is the default. If both old options were enabled, Orbit keeps automatic
@@ -38,6 +38,30 @@ Release to snap, or move away or press Escape to cancel. Dragging a snapped wind
 restores its previous size automatically. Open **…** in the Snap Areas header to configure
 haptic feedback, preview animation, activation distance (6, 12 or 24 px), an optional
 modifier key and **Reset to Defaults**. All settings persist automatically.
+
+## Window Throw
+
+Choose **Window Snapping**, open **Window Throw…** and turn on the switch. It starts off.
+Hover over a visible standard window, including a background window. Hold ⌃⌥ and move
+12 points to see the destination. Release a modifier to apply. Return inside the activation
+distance to clear the selection, or press Escape to dismiss. Other key presses cancel the
+throw and pass through to the shortcut or application.
+
+Left and right select halves of the starting display. Up maximizes, down restores the
+previous frame saved by Orbit, and diagonals select quarters. Restore has no preview or
+effect without a saved frame. Full-screen, minimized and stashed windows are excluded.
+
+- **General** changes the modifiers and activation distance (6, 12 or 24 points).
+  Instead of moving the pointer alone, hold the modifiers and drag with the middle button,
+  button 4 or button 5, or select two-finger scrolling on a trackpad. Releasing the mouse
+  button also applies the selection.
+- **Directions** assigns each direction independently. In **Long Throw**, enable and
+  customize a second set of actions. The tab shows the distance needed to trigger them,
+  five times the activation distance.
+- **Advanced** offers preview only and separate modifiers for moving or resizing from
+  anywhere inside a window. Hold the configured combination and drag with the primary
+  button. Resize adjusts the bottom-right corner. Release to apply or press Escape to cancel.
+  Window Stash and explicit Snap Areas modifiers take priority over these drag gestures.
 
 ## Window Stash
 

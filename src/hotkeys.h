@@ -514,6 +514,7 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
             endResize();
         return noErr;
     }
+    finishThrow(false);
     if (recordingStashKey() || recordingLayoutKey())
         return noErr;
     EventHotKeyID key;
