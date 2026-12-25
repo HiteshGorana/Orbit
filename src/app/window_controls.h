@@ -74,6 +74,7 @@ void updateTileOverlay(CGRect frame, bool preview) {
 #include "app/window_throw.h"
 static void updatePointerMonitor(void) {
     configureThrow(snappingEnabled);
+    syncSnappingMenu();
     cancelSnapDrag();
     removeSnapEscMonitor();
     stashDrag = snappingEnabled && stashEnabled() ? handleStashDrag : NULL;

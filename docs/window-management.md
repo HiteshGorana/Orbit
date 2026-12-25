@@ -25,9 +25,14 @@ Quit any other automatic window manager before enabling Orbit’s. Orbit checks 
 access and matches surviving windows to your saved layout. Rules and Pause Tiling are preserved.
 Snapping also needs Accessibility. Changing modes requires no restart.
 
+In Window Snapping mode, the menu starts with **Saved Layouts…**, **Save Current Layout…**
+and **Window Snapping**. Open the submenu to turn Snap Areas, Window Throw and Window
+Stash on or off independently. A checkmark means the feature is on. The three
+configuration commands below the separator open their settings even when disabled.
+
 ## Snap areas
 
-In Window Snapping mode, open **Snap Areas…** from the menu bar to configure drag-to-snap
+Open **Window Snapping** and choose **Configure Snap Areas…** to configure drag-to-snap
 edges and corners. Toggle **Snap by dragging**, click any of the eight edges or corners on
 the screen diagram (or navigate with arrow keys and Tab), and pick an action from the
 bottom-right dropdown: halves, quarters, thirds, two-thirds, maximize, center, custom size
@@ -41,7 +46,7 @@ modifier key and **Reset to Defaults**. All settings persist automatically.
 
 ## Window Throw
 
-Choose **Window Snapping**, open **Window Throw…** and turn on the switch. It starts off.
+Open **Window Snapping**, choose **Configure Window Throw…** and turn on the switch. It starts off.
 Hover over a visible standard window, including a background window. Hold ⌃⌥ and move
 12 points to see the destination. Release a modifier to apply. Return inside the activation
 distance to clear the selection, or press Escape to dismiss. Other key presses cancel the
@@ -65,7 +70,7 @@ effect without a saved frame. Full-screen, minimized and stashed windows are exc
 
 ## Window Stash
 
-Choose **Window Snapping**, open **Window Stash…** and turn on the switch beside the title.
+Open **Window Snapping**, choose **Configure Window Stash…** and turn on the switch beside the title.
 It starts off. Hold Option while dragging a standard window’s title bar to an edge of the
 usable desktop. Release on the highlighted edge. Drop above the Dock or below the menu
 bar. Shared display boundaries are reserved for moving windows between displays.

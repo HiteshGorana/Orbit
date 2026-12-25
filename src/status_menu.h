@@ -350,9 +350,35 @@ static void managerError(const char *title, const char *reason);
 #include "app/window_stash.h"
 #include "app/stash_settings.h"
 #include "app/throw_settings.h"
-static id stashEntry, throwEntry;
+static id snappingGroup, stashEntry, throwEntry;
 static id managementItem, snappingItem, offItem, workspaceHUDItem, saveEntry, pickerEntry, snapAreasEntry,
     layoutSeparator;
+static void syncSnappingMenu(void) {
+    if (!snappingEnabled || !snappingGroup)
+        return;
+    ONE(void, snapAreasEntry, "setState:", long, snapAreas.enabled);
+    ONE(void, throwEntry, "setState:", long, throwOptions[ThrowEnabled]);
+    ONE(void, stashEntry, "setState:", long, stashEnabled());
+    if (throwUI.surface.panel)
+        ONE(void, ONE(id, throwUI.surface.fxView, "viewWithTag:", long, ThrowEnabled + 1), "setState:", long,
+            throwOptions[ThrowEnabled]);
+}
+
+static void toggleSnapFeature(id self, SEL cmd, id sender) {
+    (void)self;
+    (void)cmd;
+    if (!snappingEnabled || sessionLocked || quitting)
+        return;
+    if (sender == snapAreasEntry)
+        setSnapAreasEnabled(!snapAreas.enabled);
+    else if (sender == stashEntry)
+        setStashEnabled(!stashEnabled());
+    else if (sender == throwEntry) {
+        saveThrowOption(ThrowEnabled, !throwOptions[ThrowEnabled]);
+        updatePointerMonitor();
+    }
+}
+
 static void updateManagementMenu(void) {
     id root = GET(item, "menu");
     // The leading group ends at the separator before Capture Screenshot.
@@ -369,9 +395,8 @@ static void updateManagementMenu(void) {
     ONE(void, offItem, "setState:", long, managementDisabled && !snappingEnabled);
     ONE(void, saveEntry, "setHidden:", BOOL, !snappingEnabled);
     ONE(void, pickerEntry, "setHidden:", BOOL, !snappingEnabled);
-    ONE(void, throwEntry, "setHidden:", BOOL, !snappingEnabled);
-    ONE(void, stashEntry, "setHidden:", BOOL, !snappingEnabled);
-    ONE(void, snapAreasEntry, "setHidden:", BOOL, !snappingEnabled);
+    ONE(void, snappingGroup, "setHidden:", BOOL, !snappingEnabled);
+    syncSnappingMenu();
     ONE(void, layoutSeparator, "setHidden:", BOOL, !snappingEnabled);
     bool dim = !managementDisabled && tilingPaused;
     id button = GET(item, "button");
@@ -388,6 +413,7 @@ static void menu(void) {
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);
     class_addMethod(cls, sel_registerName("openLayouts:"), (IMP)openLayouts, "v@:@");
+    class_addMethod(cls, sel_registerName("toggleSnapFeature:"), (IMP)toggleSnapFeature, "v@:@");
     class_addMethod(cls, sel_registerName("openThrowSettings:"), (IMP)openThrowSettings, "v@:@");
     class_addMethod(cls, sel_registerName("changeThrow:"), (IMP)changeThrow, "v@:@");
     class_addMethod(cls, sel_registerName("openStashSettings:"), (IMP)openStashSettings, "v@:@");
@@ -453,12 +479,22 @@ static void menu(void) {
     ruleShortcut = menuTool(rules, target, "Create Rule for Focused Window…", "quickRule:", &createRuleBinding);
     MSG(void, rules, "release");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    pickerEntry = menuEntry(menu, target, "Saved Layouts…", "openLayouts:");
     saveEntry = menuEntry(menu, target, "Save Current Layout…", "openLayouts:");
     ONE(void, saveEntry, "setTag:", long, 1);
-    pickerEntry = menuEntry(menu, target, "Saved Layouts…", "openLayouts:");
-    snapAreasEntry = menuEntry(menu, target, "Snap Areas…", "openSnapAreas:");
-    throwEntry = menuEntry(menu, target, "Window Throw…", "openThrowSettings:");
-    stashEntry = menuEntry(menu, target, "Window Stash…", "openStashSettings:");
+    snappingGroup = menuEntry(menu, NULL, "Window Snapping", NULL);
+    id snapping = GET(CLS("NSMenu"), "new");
+    ONE(void, snapping, "setDelegate:", id, target);
+    ONE(void, snapping, "setAutoenablesItems:", BOOL, NO);
+    ONE(void, snappingGroup, "setSubmenu:", id, snapping);
+    snapAreasEntry = menuEntry(snapping, target, "Snap Areas", "toggleSnapFeature:");
+    throwEntry = menuEntry(snapping, target, "Window Throw", "toggleSnapFeature:");
+    stashEntry = menuEntry(snapping, target, "Window Stash", "toggleSnapFeature:");
+    ONE(void, snapping, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
+    menuEntry(snapping, target, "Configure Snap Areas…", "openSnapAreas:");
+    menuEntry(snapping, target, "Configure Window Throw…", "openThrowSettings:");
+    menuEntry(snapping, target, "Configure Window Stash…", "openStashSettings:");
+    MSG(void, snapping, "release");
     layoutSeparator = GET(CLS("NSMenuItem"), "separatorItem");
     ONE(void, menu, "addItem:", id, layoutSeparator);
     menuTool(menu, target, "Capture Screenshot", "capture:", &captureBinding);

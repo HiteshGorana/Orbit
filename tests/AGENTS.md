@@ -65,6 +65,13 @@ This captures both appearances in the disposable AppKit fixture. Add
 `ORBIT_LAYOUT_WINDOWS=1` for individual window screenshots including file panels.
 That mode requires Screen Recording. Review native file picker contents before sharing.
 
+For the Window Snapping submenu, create **build/snapping-menu**, place the pointer near
+the center of the primary display and leave it still. Run
+`ORBIT_SNAPPING_MENU="$PWD/build/snapping-menu" make -s overview-test CC='xcrun clang -DORBIT_LOCAL'`.
+This exercises the two layout actions and the snapping toggles and panels in a disposable
+Local fixture. It requires Accessibility and Screen Recording for the layout snapshot and
+light and dark menu captures. The fixture uses temporary preferences and process-local taps.
+
 ## Window Throw checks
 
 `make -s tiling-test` checks the eight sectors and activation distances.

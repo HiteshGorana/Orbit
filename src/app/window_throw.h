@@ -283,6 +283,8 @@ static void configureThrow(bool enabled) {
         throwIdleTap = installThrowTap(idle, true);
     if (!throwIdleTap) {
         removeThrowTaps();
+        saveThrowOption(ThrowEnabled, 0);
+        throwOptions[ThrowEnabled] = 0;
         managerError("Window Throw unavailable", "Allow Accessibility access for Orbit and try again.");
     }
 }

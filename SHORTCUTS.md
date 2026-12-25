@@ -129,11 +129,11 @@ and Escape to close. Recorded layout shortcuts are active only in Window Snappin
 
 Enable [Window Throw](docs/window-management.md#window-throw) in Window Snapping.
 Hold `⌃ ⌥` over a window, move toward a destination and release. Escape cancels.
-Change the modifiers and input method in **Window Throw…**.
+Change the modifiers and input method in **Configure Window Throw…**.
 
 ## Window Stash
 
-In **Window Snapping**, enable **Window Stash…** and expand **Shortcuts**.
+In **Window Snapping**, enable **Window Stash**, choose **Configure Window Stash…** and expand **Shortcuts**.
 All nine commands start unassigned. Select **Record…** and press a combination with
 Command, Control or Option. Delete clears the binding and Escape cancels recording.
 

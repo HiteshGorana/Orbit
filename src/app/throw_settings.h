@@ -229,6 +229,12 @@ static void drawThrowSettings(void) {
         ONE(void, popup, "selectItemAtIndex:", long, throwOptions[i] - offset);
     }
 }
+static void saveThrowOption(int i, long value) {
+    id saved = ONE(id, preferences, "dictionaryForKey:", id, STR("WindowThrowV1"));
+    id prefs = saved ? mutableLayoutCopy(saved) : GET(CLS("NSMutableDictionary"), "dictionary");
+    put(prefs, throwKeys[i], num(value));
+    put(preferences, "WindowThrowV1", prefs);
+}
 static void changeThrow(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
@@ -254,10 +260,7 @@ static void changeThrow(id self, SEL cmd, id sender) {
         managerError("Gesture already in use", "Choose a different modifier combination for dragging.");
         return;
     }
-    id saved = ONE(id, preferences, "dictionaryForKey:", id, STR("WindowThrowV1"));
-    id prefs = saved ? mutableLayoutCopy(saved) : GET(CLS("NSMutableDictionary"), "dictionary");
-    put(prefs, throwKeys[i], num(value));
-    put(preferences, "WindowThrowV1", prefs);
+    saveThrowOption(i, value);
     updatePointerMonitor();
 }
 static void openThrowSettings(id self, SEL cmd, id sender) {

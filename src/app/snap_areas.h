@@ -342,6 +342,13 @@ static void refreshSnapAreas(void) {
     ONE(void, snapUI.diagram, "setNeedsDisplay:", BOOL, YES);
 }
 
+static void setSnapAreasEnabled(bool enabled) {
+    snapAreas.enabled = enabled;
+    saveSnapAreasPreferences();
+    updatePointerMonitor();
+    refreshSnapAreas();
+}
+
 static void snapAreaClick(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
@@ -355,11 +362,8 @@ static void snapAreaClick(id self, SEL cmd, id sender) {
         return;
     }
     if (tag == SnapToggleEnabled) {
-        snapAreas.enabled = MSG(long, sender, "state") != 0;
-        if (!snapAreas.enabled)
-            cancelSnapDrag();
-        saveSnapAreasPreferences();
-        updatePointerMonitor();
+        setSnapAreasEnabled(MSG(long, sender, "state") != 0);
+        return;
     } else if (tag == SnapSelectPopup) {
         id chosen = GET(sender, "selectedItem");
         if (!chosen)

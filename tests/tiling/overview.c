@@ -40,6 +40,9 @@ static OSStatus localRegister(UInt32 code, UInt32 mods, EventHotKeyID key, Event
 }
 #define RegisterEventHotKey localRegister
 #define UnregisterEventHotKey(ref) ((void)(ref))
+// Limit event taps to the disposable fixture while exercising feature toggles.
+#define CGEventTapCreate(location, place, options, mask, callback, context)                                            \
+    CGEventTapCreateForPid(getpid(), place, options, mask, callback, context)
 #define main managerMain
 #include "main.c"
 #undef main
@@ -462,7 +465,8 @@ static void captureScratchView(id panel, const char *name, bool dark) {
     capturePanelView(panel, name, dark, getenv("ORBIT_SCRATCH_CAPTURE"));
 }
 static bool captureLayoutWindow(id panel, const char *name, bool dark, const char *dir) {
-    if (!getenv("ORBIT_LAYOUT_WINDOWS") || !dir || !*dir || MSG(long, panel, "windowNumber") <= 0)
+    if ((!getenv("ORBIT_LAYOUT_WINDOWS") && !getenv("ORBIT_SNAPPING_MENU")) || !dir || !*dir ||
+        MSG(long, panel, "windowNumber") <= 0)
         return false;
     char target[1024], window[48];
     snprintf(target, sizeof target, "%s/%s_%s.png", dir, name, dark ? "dark" : "light");
@@ -1072,8 +1076,131 @@ static void testLibrary(void) {
     assert(libraryKey(kVK_Escape, 0));
     assert(!savedKeyCount && !library.chrome.panel);
 }
+static void captureSnappingMenu(id root, const char *dir) {
+    // Place the submenu row under the pointer without moving it.
+    CGPoint pointer = MSG(CGPoint, CLS("NSEvent"), "mouseLocation");
+    CGRect frame = CGRectMake(round(pointer.x - 152), round(pointer.y - 398), 550, 510);
+    id backdrop = pointerOverlay(frame);
+    ONE(void, backdrop, "setOpaque:", BOOL, YES);
+    ONE(void, backdrop, "setLevel:", long, 3);
+    id submenu = GET(snappingGroup, "submenu");
+    for (int dark = 0; dark < 2; dark++) {
+        id appearance = ONE(id, CLS("NSAppearance"), "appearanceNamed:", id,
+                            STR(dark ? "NSAppearanceNameDarkAqua" : "NSAppearanceNameAqua"));
+        ONE(void, app, "setAppearance:", id, appearance);
+        ONE(void, backdrop, "setBackgroundColor:", id, dark ? clipRgba(.11, .12, .18, 1) : clipRgba(.84, .9, .98, 1));
+        MSG(void, backdrop, "orderFrontRegardless");
+        waitForDisplay(.15);
+        __block bool captured = false;
+        CFRunLoopTimerRef capture = CFRunLoopTimerCreateWithHandler(
+            NULL, CFAbsoluteTimeGetCurrent() + .85, .35, 0, 0, ^(CFRunLoopTimerRef timer) {
+              (void)timer;
+              if (captured) {
+                  assert(GET(submenu, "highlightedItem") == throwEntry);
+                  MSG(void, root, "cancelTrackingWithoutAnimation");
+                  return;
+              }
+              CGRect parent = rect(root, "accessibilityFrame"), child = rect(submenu, "accessibilityFrame");
+              assert(GET(root, "highlightedItem") == snappingGroup);
+              assert(!CGRectIsEmpty(child) && CGRectContainsRect(frame, child) && CGRectContainsRect(frame, parent));
+              assert(captureLayoutWindow(backdrop, "snapping", dark, dir));
+              captured = true;
+              // Exercise native navigation using only this application's event queue.
+              CGKeyCode codes[] = {kVK_RightArrow, kVK_DownArrow};
+              for (int k = 0; k < 2; k++) {
+                  CGEventRef key = CGEventCreateKeyboardEvent(NULL, codes[k], true);
+                  CGEventSetFlags(key, kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad);
+                  id event = ONE(id, CLS("NSEvent"), "eventWithCGEvent:", CGEventRef, key);
+                  ((void (*)(id, SEL, id, BOOL))objc_msgSend)(app, sel_registerName("postEvent:atStart:"), event, NO);
+                  CFRelease(key);
+              }
+            });
+        CFRunLoopAddTimer(CFRunLoopGetMain(), capture, kCFRunLoopCommonModes);
+        ((BOOL (*)(id, SEL, id, CGPoint, id))objc_msgSend)(
+            root, sel_registerName("popUpMenuPositioningItem:atLocation:inView:"), snappingGroup,
+            CGPointMake(frame.origin.x + 32, CGRectGetMaxY(frame) - 100), NULL);
+        CFRunLoopTimerInvalidate(capture);
+        CFRelease(capture);
+        assert(captured);
+    }
+    ONE(void, backdrop, "orderOut:", id, NULL);
+    MSG(void, backdrop, "release");
+}
+
+static void testSnappingMenu(id root) {
+    assert(!MSG(BOOL, snappingGroup, "isHidden"));
+    assert(ONE(id, root, "itemAtIndex:", long, 5) == pickerEntry &&
+           ONE(id, root, "itemAtIndex:", long, 6) == saveEntry &&
+           ONE(id, root, "itemAtIndex:", long, 7) == snappingGroup);
+    id sub = GET(snappingGroup, "submenu");
+    assert(MSG(long, sub, "numberOfItems") == 7 && MSG(BOOL, ONE(id, sub, "itemAtIndex:", long, 3), "isSeparatorItem"));
+    const char *names[] = {"Snap Areas",
+                           "Window Throw",
+                           "Window Stash",
+                           "Configure Snap Areas…",
+                           "Configure Window Throw…",
+                           "Configure Window Stash…"};
+    for (int i = 0; i < 6; i++)
+        assert(ONE(long, sub, "indexOfItemWithTitle:", id, STR(names[i])) == i + (i >= 3));
+    assert(MSG(long, snapAreasEntry, "state") && !MSG(long, throwEntry, "state") && !MSG(long, stashEntry, "state"));
+    ONE(void, sub, "performActionForItemAtIndex:", long, 0);
+    assert(!snapAreas.enabled && !MSG(long, snapAreasEntry, "state"));
+    ONE(void, sub, "performActionForItemAtIndex:", long, 1);
+    assert(throwIdleTap && MSG(long, throwEntry, "state") && !stashEnabled());
+    ONE(void, sub, "performActionForItemAtIndex:", long, 2);
+    assert(stashEnabled() && stashDrag && MSG(long, stashEntry, "state") && !snapAreas.enabled);
+    loadSnapAreasPreferences();
+    loadThrowOptions();
+    assert(!snapAreas.enabled && throwOptions[ThrowEnabled] && stashEnabled());
+    ONE(void, sub, "performActionForItemAtIndex:", long, 0);
+    assert(snapAreas.enabled && MSG(long, snapAreasEntry, "state"));
+    const char *dir = getenv("ORBIT_SNAPPING_MENU");
+    if (dir) {
+        ONE(void, root, "performActionForItemAtIndex:", long, 5);
+        assert(library.chrome.panel && !library.draft);
+        closeLibrary();
+        ONE(void, root, "performActionForItemAtIndex:", long, 6);
+        assert(library.chrome.panel && library.draft);
+        closeLibrary();
+        captureSnappingMenu(root, dir);
+    }
+    ONE(void, sub, "performActionForItemAtIndex:", long, 4);
+    assert(snapUI.chrome.panel && MSG(long, snapUI.toggle, "state"));
+    ONE(void, sub, "performActionForItemAtIndex:", long, 0);
+    assert(!MSG(long, snapUI.toggle, "state"));
+    ONE(void, snapUI.toggle, "performClick:", id, NULL);
+    assert(MSG(long, snapAreasEntry, "state"));
+    closeSnapAreas();
+    ONE(void, sub, "performActionForItemAtIndex:", long, 5);
+    assert(throwUI.surface.panel);
+    id toggle = ONE(id, throwUI.surface.fxView, "viewWithTag:", long, ThrowEnabled + 1);
+    ONE(void, sub, "performActionForItemAtIndex:", long, 1);
+    assert(toggle && !MSG(long, toggle, "state") && !throwIdleTap && !MSG(long, throwEntry, "state"));
+    ONE(void, toggle, "performClick:", id, NULL);
+    assert(MSG(long, throwEntry, "state"));
+    ONE(void, toggle, "performClick:", id, NULL);
+    assert(!MSG(long, throwEntry, "state"));
+    closeThrowSettings();
+    ONE(void, sub, "performActionForItemAtIndex:", long, 6);
+    assert(stashUI.surface.panel);
+    ONE(void, sub, "performActionForItemAtIndex:", long, 2);
+    assert(!stashEnabled() && !stashDrag && !MSG(long, stashEntry, "state") && snapAreas.enabled);
+    for (int pass = 0; pass < 2; pass++) {
+        id views = GET(stashUI.surface.fxView, "subviews");
+        for (long index = 0; index < countOf(views); index++) {
+            id control = at(views, index);
+            if (ONE(BOOL, control, "isKindOfClass:", Class, CLS("NSSwitch")) && !MSG(long, control, "tag")) {
+                ONE(void, control, "performClick:", id, NULL);
+                break;
+            }
+        }
+        assert(MSG(long, stashEntry, "state") == !pass && stashEnabled() == !pass);
+    }
+    closeStashSettings();
+}
+
 static void testSnapAreas(void) {
-    assert(snapAreasEntry && !MSG(BOOL, snapAreasEntry, "isHidden"));
+    assert(snapAreasEntry && !MSG(BOOL, snappingGroup, "isHidden"));
     snapAreasDefaults(&snapAreas);
     assert(snapAreas.enabled && snapAreas.haptics && snapAreas.animate && snapAreas.distance == 12 &&
            snapAreas.modifier == 0);
@@ -1112,7 +1239,7 @@ static void testSnapAreas(void) {
     assert(snapAreas.actions[SnapLeft] == SnapActLeftTwoThirds);
     ONE(void, snapUI.toggle, "setState:", long, 0);
     snapAreaClick(NULL, NULL, snapUI.toggle);
-    assert(!snapAreas.enabled);
+    assert(!snapAreas.enabled && !MSG(long, snapAreasEntry, "state"));
     ONE(void, snapUI.toggle, "setState:", long, 1);
     snapAreaClick(NULL, NULL, snapUI.toggle);
     assert(snapAreas.enabled);
@@ -1343,9 +1470,19 @@ int main(void) {
     assert(bindMode(&cfg, "main"));
     menu();
     id entries = GET(item, "menu");
+    if (getenv("ORBIT_SNAPPING_MENU")) {
+        managementDisabled = true;
+        setSnapping(true);
+        testSnappingMenu(entries);
+        setSnapping(false);
+        ONE(void, preferences, "removePersistentDomainForName:", id, suite);
+        MSG(void, pool, "drain");
+        return 0;
+    }
     id settings = ONE(id, entries, "itemWithTitle:", id, STR("Settings"));
     id options = GET(settings, "submenu");
     assert(managementItem && MSG(long, managementItem, "state"));
+    assert(MSG(BOOL, snappingGroup, "isHidden") && MSG(BOOL, layoutSeparator, "isHidden"));
     id modes = GET(ONE(id, options, "itemWithTitle:", id, STR("Window Management")), "submenu");
     assert(MSG(long, modes, "numberOfItems") == 3 && GET(snappingItem, "menu") == modes);
     put(preferences, "WindowSnapping", num(1));
@@ -1398,6 +1535,7 @@ int main(void) {
     assert(snappingEnabled && managementDisabled);
     assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)) &&
            MSG(long, statusBtn, "imagePosition") == 1 && !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
+    testSnappingMenu(entries);
     testLibrary();
     testSnapAreas();
     assert(throwEntry && !MSG(BOOL, throwEntry, "isHidden"));
@@ -1469,7 +1607,7 @@ int main(void) {
     ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
     assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
     setSnapping(false);
-    assert(!tileMonitor && !refs[ManualBase] && MSG(BOOL, snapAreasEntry, "isHidden"));
+    assert(!tileMonitor && !refs[ManualBase] && MSG(BOOL, snappingGroup, "isHidden"));
     assert(captureKey && clipboardKey && snippetKey && taskKeyRef && promptsKey && scratchpadKey);
     for (int i = KEYS; i < KeySlots; i++)
         assert(!refs[i]);
@@ -1569,20 +1707,20 @@ int main(void) {
     const char *keys[] = {"x", "v", "s", "", "p", "", "t", "", "n", ""};
     const unsigned long masks[] = {
         (1UL << 17) | (1UL << 20), 3UL << 18, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0, 3UL << 18, 0};
-    assert(menuActionIndex(entries, "openSnapAreas:") == 7);
-    assert(menuActionIndex(entries, "openThrowSettings:") == 8);
-    assert(menuActionIndex(entries, "openStashSettings:") == 9);
+    assert(menuActionIndex(GET(snappingGroup, "submenu"), "openSnapAreas:") == 4);
+    assert(menuActionIndex(GET(snappingGroup, "submenu"), "openThrowSettings:") == 5);
+    assert(menuActionIndex(GET(snappingGroup, "submenu"), "openStashSettings:") == 6);
     for (long i = 0; i < 10; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 11 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 9 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 21), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 22);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 23);
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 24), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 19), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 20);
+    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 21);
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 22), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));

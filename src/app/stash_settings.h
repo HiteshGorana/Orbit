@@ -30,6 +30,17 @@ static void stashSave(const char *key, id value) {
     put(preferences, "WindowStashV1", prefs);
 }
 static void drawStashSettings(void);
+static void setStashEnabled(bool enabled) {
+    if (!enabled && !restoreStashes(false)) {
+        managerError("Couldn’t restore all windows", "Try again when the application responds.");
+    } else {
+        stashSave(stashFields[0], num(enabled));
+        updatePointerMonitor();
+        bindSavedKeys();
+    }
+    if (stashUI.surface.panel)
+        drawStashSettings();
+}
 static void stashSetting(id self, SEL cmd, id sender) {
     (void)self;
     (void)cmd;
@@ -54,16 +65,13 @@ static void stashSetting(id self, SEL cmd, id sender) {
         long value = tag == 1                           ? stashModifiers[MSG(long, sender, "indexOfSelectedItem")]
                      : tag == 0 || tag == 4 || tag == 5 ? MSG(long, sender, "state")
                                                         : MSG(long, sender, "integerValue");
-        if (tag == 0 && !value && !restoreStashes(false)) {
-            ONE(void, sender, "setState:", long, 1);
-            managerError("Couldn’t restore all windows", "Try again when the application responds.");
+        if (tag == 0) {
+            setStashEnabled(value != 0);
             return;
         }
         stashSave(stashFields[tag], num(value));
-        if (tag == 0 || tag == 1 || tag == 6)
+        if (tag == 1 || tag == 6)
             updatePointerMonitor();
-        if (tag == 0)
-            bindSavedKeys();
         if (tag == 4)
             layoutStashTabs();
     }
