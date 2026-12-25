@@ -83,8 +83,12 @@ static void finishThrow(bool commit) {
     ONE(void, throwPicker.panel, "orderOut:", id, NULL);
     if (!CGRectIsEmpty(throwing.target))
         updateTileOverlay(CGRectZero, true);
-    if (commit && !throwOptions[ThrowPreview] && snappingEnabled && !sessionLocked && !quitting && !captureRunning())
-        applyThrow(throwing.ax, throwing.target, throwing.restore);
+    if (commit && !throwOptions[ThrowPreview] && snappingEnabled && !sessionLocked && !quitting && !captureRunning()) {
+        SnapAction act = SnapActNone;
+        if (!throwing.drag && !throwing.restore && throwing.selection >= 0)
+            act = snapActionFromManual((ManualAction)throwOptions[ThrowDirections + throwing.selection]);
+        applyThrow(throwing.ax, throwing.target, throwing.restore, act, throwing.area);
+    }
     CFRelease(throwing.ax);
     memset(&throwing, 0, sizeof throwing);
 }

@@ -2,14 +2,15 @@
 
 enum {
     SnapPanelW = 360,
-    SnapPanelH = 336,
+    SnapPanelH = 368,
     SnapHeaderH = 46,
-    SnapToggleH = 46,
+    SnapToggleH = 78,
     SnapFootH = 54,
     SnapDiagramH = SnapPanelH - SnapHeaderH - SnapToggleH - SnapFootH,
     SnapClose = 1,
     SnapMore,
     SnapToggleEnabled,
+    SnapToggleAssist,
     SnapSelectPopup,
     SnapToggleHaptics,
     SnapToggleAnimate,
@@ -51,7 +52,8 @@ enum { SnapActionMenuCount = sizeof snapActionMenu / sizeof *snapActionMenu };
 
 static struct {
     OrbitPanel chrome;
-    id target, moreBtn, toggle, diagram, edgeLabel, actionPopup, headerSep, footSep, titleLabel, toggleLabel;
+    id target, moreBtn, toggle, assistToggle, diagram, edgeLabel, actionPopup, headerSep, footSep, titleLabel,
+        toggleLabel, assistLabel;
     id zoneBtns[SnapZoneCount];
     id monitor, outside;
     SnapZone selected;
@@ -320,6 +322,7 @@ static void refreshSnapAreas(void) {
       ONE(void, snapUI.chrome.closeBtn, "setContentTintColor:", id, uiInkColor(.62));
       ONE(void, snapUI.titleLabel, "setTextColor:", id, uiInkColor(.95));
       ONE(void, snapUI.toggleLabel, "setTextColor:", id, uiInkColor(.92));
+      ONE(void, snapUI.assistLabel, "setTextColor:", id, uiInkColor(.92));
       ONE(void, snapUI.edgeLabel, "setTextColor:", id, uiInkColor(.92));
     };
     if (appearance)
@@ -328,6 +331,7 @@ static void refreshSnapAreas(void) {
         apply();
 
     ONE(void, snapUI.toggle, "setState:", long, snapAreas.enabled ? 1 : 0);
+    ONE(void, snapUI.assistToggle, "setState:", long, snapAreas.assist ? 1 : 0);
     ONE(void, snapUI.diagram, "setAlphaValue:", double, snapAreas.enabled ? 1. : .48);
     ONE(void, snapUI.edgeLabel, "setStringValue:", id, STR(snapZoneNames[snapUI.selected]));
     rebuildSnapActionPopup();
@@ -363,6 +367,14 @@ static void snapAreaClick(id self, SEL cmd, id sender) {
     }
     if (tag == SnapToggleEnabled) {
         setSnapAreasEnabled(MSG(long, sender, "state") != 0);
+        return;
+    }
+    if (tag == SnapToggleAssist) {
+        snapAreas.assist = MSG(long, sender, "state") != 0;
+        if (!snapAreas.assist)
+            closeSnapAssist();
+        saveSnapAreasPreferences();
+        refreshSnapAreas();
         return;
     } else if (tag == SnapSelectPopup) {
         id chosen = GET(sender, "selectedItem");
@@ -522,6 +534,20 @@ static void showSnapAreas(void) {
     ONE(void, snapUI.toggle, "setAccessibilityLabel:", id, STR("Snap by dragging"));
     ONE(void, fx, "addSubview:", id, snapUI.toggle);
     MSG(void, snapUI.toggle, "release");
+
+    snapUI.assistLabel = panelLabel(fx, STR("Snap Assist"), CGRectMake(18, h - 113, 200, 22), uiInkColor(.92), 14);
+    snapUI.assistToggle = GET(switchCls ? switchCls : CLS("NSButton"), "new");
+    ONE(void, snapUI.assistToggle, "setFrame:", CGRect, CGRectMake(w - 56, h - 114, 38, 22));
+    if (switchCls)
+        ONE(void, snapUI.assistToggle, "setControlSize:", long, 1);
+    else
+        ONE(void, snapUI.assistToggle, "setButtonType:", long, 3);
+    ONE(void, snapUI.assistToggle, "setTag:", long, SnapToggleAssist);
+    ONE(void, snapUI.assistToggle, "setTarget:", id, snapUI.target);
+    ONE(void, snapUI.assistToggle, "setAction:", SEL, sel_registerName("snapAreaClick:"));
+    ONE(void, snapUI.assistToggle, "setAccessibilityLabel:", id, STR("Snap Assist"));
+    ONE(void, fx, "addSubview:", id, snapUI.assistToggle);
+    MSG(void, snapUI.assistToggle, "release");
 
     snapUI.diagram =
         ONE(id, GET((id)viewCls, "alloc"), "initWithFrame:", CGRect, CGRectMake(0, SnapFootH, w, SnapDiagramH));

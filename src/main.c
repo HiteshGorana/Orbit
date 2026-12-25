@@ -22,6 +22,8 @@ static bool useStarter, managementDisabled, snappingEnabled;
 static id preferences;
 static void closeLibrary(void);
 static void closeSnapAreas(void);
+static void closeSnapAssist(void);
+static void handleSnapAssist(SnapEvent event);
 static void closeStashSettings(void);
 static void closeThrowSettings(void);
 static void finishThrow(bool commit);
@@ -155,6 +157,7 @@ static void captureAction(id self, SEL action, id sender) {
     dismissHUD();
     closeLibrary();
     closeSnapAreas();
+    closeSnapAssist();
     closeStashSettings();
     closeThrowSettings();
     finishThrow(false);

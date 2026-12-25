@@ -72,6 +72,13 @@ This exercises the two layout actions and the snapping toggles and panels in a d
 Local fixture. It requires Accessibility and Screen Recording for the layout snapshot and
 light and dark menu captures. The fixture uses temporary preferences and process-local taps.
 
+For Snap Assist, `make -s tiling-test` covers remaining-region math, gaps, occupancy and grid
+navigation. Create **build/snap-assist-review** and run
+`ORBIT_SNAP_ASSIST_BENCH=1 ORBIT_SNAP_ASSIST_CAPTURE="$PWD/build/snap-assist-review" make -s overview-test`
+for toggle persistence, multi-step snapping, keyboard/mouse flows, permission fallback,
+multi-display isolation, 5/10/25/50-window latency/CPU/RSS/AX benchmarks, 50-cycle leak
+checks and light/dark captures.
+
 ## Window Throw checks
 
 `make -s tiling-test` checks the eight sectors and activation distances.

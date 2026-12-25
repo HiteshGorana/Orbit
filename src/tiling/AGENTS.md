@@ -12,6 +12,7 @@ Read this guide for changes to `src/recovery.c` and manager session handling as 
 - `layout/master.h` orders Master windows independently of Scroll. Build temporary splits in `layout/layout_constraints.c` and keep the workspace tree available for Tiling.
 - `layout/tile_drag.h` owns pointer gestures and drop targets. Keep AppKit monitoring and overlay presentation in `src/app/window_controls.h`.
 - `manual_tiling.h` owns independent positioning, configurable snap areas, drag previews, drag-away unsnap and restore frames. Keep snapping-only access on demand and share frame writes with automatic placement. Saved layouts use the same discovery batch and frame writer for one pass. Keep metadata, one-shot triggers and undo state in `src/app/layout_store.h` outside the automatic workspace tree. Gate event callbacks and delayed applies on active Window Snapping.
+- Snap Assist computes remaining regions and adaptive grid layout in `snap_assist.c` and presents the transient overlay, async ScreenCaptureKit thumbnails (bounded memory, icon-only fallback when unauthorized) and keyboard/mouse selection in `src/app/snap_assist.h`. Gate activation on Window Snapping mode and `snapAreas.assist`.
 - Window Throw shares hit testing, restore records and frame writes in `manual_tiling.h`.
   Keep event taps and the picker in `src/app/window_throw.h` and settings in `src/app/throw_settings.h`.
 - Window Stash uses the drag callback in `manual_tiling.h` and the layout parking corner.

@@ -12,6 +12,7 @@ static void finishSession(void) {
         dispatch_sync(history.queue, ^{
                       });
     if (managementDisabled) {
+        closeSnapAssist();
         closeStashSettings();
         closeThrowSettings();
         finishThrow(false);
@@ -33,6 +34,7 @@ static void stop(void) {
     quitting = true;
     forgetLayoutSession();
     closeSnapAreas();
+    closeSnapAssist();
     clearSavedKeys();
     stopClipboard();
     clipClosePanel(false);
@@ -130,6 +132,7 @@ static bool updateSessionHold(unsigned reason, bool held) {
     if (sessionLocked) {
         forgetLayoutSession();
         closeSnapAreas();
+        closeSnapAssist();
         closeStashSettings();
         closeThrowSettings();
         finishThrow(false);
@@ -266,6 +269,7 @@ static void setSnapping(bool enabled) {
         finishThrow(false);
         forgetLayoutSession();
         closeSnapAreas();
+        closeSnapAssist();
     }
     snappingEnabled = enabled;
     updateLayoutDisplays(false);
@@ -458,6 +462,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       (void)note;
       stopCaptureWorker();
       finishThrow(false);
+      closeSnapAssist();
       dismissHUD();
       if (managementDisabled || sessionLocked)
           return;

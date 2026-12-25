@@ -348,6 +348,8 @@ static void switchToStable(id self, SEL action, id sender) {
 #include "app/snap_areas.h"
 static void managerError(const char *title, const char *reason);
 #include "app/window_stash.h"
+#include "tiling/snap_assist.h"
+#include "app/snap_assist.h"
 #include "app/stash_settings.h"
 #include "app/throw_settings.h"
 #include "voice/language_menu.h"

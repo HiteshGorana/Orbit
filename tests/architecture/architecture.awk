@@ -28,7 +28,8 @@ BEGIN {
     module["config"] = "config"
 
     shared["src/app/config_path.h"] = "main config_path"
-    shared["src/orbit.h"] = "main windows config tree recovery onboarding shortcuts layout_constraints"
+    shared["src/orbit.h"] = "main windows config tree recovery onboarding shortcuts layout_constraints snap_assist"
+    shared["src/tiling/snap_assist.h"] = "main snap_assist"
     shared["src/tiling/tree.h"] = "tree windows layout_constraints"
     shared["src/tiling/layout/layout_constraints.h"] = "windows layout_constraints"
     shared["src/config/shortcuts.h"] = "config shortcuts"

@@ -26,6 +26,7 @@ Read the owner's include order before moving a function or adding a forward decl
 | `tiling/windows.c` | Window identity, desktop state, AX interactions and layout execution |
 | `tiling/tree.c` | Tree operations shared with the window manager through `tiling/tree.h` |
 | `tiling/layout/layout_constraints.c` | Minimum sizes, tile geometry and resize spans |
+| `tiling/snap_assist.c` | Snap Assist remaining-region geometry, occupancy checks and adaptive grid layout |
 | `shared/child.c` | Child exit observation, reaping and main-queue completion |
 | `capture_worker.c` | Capture process lifetime and style exchange |
 | `recovery.c` | Manager channel and crash recovery worker |

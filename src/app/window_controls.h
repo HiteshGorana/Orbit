@@ -77,6 +77,9 @@ static void updatePointerMonitor(void) {
     syncSnappingMenu();
     cancelSnapDrag();
     removeSnapEscMonitor();
+    snapAssistNotify = snappingEnabled ? handleSnapAssist : NULL;
+    if (!snappingEnabled)
+        closeSnapAssist();
     stashDrag = snappingEnabled && stashEnabled() ? handleStashDrag : NULL;
     if (stashDrag) {
         stashModifier = stashOption("modifier", optionKey);
@@ -117,6 +120,8 @@ static void stopTileMonitor(void) {
     configureThrow(false);
     cancelSnapDrag();
     removeSnapEscMonitor();
+    closeSnapAssist();
+    snapAssistNotify = NULL;
     snapFeedback = NULL;
     showWindowMap(NULL, 0);
     windowMap.waiting = false;

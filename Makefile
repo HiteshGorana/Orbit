@@ -12,7 +12,7 @@ HEADERS := $(sort $(shell find src -name '*.h'))
 
 # The manager fixtures include main.c and windows.c to substitute macOS callbacks.
 CONFIG_SOURCES := src/config/config.c src/config/shortcuts.c vendor/toml.c
-GEOMETRY_SOURCES := src/tiling/layout/layout_constraints.c src/tiling/tree.c
+GEOMETRY_SOURCES := src/tiling/layout/layout_constraints.c src/tiling/tree.c src/tiling/snap_assist.c
 MODEL_SOURCES := src/shared/child.c $(GEOMETRY_SOURCES) src/recovery.c $(CONFIG_SOURCES)
 MANAGER_TEST_SOURCES := $(filter-out src/main.c src/tiling/windows.c,$(SOURCES)) vendor/toml.c
 # Profiling fixtures compile the tree and recovery code under instrumentation.

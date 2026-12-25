@@ -1,5 +1,6 @@
 // Link only the layout and tree modules. No manager, global configuration or AX mocks.
 #include "tiling/layout/layout_constraints.h"
+#include "tiling/snap_assist.h"
 #include <assert.h>
 
 int main(void) {
@@ -41,6 +42,80 @@ int main(void) {
     assert(root.first == group);
     normalize(&root, true);
     assert(root.first == &left && left.next == &right);
+
+    // Snap Assist region detection across halves, quarters, thirds, two-thirds, custom and gaps.
+    CGRect mon = CGRectMake(0, 25, 1440, 875);
+    SnapAssistGaps noGaps = {0};
+    SnapAssistGaps gaps = {.left = 10, .right = 10, .top = 10, .bottom = 10, .x = 12, .y = 12};
+
+    // Halves without and with gaps.
+    SnapAssistRegions r = snapAssistRegions(SnapActLeftHalf, CGRectMake(0, 25, 720, 875), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(720, 25, 720, 875)));
+    r = snapAssistRegions(SnapActRightHalf, CGRectMake(720, 25, 720, 875), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(0, 25, 720, 875)));
+    r = snapAssistRegions(SnapActTopHalf, CGRectMake(0, 25, 1440, 437), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(0, 462, 1440, 438)));
+    r = snapAssistRegions(SnapActBottomHalf, CGRectMake(0, 462, 1440, 438), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(0, 25, 1440, 437)));
+    r = snapAssistRegions(SnapActLeftHalf, CGRectMake(10, 35, 704, 855), mon, gaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(726, 35, 704, 855)));
+
+    // Oversized background window must NOT mark the right half as occupied.
+    CGRect bgFull[1] = {mon};
+    r = snapAssistRegions(SnapActLeftHalf, CGRectMake(0, 25, 720, 875), mon, noGaps, bgFull, 1);
+    assert(r.count == 1);
+    // A window fitted into the right half marks the layout complete (0 remaining).
+    CGRect occupiedRight[1] = {CGRectMake(720, 25, 720, 875)};
+    r = snapAssistRegions(SnapActLeftHalf, CGRectMake(0, 25, 720, 875), mon, noGaps, occupiedRight, 1);
+    assert(r.count == 0);
+
+    // Quarters: 3 remaining, or fewer when some are already occupied.
+    r = snapAssistRegions(SnapActTopLeft, CGRectMake(0, 25, 720, 437), mon, noGaps, NULL, 0);
+    assert(r.count == 3);
+    CGRect occupiedTR[1] = {CGRectMake(720, 25, 720, 437)};
+    r = snapAssistRegions(SnapActTopLeft, CGRectMake(0, 25, 720, 437), mon, noGaps, occupiedTR, 1);
+    assert(r.count == 2);
+
+    // Thirds and two-thirds.
+    r = snapAssistRegions(SnapActLeftThird, CGRectMake(0, 25, 480, 875), mon, noGaps, NULL, 0);
+    assert(r.count == 2 && r.rects[0].origin.x == 480 && r.rects[1].origin.x == 960);
+    r = snapAssistRegions(SnapActLeftTwoThirds, CGRectMake(0, 25, 960, 875), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(960, 25, 480, 875)));
+    r = snapAssistRegions(SnapActRightTwoThirds, CGRectMake(480, 25, 960, 875), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(0, 25, 480, 875)));
+
+    // Custom snap regions (full-height 40% left, corner 60%x50%).
+    r = snapAssistRegions(SnapActCustom, CGRectMake(0, 25, 576, 875), mon, noGaps, NULL, 0);
+    assert(r.count == 1 && CGRectEqualToRect(r.rects[0], CGRectMake(576, 25, 864, 875)));
+    r = snapAssistRegions(SnapActCustom, CGRectMake(0, 25, 864, 437), mon, noGaps, NULL, 0);
+    assert(r.count == 2);
+
+    // Maximized, center, and none are skipped.
+    assert(snapAssistRegions(SnapActMaximize, mon, mon, noGaps, NULL, 0).count == 0);
+    assert(snapAssistRegions(SnapActCenter, CGRectMake(200, 120, 1000, 650), mon, noGaps, NULL, 0).count == 0);
+    assert(snapAssistRegions(SnapActCustom, CGRectMake(10, 30, 1420, 865), mon, noGaps, NULL, 0).count == 0);
+
+    // Adaptive grid, vertical/horizontal stacking, aspect fit, and keyboard navigation.
+    SnapAssistGrid gTall2 = snapAssistGridLayout(CGRectMake(0, 0, 720, 875), 2);
+    assert(gTall2.cols == 1 && gTall2.visibleRows == 2);
+    SnapAssistGrid gWide2 = snapAssistGridLayout(CGRectMake(0, 0, 1440, 438), 2);
+    assert(gWide2.cols == 2 && gWide2.visibleRows == 1);
+    SnapAssistGrid g = snapAssistGridLayout(CGRectMake(0, 0, 720, 875), 4);
+    assert(g.cols == 2 && g.visibleRows == 2 && g.totalRows == 2);
+    SnapAssistGrid g6 = snapAssistGridLayout(CGRectMake(0, 0, 720, 875), 6);
+    assert(g6.cols == 2 && g6.visibleRows == 3 && g6.totalRows == 3);
+    SnapAssistGrid g9 = snapAssistGridLayout(CGRectMake(0, 0, 720, 875), 9);
+    assert(g9.cols == 3 && g9.visibleRows == 3 && g9.totalRows == 3);
+    CGRect c0 = snapAssistCardRect(g, 0, 0), c3 = snapAssistCardRect(g, 3, 0);
+    assert(!CGRectIsEmpty(c0) && !CGRectIsEmpty(c3) && c0.origin.y > c3.origin.y);
+    CGRect fit = snapAssistAspectFit(CGRectMake(0, 0, 200, 200), CGSizeMake(400, 200));
+    assert(fit.size.width == 200 && fit.size.height == 100 && fit.origin.y == 50);
+    assert(snapAssistMoveSelection(0, 4, 2, 1, 0) == 1);
+    assert(snapAssistMoveSelection(0, 4, 2, -1, 0) == 3);
+    assert(snapAssistMoveSelection(0, 4, 2, 0, 1) == 2);
+    assert(snapAssistMoveSelection(0, 4, 2, 0, -1) == 2);
+    assert(snapActionFromManual(ManualLeft) == SnapActLeftHalf && snapActionFromManual(ManualRestore) == SnapActNone);
+
     puts("Isolated layout geometry and normalization passed");
     return 0;
 }

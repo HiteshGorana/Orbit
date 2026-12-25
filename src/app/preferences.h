@@ -11,6 +11,8 @@ static void loadSnapAreasPreferences(void) {
         snapAreas.haptics = integerField(saved, "haptics") != 0;
     if (field(saved, "animate"))
         snapAreas.animate = integerField(saved, "animate") != 0;
+    if (field(saved, "assist"))
+        snapAreas.assist = integerField(saved, "assist") != 0;
     long dist = integerField(saved, "distance");
     if (dist == 6 || dist == 12 || dist == 24)
         snapAreas.distance = (int)dist;
@@ -37,6 +39,7 @@ static void saveSnapAreasPreferences(void) {
     put(dict, "enabled", num(snapAreas.enabled));
     put(dict, "haptics", num(snapAreas.haptics));
     put(dict, "animate", num(snapAreas.animate));
+    put(dict, "assist", num(snapAreas.assist));
     put(dict, "distance", num(snapAreas.distance));
     put(dict, "modifier", num(snapAreas.modifier));
     id acts = GET(CLS("NSMutableArray"), "array");

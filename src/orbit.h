@@ -99,14 +99,21 @@ typedef enum {
     SnapActCount
 } SnapAction;
 typedef struct {
-    bool enabled, haptics, animate;
+    bool enabled, haptics, animate, assist;
     int distance;
     unsigned modifier;
     uint8_t actions[SnapZoneCount];
     CGRect custom[SnapZoneCount];
 } SnapAreasConfig;
+typedef struct {
+    CGWindowID wid;
+    CGRect target;
+    CGRect display;
+    SnapAction action;
+} SnapEvent;
 extern SnapAreasConfig snapAreas;
 extern void (*snapFeedback)(bool show, bool haptic);
+extern void (*snapAssistNotify)(SnapEvent event);
 void snapAreasDefaults(SnapAreasConfig *out);
 CGRect snapActionRatio(SnapAction action, CGRect custom);
 CGRect snapActionFrame(SnapAction action, CGRect actual, CGRect screen, CGRect custom);
@@ -117,7 +124,8 @@ int displayForFrame(CGRect actual, const CGRect *list, int count);
 CGRect manualTarget(ManualAction action, CGRect r, CGRect screen);
 int throwDirection(CGPoint delta, double threshold, bool secondary);
 AXUIElementRef copyThrowWindow(CGPoint point, CGRect *actual, CGRect *previous, pid_t *pid);
-bool applyThrow(AXUIElementRef ax, CGRect target, bool restore);
+bool applyThrow(AXUIElementRef ax, CGRect target, bool restore, SnapAction assistAction, CGRect display);
+bool snapWindowToRect(AXUIElementRef ax, CGRect target, CGRect display);
 bool manualTile(ManualAction action);
 CGPoint parkingCorner(const CGRect *list, int count);
 AXUIElementRef copyFocusedWindow(void);

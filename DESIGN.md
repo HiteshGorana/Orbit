@@ -234,13 +234,27 @@ blue selection highlight (`orbitPanelBlue(.26)`), inline 182 point Space preview
 
 ## Snap Areas
 
-[Snap Areas](src/app/snap_areas.h) reuses `makeOrbitSurface` at 360 × 336 points with
+[Snap Areas](src/app/snap_areas.h) reuses `makeOrbitSurface` at 360 × 368 points with
 a 46 point header (18 point purple Orbit mark, 15 point title, ellipsis menu and close
-button), a 46 point toggle row with a small native `NSSwitch`, a 190 point interactive
+button), a 78 point toggle area with small native `NSSwitch` controls for Snap by
+dragging and Snap Assist (disabled by default), a 190 point interactive
 screen diagram (268 × 146 rounded frame, translucent blue preview of the selected
 zone and eight 38 × 28 edge/corner pills with dynamic layout glyphs) and a 54 point
 bottom row showing the selected edge name and a right-aligned native borderless
 dropdown. Advanced drag options and Reset to Defaults live inside the ellipsis menu.
+
+### Snap Assist
+
+[Snap Assist](src/app/snap_assist.h) reuses `makeOrbitSurface` (`UIPopover` glass,
+radius 14, `uiReveal` at 0.12 s) filling the remaining available snapping region.
+The 46 point header shows the 18 point Orbit mark, a 1 × 18 ink .14 vertical divider,
+“Choose a window” (14.5 / .15) and the close button above an ink .07 hairline.
+An adaptive grid maximizes preview area (vertical stacking for two windows in tall
+regions, horizontal in wide regions, scrolling when needed) with aspect-preserved
+thumbnails (radius 10, subtle blue `controlAccentColor` selection outline) and
+centered native 16 × 16 app icons and window titles below. When Screen Recording
+access is unavailable, cards fall back to centered native app icons. The 38 point
+footer below an ink .07 hairline shows `↩ Select`, `Space Preview` and `Esc Skip`.
 
 ## Screenshot Toolbar
 

@@ -85,6 +85,7 @@ static const SnapAreasConfig defaultSnapAreas = {
     .enabled = true,
     .haptics = true,
     .animate = true,
+    .assist = false,
     .distance = 12,
     .modifier = 0,
     .actions = {SnapActTopLeft, SnapActMaximize, SnapActTopRight, SnapActLeftHalf, SnapActRightHalf, SnapActBottomLeft,
@@ -102,6 +103,7 @@ SnapAreasConfig snapAreas = {
     .enabled = true,
     .haptics = true,
     .animate = true,
+    .assist = false,
     .distance = 12,
     .modifier = 0,
     .actions = {SnapActTopLeft, SnapActMaximize, SnapActTopRight, SnapActLeftHalf, SnapActRightHalf, SnapActBottomLeft,
@@ -116,6 +118,7 @@ SnapAreasConfig snapAreas = {
                {{.5, .5}, {.5, .5}}},
 };
 void (*snapFeedback)(bool show, bool haptic);
+void (*snapAssistNotify)(SnapEvent event);
 
 void snapAreasDefaults(SnapAreasConfig *out) {
     if (out)
@@ -281,13 +284,15 @@ static bool applyManualTarget(Window *w, CGRect target, CGRect actual, CGRect be
 }
 
 static bool positionManually(Window *w, ManualAction action, CGRect actual, CGRect display, CGRect before,
-                             CGRect *applied) {
+                             CGRect *applied, CGRect *usedDisplay) {
     CGRect list[SPACES];
     int count = screens(list);
     int best = displayForFrame(CGRectIsEmpty(display) ? actual : display, list, count);
     if (best < 0)
         return false;
     CGRect screen = list[best], target;
+    if (usedDisplay)
+        *usedDisplay = screen;
     if (w->clampedHeight == screen.size.height && w->clampedY == screen.origin.y)
         screen.size.height--;
     if (action == ManualRestore) {
@@ -300,14 +305,45 @@ static bool positionManually(Window *w, ManualAction action, CGRect actual, CGRe
         if (count < 2)
             return false;
         int next = (best + (action == ManualNextDisplay ? 1 : count - 1)) % count;
+        if (usedDisplay)
+            *usedDisplay = list[next];
         target = displayTarget(actual, screen, list[next]);
     } else
         target = manualTarget(action, actual, screen);
     return applyManualTarget(w, target, actual, before, action == ManualRestore, applied);
 }
 
-static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explicitTarget, CGRect display,
-                           CGRect before) {
+static SnapAction manualToSnapAction(ManualAction action) {
+    switch (action) {
+    case ManualLeft:
+        return SnapActLeftHalf;
+    case ManualRight:
+        return SnapActRightHalf;
+    case ManualTop:
+        return SnapActTopHalf;
+    case ManualBottom:
+        return SnapActBottomHalf;
+    case ManualTopLeft:
+        return SnapActTopLeft;
+    case ManualTopRight:
+        return SnapActTopRight;
+    case ManualBottomLeft:
+        return SnapActBottomLeft;
+    case ManualBottomRight:
+        return SnapActBottomRight;
+    case ManualLeftThird:
+        return SnapActLeftThird;
+    case ManualMiddleThird:
+        return SnapActCenterThird;
+    case ManualRightThird:
+        return SnapActRightThird;
+    default:
+        return SnapActNone;
+    }
+}
+
+static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explicitTarget, CGRect display, CGRect before,
+                           SnapAction assistAction, bool allowMinimized) {
     if (!ax || (CGRectIsEmpty(explicitTarget) && (unsigned)action >= ManualCount))
         return false;
     Window local = {.ax = ax};
@@ -317,7 +353,8 @@ static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explic
     SnapRecord *record = NULL;
     uint64_t started = 0;
     if (i >= 0) {
-        if (w->desktop != activeDesktop || w->ws != current || w->hidden || w->minimized || w->full)
+        if (w->desktop != activeDesktop || w->ws != current || w->hidden || (w->minimized && !allowMinimized) ||
+            w->full)
             return false;
         CFTypeRef full = NULL;
         AXError error = AXUIElementCopyAttributeValue(ax, CFSTR("AXFullScreen"), &full);
@@ -327,8 +364,8 @@ static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explic
         if (skip || !frame(ax, &actual))
             return false;
     } else {
-        if (!discover(ax, &actual, &w->minimized) || w->minimized || AXUIElementGetPid(ax, &w->pid) ||
-            w->pid == getpid() || _AXUIElementGetWindow(ax, &w->id) || !w->id)
+        if (!discover(ax, &actual, &w->minimized) || (w->minimized && !allowMinimized) ||
+            AXUIElementGetPid(ax, &w->pid) || w->pid == getpid() || _AXUIElementGetWindow(ax, &w->id) || !w->id)
             return false;
         started = processStart(w->pid);
         for (unsigned k = 0; k < snapCount; k++)
@@ -344,9 +381,22 @@ static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explic
         return false;
     if (i < 0)
         w->application = AXUIElementCreateApplication(w->pid);
-    CGRect applied = CGRectZero;
-    bool placed = CGRectIsEmpty(explicitTarget) ? positionManually(w, action, actual, display, before, &applied)
-                                                : applyManualTarget(w, explicitTarget, actual, before, false, &applied);
+    CGRect applied = CGRectZero, usedDisplay = display;
+    bool placed = CGRectIsEmpty(explicitTarget)
+                      ? positionManually(w, action, actual, display, before, &applied, &usedDisplay)
+                      : applyManualTarget(w, explicitTarget, actual, before, false, &applied);
+    if (placed && !CGRectIsEmpty(explicitTarget) && !CGRectIsEmpty(usedDisplay) &&
+        !CGSizeEqualToSize(actual.size, applied.size) &&
+        (applied.origin.x > usedDisplay.origin.x || applied.origin.y > usedDisplay.origin.y)) {
+        CGRect after;
+        if (frame(ax, &after) && (after.size.width > applied.size.width || after.size.height > applied.size.height)) {
+            CGPoint pt = applied.origin;
+            pt.x = fmax(usedDisplay.origin.x, fmin(pt.x, CGRectGetMaxX(usedDisplay) - after.size.width));
+            pt.y = fmax(usedDisplay.origin.y, fmin(pt.y, CGRectGetMaxY(usedDisplay) - after.size.height));
+            if (!CGPointEqualToPoint(pt, after.origin))
+                position(w, pt);
+        }
+    }
     if (i < 0) {
         if (w->application)
             CFRelease(w->application);
@@ -362,11 +412,19 @@ static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explic
         w->checkFrame = false;
         refreshFocusBorder();
     }
+    if (placed && assistAction != SnapActNone && snapAssistNotify && !CGRectIsEmpty(usedDisplay))
+        snapAssistNotify((SnapEvent){w->id, applied, usedDisplay, assistAction});
     return placed;
 }
 
 static bool snapWindow(AXUIElementRef ax, ManualAction action, CGRect display, CGRect before) {
-    return snapWindowCore(ax, action, CGRectZero, display, before);
+    return snapWindowCore(ax, action, CGRectZero, display, before, manualToSnapAction(action), false);
+}
+
+bool snapWindowToRect(AXUIElementRef ax, CGRect target, CGRect display) {
+    if (CGRectIsEmpty(target))
+        return false;
+    return snapWindowCore(ax, ManualCount, target, display, CGRectZero, SnapActNone, true);
 }
 
 bool manualTile(ManualAction action) {
@@ -483,11 +541,11 @@ AXUIElementRef copyThrowWindow(CGPoint point, CGRect *actual, CGRect *previous, 
     return ax;
 }
 
-bool applyThrow(AXUIElementRef ax, CGRect target, bool restore) {
+bool applyThrow(AXUIElementRef ax, CGRect target, bool restore, SnapAction assistAction, CGRect display) {
     if (CGRectIsEmpty(target))
         return false;
-    return snapWindowCore(ax, restore ? ManualRestore : ManualCount, restore ? CGRectZero : target, CGRectZero,
-                          CGRectZero);
+    return snapWindowCore(ax, restore ? ManualRestore : ManualCount, restore ? CGRectZero : target, display, CGRectZero,
+                          restore ? SnapActNone : assistAction, false);
 }
 
 int throwDirection(CGPoint delta, double threshold, bool secondary) {
@@ -613,9 +671,9 @@ bool snapPointerWithMods(CGEventType type, CGPoint point, unsigned mods) {
                 SnapZone zone = snapZoneAt(point, display, snapAreas.distance);
                 if (zone < SnapZoneCount && snapAreas.actions[zone] != SnapActNone) {
                     CGRect area = visibleAreaForDisplay(display);
-                    CGRect target = snapActionFrame((SnapAction)snapAreas.actions[zone], snapDrag.frame, area,
-                                                    snapAreas.custom[zone]);
-                    placed = snapWindowCore(snapDrag.ax, ManualCount, target, display, snapDrag.frame);
+                    SnapAction act = (SnapAction)snapAreas.actions[zone];
+                    CGRect target = snapActionFrame(act, snapDrag.frame, area, snapAreas.custom[zone]);
+                    placed = snapWindowCore(snapDrag.ax, ManualCount, target, area, snapDrag.frame, act, false);
                 }
             }
         }

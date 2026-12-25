@@ -1199,6 +1199,308 @@ static void testSnappingMenu(id root) {
     closeStashSettings();
 }
 
+#include <mach/mach.h>
+#include <sys/resource.h>
+
+static struct {
+    int count;
+    int placedCalls;
+    CGWindowID lastWid;
+    CGRect lastTarget;
+    CGRect lastDisplay;
+    bool captureAllowed;
+    bool placeSucceeds;
+} fakeAssist;
+
+static CGImageRef makeSyntheticWindowThumb(int index) {
+    // Mix landscape (16:10) and portrait (3:4) windows to verify aspect-ratio preservation.
+    bool portrait = (index % 5 == 1);
+    int w = portrait ? 240 : 480, h = portrait ? 320 : 300;
+    CGColorSpaceRef space = CGColorSpaceCreateDeviceRGB();
+    CGContextRef ctx =
+        CGBitmapContextCreate(NULL, (size_t)w, (size_t)h, 8, (size_t)w * 4, space, kCGImageAlphaPremultipliedLast);
+    CGColorSpaceRelease(space);
+    static const CGFloat bg[][3] = {
+        {0.97, 0.98, 0.99}, // Chrome-like light page
+        {0.11, 0.12, 0.15}, // Terminal-like dark shell
+        {0.25, 0.10, 0.27}, // Slack-like sidebar + chat
+        {0.14, 0.18, 0.24}, // Code editor
+    };
+    const CGFloat *c = bg[index % 4];
+    CGContextSetRGBFillColor(ctx, c[0], c[1], c[2], 1.);
+    CGContextFillRect(ctx, CGRectMake(0, 0, w, h));
+    // Window title bar
+    CGContextSetRGBFillColor(ctx, index % 4 == 0 ? 0.90 : 0.18, index % 4 == 0 ? 0.91 : 0.19,
+                             index % 4 == 0 ? 0.93 : 0.22, 1.);
+    CGContextFillRect(ctx, CGRectMake(0, h - 28, w, 28));
+    // Traffic light dots
+    CGContextSetRGBFillColor(ctx, 1., 0.37, 0.34, 1.);
+    CGContextFillEllipseInRect(ctx, CGRectMake(12, h - 19, 10, 10));
+    CGContextSetRGBFillColor(ctx, 1., 0.74, 0.18, 1.);
+    CGContextFillEllipseInRect(ctx, CGRectMake(28, h - 19, 10, 10));
+    CGContextSetRGBFillColor(ctx, 0.15, 0.79, 0.25, 1.);
+    CGContextFillEllipseInRect(ctx, CGRectMake(44, h - 19, 10, 10));
+    // Content blocks
+    if (index % 4 == 2) {
+        CGContextSetRGBFillColor(ctx, 0.97, 0.97, 0.98, 1.);
+        CGContextFillRect(ctx, CGRectMake(120, 0, w - 120, h - 28));
+        CGContextSetRGBFillColor(ctx, 0.85, 0.86, 0.90, 1.);
+        for (int r = 0; r < 5; r++)
+            CGContextFillRect(ctx, CGRectMake(140, h - 70 - r * 38, 220 + (r % 2) * 80, 16));
+    } else {
+        CGContextSetRGBFillColor(ctx, index % 4 == 0 ? 0.82 : 0.30, index % 4 == 0 ? 0.84 : 0.34,
+                                 index % 4 == 0 ? 0.88 : 0.42, 1.);
+        for (int r = 0; r < 6; r++)
+            CGContextFillRect(ctx, CGRectMake(24, h - 64 - r * 34, 180 + (r % 3) * 75, 12));
+    }
+    CGImageRef img = CGBitmapContextCreateImage(ctx);
+    CGContextRelease(ctx);
+    return img;
+}
+
+static bool fakeAssistCaptureAllowed(void) { return fakeAssist.captureAllowed; }
+
+static bool fakeAssistPlace(CGWindowID wid, pid_t pid, CGRect target, CGRect display) {
+    (void)pid;
+    fakeAssist.placedCalls++;
+    fakeAssist.lastWid = wid;
+    fakeAssist.lastTarget = target;
+    fakeAssist.lastDisplay = display;
+    return fakeAssist.placeSucceeds;
+}
+
+static int fakeAssistDiscover(SnapAssistCandidate *out, int cap, const CGWindowID *placed, int placedCount,
+                              CGRect *existing, int *existingCount, int maxExisting, CGRect display) {
+    (void)existing;
+    (void)maxExisting;
+    if (existingCount)
+        *existingCount = 0;
+    static const char *const titles[] = {"Google Chrome", "Terminal", "Slack", "Notes", "Finder", "Calendar"};
+    id icon = indicatorImageAtSize(48.);
+    int nOut = 0;
+    for (int i = 0; i < fakeAssist.count && nOut < cap; i++) {
+        CGWindowID wid = (CGWindowID)(9000 + i);
+        bool skip = false;
+        for (int p = 0; p < placedCount; p++)
+            if (placed[p] == wid)
+                skip = true;
+        if (skip)
+            continue;
+        SnapAssistCandidate *c = &out[nOut++];
+        memset(c, 0, sizeof *c);
+        c->wid = wid;
+        c->pid = (pid_t)(40000 + i);
+        c->bounds = CGRectMake(display.origin.x + 80 + (i % 4) * 30, display.origin.y + 60, 960, 600);
+        c->minimized = (i == 3);
+        if (i < 6)
+            strlcpy(c->title, titles[i], sizeof c->title);
+        else
+            snprintf(c->title, sizeof c->title, "Window %d", i + 1);
+        strlcpy(c->appName, c->title, sizeof c->appName);
+        if (icon)
+            c->icon = MSG(id, icon, "retain");
+    }
+    return nOut;
+}
+
+static double currentRssMB(void) {
+    struct mach_task_basic_info info;
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    if (task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) != KERN_SUCCESS)
+        return 0.;
+    return (double)info.resident_size / (1024. * 1024.);
+}
+
+static int cmpDouble(const void *a, const void *b) {
+    double da = *(const double *)a, db = *(const double *)b;
+    return da < db ? -1 : da > db ? 1 : 0;
+}
+
+static void testSnapAssist(void) {
+    // Default off under Snap Areas, persists and resets cleanly.
+    snapAreasDefaults(&snapAreas);
+    assert(!snapAreas.assist);
+    showSnapAreas();
+    assert(snapUI.assistToggle && !MSG(long, snapUI.assistToggle, "state"));
+    ONE(void, snapUI.assistToggle, "setState:", long, 1);
+    snapAreaClick(NULL, NULL, snapUI.assistToggle);
+    assert(snapAreas.assist);
+    snapAreasDefaults(&snapAreas);
+    loadSnapAreasPreferences();
+    assert(snapAreas.assist);
+    const char *capDir = getenv("ORBIT_SNAP_ASSIST_CAPTURE");
+    if (capDir && *capDir) {
+        capturePanelView(snapUI.chrome.panel, "snap_areas", true, capDir);
+        capturePanelView(snapUI.chrome.panel, "snap_areas", false, capDir);
+    }
+    closeSnapAreas();
+
+    // Wire deterministic test hooks (no real AX or ScreenCaptureKit side effects).
+    assistCaptureAllowedHook = fakeAssistCaptureAllowed;
+    assistPlaceWindowHook = fakeAssistPlace;
+    assistDiscoverHook = fakeAssistDiscover;
+    memset(&fakeAssist, 0, sizeof fakeAssist);
+    fakeAssist.count = 4;
+    fakeAssist.captureAllowed = false;
+    fakeAssist.placeSucceeds = true;
+
+    CGRect screen = CGRectMake(0, 25, 1440, 875);
+    CGRect leftHalf = CGRectMake(0, 25, 720, 875);
+    CGRect rightHalf = CGRectMake(720, 25, 720, 875);
+
+    // Must NOT open when Window Snapping mode is off.
+    bool savedSnapping = snappingEnabled;
+    snappingEnabled = false;
+    handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+    assert(!assist.chrome.panel);
+    snappingEnabled = true;
+
+    // Must NOT open for maximized windows.
+    handleSnapAssist((SnapEvent){1001, screen, screen, SnapActMaximize});
+    assert(!assist.chrome.panel);
+
+    // Open in right half with permission unavailable -> icon-only fallback (0 thumbs).
+    handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+    assert(assist.chrome.panel && assist.count == 4 && assist.selected == 0 && assist.activeThumbs == 0);
+    assert(CGRectEqualToRect(assist.regions.rects[0], rightHalf));
+
+    if (capDir && *capDir) {
+        capturePanelView(assist.chrome.panel, "snap_assist_fallback", true, capDir);
+        static const int counts[] = {1, 2, 3, 4, 6, 9};
+        for (int ci = 0; ci < 6; ci++) {
+            closeSnapAssist();
+            fakeAssist.count = counts[ci];
+            handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+            assert(assist.chrome.panel && assist.count == counts[ci]);
+            for (int i = 0; i < assist.count; i++) {
+                assist.candidates[i].thumb = makeSyntheticWindowThumb(i);
+                assist.activeThumbs++;
+            }
+            ONE(void, assist.gridView, "setNeedsDisplay:", BOOL, YES);
+            char name[64];
+            snprintf(name, sizeof name, "snap_assist_%d", counts[ci]);
+            capturePanelView(assist.chrome.panel, name, true, capDir);
+            capturePanelView(assist.chrome.panel, name, false, capDir);
+        }
+        // Also capture 2 windows in a wide bottom-half region (horizontal arrangement).
+        closeSnapAssist();
+        fakeAssist.count = 2;
+        handleSnapAssist((SnapEvent){1001, CGRectMake(0, 25, 1440, 437), screen, SnapActTopHalf});
+        for (int i = 0; i < assist.count; i++) {
+            assist.candidates[i].thumb = makeSyntheticWindowThumb(i);
+            assist.activeThumbs++;
+        }
+        ONE(void, assist.gridView, "setNeedsDisplay:", BOOL, YES);
+        capturePanelView(assist.chrome.panel, "snap_assist_2_wide", true, capDir);
+        capturePanelView(assist.chrome.panel, "snap_assist_2_wide", false, capDir);
+
+        // Restore 4-window half state for the remaining assertions.
+        closeSnapAssist();
+        fakeAssist.count = 4;
+        handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+        for (int i = 0; i < assist.count; i++) {
+            assist.candidates[i].thumb = makeSyntheticWindowThumb(i);
+            assist.activeThumbs++;
+        }
+        ONE(void, assist.gridView, "setNeedsDisplay:", BOOL, YES);
+        assert(snapAssistKey(kVK_Space, 0) && assist.previewMode);
+        capturePanelView(assist.chrome.panel, "snap_assist_preview", true, capDir);
+        assert(snapAssistKey(kVK_Space, 0) && !assist.previewMode);
+    }
+
+    // Keyboard navigation: Right, Down, Tab, Shift-Tab, Space preview + Esc exits preview first.
+    assert(snapAssistKey(kVK_RightArrow, 0) && assist.selected == 1);
+    assert(snapAssistKey(kVK_DownArrow, 0) && assist.selected == 3);
+    assert(snapAssistKey(kVK_Tab, 0) && assist.selected == 0);
+    assert(snapAssistKey(kVK_Tab, 1UL << 17) && assist.selected == 3);
+    assert(snapAssistKey(kVK_Space, 0) && assist.previewMode);
+    assert(snapAssistKey(kVK_Escape, 0) && !assist.previewMode && assist.chrome.panel);
+    // Second Escape dismisses without undoing existing snaps.
+    assert(snapAssistKey(kVK_Escape, 0) && !assist.chrome.panel && fakeAssist.placedCalls == 0);
+
+    // Direct 1-9 key selection snaps immediately (including minimized windows).
+    handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+    assert(assist.chrome.panel && assist.candidates[3].minimized);
+    assert(snapAssistKey(kVK_ANSI_4, 0));
+    assert(!assist.chrome.panel && fakeAssist.placedCalls == 1 && fakeAssist.lastWid == 9003 &&
+           CGRectEqualToRect(fakeAssist.lastTarget, rightHalf));
+
+    // Multi-step continuation for quarters: 3 remaining slots filled in sequence.
+    fakeAssist.placedCalls = 0;
+    CGRect topLeft = CGRectMake(0, 25, 720, 437);
+    handleSnapAssist((SnapEvent){1001, topLeft, screen, SnapActTopLeft});
+    assert(assist.chrome.panel && assist.regions.count == 3 && assist.regionIdx == 0);
+    assert(snapAssistKey(kVK_Return, 0)); // fills TR
+    assert(assist.chrome.panel && assist.regionIdx == 1 && assist.count == 3);
+    assert(snapAssistKey(kVK_Return, 0)); // fills BL
+    assert(assist.chrome.panel && assist.regionIdx == 2 && assist.count == 2);
+    assert(snapAssistKey(kVK_Return, 0)); // fills BR -> closes cleanly
+    assert(!assist.chrome.panel && fakeAssist.placedCalls == 3);
+
+    // Multi-display: secondary display left half -> overlay exclusively on secondary display right half.
+    CGRect secondDisplay = CGRectMake(1440, 0, 1920, 1080);
+    handleSnapAssist((SnapEvent){2001, CGRectMake(1440, 0, 960, 1080), secondDisplay, SnapActLeftHalf});
+    assert(assist.chrome.panel && CGRectEqualToRect(assist.regions.rects[0], CGRectMake(2400, 0, 960, 1080)));
+    closeSnapAssist();
+    assert(!assist.chrome.panel && assist.count == 0 && assist.activeThumbs == 0);
+
+    // Optional benchmark & leak verification (5, 10, 25, 50 windows + 50 open/dismiss cycles).
+    if (getenv("ORBIT_SNAP_ASSIST_BENCH")) {
+        static const int scales[] = {5, 10, 25, 50};
+        puts("Snap Assist benchmark (open latency, CPU, RSS delta, AX calls):");
+        for (int s = 0; s < 4; s++) {
+            fakeAssist.count = scales[s];
+            double times[20];
+            struct rusage r0, r1;
+            getrusage(RUSAGE_SELF, &r0);
+            double rss0 = currentRssMB();
+            for (int it = 0; it < 20; it++) {
+                uint64_t t0 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+                handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+                uint64_t t1 = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+                times[it] = (double)(t1 - t0) / 1e6;
+                closeSnapAssist();
+            }
+            getrusage(RUSAGE_SELF, &r1);
+            double rss1 = currentRssMB();
+            qsort(times, 20, sizeof(double), cmpDouble);
+            double cpuMs =
+                ((r1.ru_utime.tv_sec - r0.ru_utime.tv_sec) + (r1.ru_stime.tv_sec - r0.ru_stime.tv_sec)) * 1000. +
+                ((r1.ru_utime.tv_usec - r0.ru_utime.tv_usec) + (r1.ru_stime.tv_usec - r0.ru_stime.tv_usec)) / 1000.;
+            printf("  windows=%2d  p50=%.2fms  p95=%.2fms  max=%.2fms  cpu=%.2fms  rss_delta=%+.2fMB  ax_calls=0\n",
+                   scales[s], times[10], times[18], times[19], cpuMs, rss1 - rss0);
+        }
+        // Leak check: 50 repeated open + thumbnail + navigate + dismiss cycles.
+        fakeAssist.count = 16;
+        double rssBefore = currentRssMB();
+        for (int cycle = 0; cycle < 50; cycle++) {
+            id cyclePool = GET(CLS("NSAutoreleasePool"), "new");
+            handleSnapAssist((SnapEvent){1001, leftHalf, screen, SnapActLeftHalf});
+            for (int i = 0; i < assist.count && i < 8; i++) {
+                assist.candidates[i].thumb = makeSyntheticWindowThumb(i);
+                assist.activeThumbs++;
+            }
+            snapAssistKey(kVK_RightArrow, 0);
+            snapAssistKey(kVK_Space, 0);
+            snapAssistKey(kVK_Escape, 0);
+            snapAssistKey(kVK_Escape, 0);
+            assert(!assist.chrome.panel && assist.count == 0 && assist.activeThumbs == 0 && !assist.localMonitor &&
+                   !assist.globalMonitor);
+            MSG(void, cyclePool, "drain");
+        }
+        double rssAfter = currentRssMB();
+        printf("  leak_check(50 cycles): activeThumbs=%d panel=%p rss_before=%.2fMB rss_after=%.2fMB delta=%+.2fMB\n",
+               assist.activeThumbs, (void *)assist.chrome.panel, rssBefore, rssAfter, rssAfter - rssBefore);
+    }
+
+    assistCaptureAllowedHook = NULL;
+    assistPlaceWindowHook = NULL;
+    assistDiscoverHook = NULL;
+    snappingEnabled = savedSnapping;
+    snapAreasDefaults(&snapAreas);
+    saveSnapAreasPreferences();
+}
+
 static void testSnapAreas(void) {
     assert(snapAreasEntry && !MSG(BOOL, snappingGroup, "isHidden"));
     snapAreasDefaults(&snapAreas);
@@ -1538,6 +1840,7 @@ int main(void) {
     testSnappingMenu(entries);
     testLibrary();
     testSnapAreas();
+    testSnapAssist();
     assert(throwEntry && !MSG(BOOL, throwEntry, "isHidden"));
     openThrowSettings(GET(throwEntry, "target"), NULL, NULL);
     assert(throwUI.surface.panel && !throwOptions[ThrowEnabled] && !throwIdleTap);
