@@ -383,7 +383,6 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("openLayouts:"), (IMP)openLayouts, "v@:@");
     class_addMethod(cls, sel_registerName("openSnapAreas:"), (IMP)openSnapAreas, "v@:@");
     class_addMethod(cls, sel_registerName("toggleManagement:"), (IMP)toggleManagement, "v@:@");
-    class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("tasks:"), (IMP)taskOpen, "v@:@");
     class_addMethod(cls, sel_registerName("selectionTask:"), (IMP)saveSelectionAction, "v@:@");
     class_addMethod(cls, sel_registerName("scratchpad:"), (IMP)scratchpadAction, "v@:@");
@@ -416,6 +415,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("applicationShouldHandleReopen:hasVisibleWindows:"), (IMP)reopenOrbit,
                     __OBJC_BOOL_IS_BOOL ? "B@:@B" : "c@:@c");
 #ifdef ORBIT_LOCAL
+    class_addMethod(cls, sel_registerName("welcome:"), (IMP)welcomeAction, "v@:@");
     class_addMethod(cls, sel_registerName("switchToStable:"), (IMP)switchToStable, "v@:@");
 #endif
 #ifdef ORBIT_LOCAL
@@ -533,16 +533,13 @@ static void menu(void) {
 #ifdef ORBIT_LOCAL
     id info = GET(GET(CLS("NSBundle"), "mainBundle"), "infoDictionary");
     developerMenu(menu, target, ONE(id, info, "objectForKey:", id, STR("OrbitRevision")));
-#else
+#elif defined(ORBIT_RELEASE)
     ONE(void, options, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
-    menuEntry(options, target, "Welcome to " ORBIT_NAME "…", "welcome:");
-#ifdef ORBIT_RELEASE
     addUpdates(options);
     id version = ONE(id, GET(CLS("NSBundle"), "mainBundle"), "objectForInfoDictionaryKey:", id,
                      STR("CFBundleShortVersionString"));
     if (version)
         ONE(void, menuEntry(options, NULL, MSG(const char *, version, "UTF8String"), NULL), "setEnabled:", BOOL, NO);
-#endif
 #endif
     MSG(void, options, "release");
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));

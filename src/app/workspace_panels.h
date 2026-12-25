@@ -22,12 +22,7 @@ void indicator(const char *s) {
     ONE(void, button, "setAccessibilityLabel:", id, STR(managementDisabled ? ORBIT_NAME : s));
     if (managementDisabled) {
         last[0] = 0;
-        ONE(void, button, "setTitle:", id, STR(""));
-        ONE(void, button, "setImagePosition:", long, 1);
-        if (appliedLen) {
-            ONE(void, item, "setLength:", double, -1.);
-            appliedLen = 0;
-        }
+        setTimerTitle(button);
         return;
     }
     bool hasSuffix = countdown[0] || scratchpadVisible();

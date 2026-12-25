@@ -17,7 +17,7 @@ workspaces. Snapping-only and fully disabled installations retain their previous
 
 Turning off automatic management restores parked windows, releases workspace shortcuts,
 switches the menu bar item to the standalone Orbit icon and hides the workspace number,
-status indicators, layout controls, rules and HUD. Orbit uses an available display
+layout controls, rules and HUD. Orbit uses an available display
 if the original is disconnected. If it cannot confirm that windows are accessible, Orbit
 keeps automatic management on and reports the problem.
 

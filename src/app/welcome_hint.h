@@ -1,11 +1,13 @@
 #pragma once
 
+#ifdef ORBIT_LOCAL
 static void welcomeAction(id self, SEL selector, id sender) {
     (void)self;
     (void)selector;
     (void)sender;
     runOnboarding((SetupRequest){.mode = SetupReplay, .config = &cfg});
 }
+#endif
 static void showMenuHint(void) {
     id button = GET(item, "button");
     if (quitting || !GET(button, "window"))

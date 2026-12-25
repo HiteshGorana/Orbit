@@ -35,6 +35,20 @@ static id timerStatusDot(bool paused, bool isBreak) {
     return str;
 }
 static void setTimerTitle(id button) {
+    if (!button)
+        return;
+    if (managementDisabled && !countdown[0] && !scratchpadVisible()) {
+        timerWidth = 0;
+        ONE(void, button, "setTitle:", id, STR(""));
+        ONE(void, button, "setImagePosition:", long, 1);
+        if (appliedLen != 0) {
+            ONE(void, item, "setLength:", double, -1.);
+            appliedLen = 0;
+        }
+        return;
+    }
+    if (managementDisabled)
+        ONE(void, button, "setImagePosition:", long, 2);
     id title = ONE(id, GET(CLS("NSMutableAttributedString"), "alloc"), "initWithString:", id, STR(indicatorTitle));
     id attrs = GET(CLS("NSMutableDictionary"), "dictionary");
     id thin = ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"),

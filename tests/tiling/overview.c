@@ -196,9 +196,9 @@ static void checkPomodoro(id entries, id options, long index) {
     assert(!MSG(long, entry, "state") && !countdown[0] && !pomo.source);
     ONE(void, options, "performActionForItemAtIndex:", long, index);
     waitForDisplay(.05);
-    // Idle timer stays hidden in the menu bar when the panel is closed.
-    assert(MSG(long, entry, "state") && !countdown[0] && !pomo.source);
+    assert(MSG(long, entry, "state") && !strcmp(countdown, "25:00") && !pomo.source);
     id button = GET(item, "button");
+    assert(ONE(BOOL, GET(button, "title"), "hasSuffix:", id, STR("25:00")));
     indicator("development");
     indicator("3");
     indicator("4");
@@ -1369,6 +1369,20 @@ int main(void) {
     id statusBtn = GET(item, "button");
     assert(!MSG(long, managementItem, "state") && !indicatorTitle[0] && GET(statusBtn, "image"));
     assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)));
+    {
+        unsigned char px[16 * 16 * 4] = {0};
+        CGColorSpaceRef cs = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+        CGContextRef ctx = CGBitmapContextCreate(px, 16, 16, 8, 16 * 4, cs, kCGImageAlphaPremultipliedLast);
+        CGImageRef cg = ((CGImageRef (*)(id, SEL, CGRect *, id, id))objc_msgSend)(
+            GET(statusBtn, "image"), sel_registerName("CGImageForProposedRect:context:hints:"), NULL, NULL, NULL);
+        assert(cg);
+        CGContextDrawImage(ctx, CGRectMake(0, 0, 16, 16), cg);
+        unsigned char *left = &px[(8 * 16 + 3) * 4];
+        // Stable uses the blue mark (green > red); Local uses purple (red > green).
+        assert(left[3] > 200 && left[1] > left[0]);
+        CGContextRelease(ctx);
+        CGColorSpaceRelease(cs);
+    }
     assert(MSG(long, statusBtn, "imagePosition") == 1);
     assert(!GET(statusBtn, "appearance"));
     assert(!MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
@@ -1396,9 +1410,23 @@ int main(void) {
     assert(!runBuiltin(&switcherBinding) && !runBuiltin(&layoutBinding) && !runBuiltin(&createRuleBinding));
     strlcpy(countdown, "12:34", sizeof countdown);
     indicator("9");
-    assert(!MSG(long, GET(statusBtn, "title"), "length") &&
-           !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor") && MSG(double, item, "length") == -1.);
+    assert(ONE(BOOL, GET(statusBtn, "title"), "hasSuffix:", id, STR("12:34")) &&
+           MSG(long, statusBtn, "imagePosition") == 2 && !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor") &&
+           MSG(double, item, "length") == -1.);
     countdown[0] = 0;
+    indicator("9");
+    assert(!MSG(long, GET(statusBtn, "title"), "length") && MSG(long, statusBtn, "imagePosition") == 1 &&
+           !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor") && MSG(double, item, "length") == -1.);
+    {
+        long pomoIdx = menuActionIndex(options, "pomodoro:");
+        ONE(void, options, "performActionForItemAtIndex:", long, pomoIdx);
+        assert(pomo.settings[TimerVisible] && !strcmp(countdown, "25:00") &&
+               ONE(BOOL, GET(statusBtn, "title"), "hasSuffix:", id, STR("25:00")) &&
+               MSG(long, statusBtn, "imagePosition") == 2);
+        ONE(void, options, "performActionForItemAtIndex:", long, pomoIdx);
+        assert(!pomo.settings[TimerVisible] && !countdown[0] && !MSG(long, GET(statusBtn, "title"), "length") &&
+               MSG(long, statusBtn, "imagePosition") == 1);
+    }
     managementDisabled = false;
     assert(bindMode(&cfg, "main"));
     updateManagementMenu();
@@ -1453,7 +1481,10 @@ int main(void) {
     long last = MSG(long, entries, "numberOfItems") - 1;
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, last - 1), "isSeparatorItem"));
     assert(ONE(id, entries, "itemAtIndex:", long, last - 2) == settings);
-    assert(menuActionIndex(options, "welcome:") >= 0);
+    for (long i = 0; i < MSG(long, options, "numberOfItems"); i++)
+        assert(MSG(SEL, ONE(id, options, "itemAtIndex:", long, i), "action") != sel_registerName("welcome:"));
+    assert(
+        !MSG(BOOL, ONE(id, options, "itemAtIndex:", long, MSG(long, options, "numberOfItems") - 1), "isSeparatorItem"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
     id rules = GET(ONE(id, entries, "itemAtIndex:", long, 3), "submenu");
     assert(menuActionIndex(rules, "showRules:") == 0 && menuActionIndex(rules, "quickRule:") == 1);

@@ -35,10 +35,6 @@ static struct {
 
 static uint64_t timerNow(void) { return clock_gettime_nsec_np(CLOCK_MONOTONIC); }
 static bool timerShown(void) { return pomo.popover && MSG(BOOL, pomo.popover, "isVisible"); }
-static bool timerIsIdle(void) {
-    return !pomo.source && pomo.remaining >= (uint64_t)pomo.settings[pomo.mode] * 60ULL * NSEC_PER_SEC;
-}
-static bool timerShouldShowCountdown(void) { return pomo.settings[TimerVisible] && (!timerIsIdle() || timerShown()); }
 static void pausePomodoro(void) {
     if (pomo.source) {
         dispatch_source_cancel(pomo.source);
@@ -169,11 +165,11 @@ static void showTimerValue(void) {
     int seconds = (int)((pomo.remaining + NSEC_PER_SEC - 1) / NSEC_PER_SEC);
     char value[sizeof countdown];
     snprintf(value, sizeof value, "%02d:%02d", seconds / 60, seconds % 60);
-    if (timerShouldShowCountdown())
+    if (pomo.settings[TimerVisible])
         strlcpy(countdown, value, sizeof countdown);
     else
         countdown[0] = 0;
-    if (!managementDisabled && pomo.settings[TimerVisible] && indicatorTitle[0])
+    if (pomo.settings[TimerVisible] && (managementDisabled || indicatorTitle[0]))
         setTimerTitle(GET(item, "button"));
     if (pomo.time)
         ONE(void, pomo.time, "setStringValue:", id, STR(value));
