@@ -329,22 +329,28 @@ void mode(const char *name) {
         stop();
 }
 void reload(void) {
-    static Config next;
-    if (!load(useStarter ? NULL : path, &next))
+    Config *next = calloc(1, sizeof *next);
+    if (!next)
         return;
-    loadStarterRules(&next);
-    if (cfg.persistent != next.persistent || memcmp(cfg.names, next.names, cfg.persistent * sizeof cfg.names[0])) {
-        fprintf(stderr, "Workspace list changed; restart Orbit.\n");
+    if (!load(useStarter ? NULL : path, next)) {
+        free(next);
         return;
     }
-    for (int i = next.n; i < cfg.n; i++)
-        strlcpy(next.names[i], cfg.names[i], sizeof next.names[i]);
-    next.n = cfg.n;
+    loadStarterRules(next);
+    if (cfg.persistent != next->persistent || memcmp(cfg.names, next->names, cfg.persistent * sizeof cfg.names[0])) {
+        fprintf(stderr, "Workspace list changed; restart Orbit.\n");
+        free(next);
+        return;
+    }
+    for (int i = next->n; i < cfg.n; i++)
+        strlcpy(next->names[i], cfg.names[i], sizeof next->names[i]);
+    next->n = cfg.n;
     bool wasFlatten = cfg.flatten;
-    if (bindMode(&next, "main"))
-        memcpy(&cfg, &next, offsetof(Config, binds) + next.count * sizeof next.binds[0]);
+    if (bindMode(next, "main"))
+        memcpy(&cfg, next, offsetof(Config, binds) + next->count * sizeof next->binds[0]);
     else
         mode("main");
+    free(next);
     refreshRules(-1);
     if (!wasFlatten && cfg.flatten)
         normalizeAll();

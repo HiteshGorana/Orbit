@@ -231,7 +231,7 @@ static void historyStart(void) {
       id pool = GET(CLS("NSAutoreleasePool"), "new");
       id rows = orbitHistoryOpen(cutoff);
       long count = MSG(long, rows, "count");
-      ClipItem *items = calloc(ClipMax, sizeof *items);
+      ClipItem *items = (rows && count <= ClipMax) ? calloc(count > 0 ? (size_t)count : 1, sizeof *items) : NULL;
       bool ok = rows && items && count <= ClipMax;
       for (int i = 0; ok && i < count; i++)
           ok = historyDecode(historyAt(rows, i), &items[i]);
@@ -259,6 +259,7 @@ static void historyStart(void) {
                 });
                 dispatch_resume(history.timer);
                 free(items);
+                trimMemory();
                 return;
             }
             historyReport("Clipboard Storage — Unavailable");

@@ -304,6 +304,7 @@ static const char *changeManagement(id apps, bool trusted) {
         releaseTracking();
         stopTileMonitor();
         updatePointerMonitor();
+        trimMemory();
     }
     ((void (*)(id, SEL, BOOL, id))objc_msgSend)(preferences, sel_registerName("setBool:forKey:"), managementDisabled,
                                                 STR("DisableWindowManagement"));
@@ -451,6 +452,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       voiceCancelNow();
       stopCaptureWorker();
       dismissHUD();
+      trimMemory();
     };
     void (^onUnlock)(void) = ^{
       expansionActivate();
@@ -490,6 +492,10 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
           followActivation(MSG(pid_t, running, "processIdentifier"));
     };
     listenNotification(center, "NSWorkspaceDidActivateApplicationNotification", activate);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      if (!quitting)
+          trimMemory();
+    });
     MSG(void, pool, "drain");
     MSG(void, app, "run");
     return 0;

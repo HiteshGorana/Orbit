@@ -36,7 +36,9 @@ const PromptVar *promptsVarFind(const char *name, size_t len) {
 void promptsStoreInit(PromptStore *s) {
     if (!s)
         return;
-    memset(s, 0, sizeof *s);
+    s->folderCount = 0;
+    s->count = 0;
+    s->seq = 0;
 }
 
 void promptsStoreFree(PromptStore *s) {
@@ -44,7 +46,9 @@ void promptsStoreFree(PromptStore *s) {
         return;
     for (int i = 0; i < s->count; i++)
         free(s->items[i].content);
-    memset(s, 0, sizeof *s);
+    s->folderCount = 0;
+    s->count = 0;
+    s->seq = 0;
 }
 
 void promptsDraftFree(PromptDraft *d) {
@@ -1427,10 +1431,10 @@ static int parseStoreJSON(PromptStore *s, const char *data, size_t len, bool imp
     char newIds[PromptMaxFolders][PromptIdLen];
     int idMapCount = 0;
     int imported = 0;
-    PromptStore tmp;
-    PromptStore *target = importMode ? s : &tmp;
-    if (!importMode)
-        promptsStoreInit(&tmp);
+    PromptStore *tmp = importMode ? NULL : calloc(1, sizeof *tmp);
+    if (!importMode && !tmp)
+        return -1;
+    PromptStore *target = importMode ? s : tmp;
 
     jSkipWS(&j);
     if (j.p < j.end && *j.p == '[') {
@@ -1553,13 +1557,22 @@ static int parseStoreJSON(PromptStore *s, const char *data, size_t len, bool imp
     }
 
     if (j.err) {
-        if (!importMode)
-            promptsStoreFree(&tmp);
+        if (!importMode) {
+            promptsStoreFree(tmp);
+            free(tmp);
+        }
         return -1;
     }
     if (!importMode) {
         promptsStoreFree(s);
-        *s = tmp;
+        s->folderCount = tmp->folderCount;
+        if (tmp->folderCount > 0)
+            memcpy(s->folders, tmp->folders, (size_t)tmp->folderCount * sizeof *s->folders);
+        s->count = tmp->count;
+        if (tmp->count > 0)
+            memcpy(s->items, tmp->items, (size_t)tmp->count * sizeof *s->items);
+        s->seq = tmp->seq;
+        free(tmp);
         // Ensure sequence counter stays ahead of any loaded IDs.
         uint64_t minSeq = (uint64_t)(s->count + s->folderCount);
         if (s->seq < minSeq)

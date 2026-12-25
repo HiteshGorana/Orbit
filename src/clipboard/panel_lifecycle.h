@@ -80,4 +80,5 @@ static void clipClosePanel(bool restoreApp) {
             ONE(BOOL, prev, "activateWithOptions:", unsigned long, 0);
         MSG(void, prev, "release");
     }
+    trimMemory();
 }

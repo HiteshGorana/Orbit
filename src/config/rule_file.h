@@ -120,18 +120,27 @@ const char *saveWindowRules(const char *file, Config *active, const WindowRule *
         return io;
     if (exists && (!S_ISREG(original.st_mode) || original.st_nlink != 1))
         return "This configuration is linked. Edit its rules in a text editor.";
-    static Config parsed;
-    if (exists && !load(file, &parsed))
-        return "Correct the configuration file before saving rules.";
-    if ((exists && !sameRules(&parsed, active->rules, active->ruleCount)) || (!exists && active->ruleCount))
-        return changed;
-    int fd = mkstemp(temp);
-    if (fd < 0)
+    Config *parsed = calloc(1, sizeof *parsed);
+    if (!parsed)
         return io;
+    if (exists && !load(file, parsed)) {
+        free(parsed);
+        return "Correct the configuration file before saving rules.";
+    }
+    if ((exists && !sameRules(parsed, active->rules, active->ruleCount)) || (!exists && active->ruleCount)) {
+        free(parsed);
+        return changed;
+    }
+    int fd = mkstemp(temp);
+    if (fd < 0) {
+        free(parsed);
+        return io;
+    }
     FILE *out = fdopen(fd, "w");
     if (!out) {
         close(fd);
         unlink(temp);
+        free(parsed);
         return io;
     }
     const char *failure = NULL;
@@ -161,7 +170,7 @@ const char *saveWindowRules(const char *file, Config *active, const WindowRule *
     bool written = !ferror(out) && !fflush(out) && !fsync(fd);
     if (fclose(out) || !written)
         failure = io;
-    if (!failure && (!load(temp, &parsed) || !sameRules(&parsed, rules, count)))
+    if (!failure && (!load(temp, parsed) || !sameRules(parsed, rules, count)))
         failure = invalid;
     if (!failure && exists && !unchangedFile(file, &original))
         failure = changed;
@@ -171,7 +180,8 @@ const char *saveWindowRules(const char *file, Config *active, const WindowRule *
         unlink(temp);
     else {
         active->ruleCount = count;
-        memcpy(active->rules, parsed.rules, sizeof active->rules);
+        memcpy(active->rules, parsed->rules, sizeof active->rules);
     }
+    free(parsed);
     return failure;
 }

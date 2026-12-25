@@ -70,7 +70,7 @@ void updateTileOverlay(CGRect frame, bool preview) {
 static void updatePointerMonitor(void) {
     cancelSnapDrag();
     removeSnapEscMonitor();
-    if (managementDisabled && !snappingEnabled) {
+    if (managementDisabled && (!snappingEnabled || !snapAreas.enabled)) {
         snapFeedback = NULL;
         if (tileMonitor)
             ONE(void, CLS("NSEvent"), "removeMonitor:", id, tileMonitor);

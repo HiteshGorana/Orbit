@@ -21,6 +21,8 @@ static struct {
     uint64_t generation;
     ExpansionTarget form, undo;
     CFStringRef original;
+    pid_t axPids[64];
+    unsigned axPidCount, axPidNext;
 } expansion;
 
 static void expansionClear(ExpansionTarget *target) {
@@ -36,6 +38,7 @@ static void expansionForget(void) {
     if (expansion.original)
         CFRelease(expansion.original);
     expansion.original = NULL;
+    expansion.axPidCount = expansion.axPidNext = 0;
 }
 
 static void expansionReset(void) {
@@ -52,18 +55,9 @@ static CFTypeRef expansionAttr(AXUIElementRef field, CFStringRef key) {
     return result;
 }
 
-static AXUIElementRef expansionFocus(pid_t pid) {
-    if (pid <= 0 || pid == getpid() || sessionLocked || quitting || IsSecureEventInputEnabled() ||
-        MSG(pid_t, expansionApp(), "processIdentifier") != pid || !AXIsProcessTrusted())
-        return NULL;
-    AXUIElementRef application = AXUIElementCreateApplication(pid);
-    if (!application)
-        return NULL;
-    AXUIElementSetMessagingTimeout(application, 0.08);
-    AXUIElementRef field = (AXUIElementRef)expansionAttr(application, kAXFocusedUIElementAttribute);
-    CFRelease(application);
+static bool expansionValidateField(AXUIElementRef field) {
     if (!field)
-        return NULL;
+        return false;
     AXUIElementSetMessagingTimeout(field, 0.08);
     CFTypeRef role = expansionAttr(field, kAXRoleAttribute);
     CFTypeRef sub = expansionAttr(field, kAXSubroleAttribute);
@@ -79,11 +73,27 @@ static AXUIElementRef expansionFocus(pid_t pid) {
         CFRelease(role);
     if (sub)
         CFRelease(sub);
-    if (!allowed) {
+    if (allowed)
+        expansion.secure = false;
+    return allowed;
+}
+
+static AXUIElementRef expansionFocus(pid_t pid) {
+    if (pid <= 0 || pid == getpid() || sessionLocked || quitting || IsSecureEventInputEnabled() ||
+        MSG(pid_t, expansionApp(), "processIdentifier") != pid || !AXIsProcessTrusted())
+        return NULL;
+    AXUIElementRef application = AXUIElementCreateApplication(pid);
+    if (!application)
+        return NULL;
+    AXUIElementSetMessagingTimeout(application, 0.08);
+    AXUIElementRef field = (AXUIElementRef)expansionAttr(application, kAXFocusedUIElementAttribute);
+    CFRelease(application);
+    if (!field)
+        return NULL;
+    if (!expansionValidateField(field)) {
         CFRelease(field);
         return NULL;
     }
-    expansion.secure = false;
     return field;
 }
 
@@ -98,11 +108,23 @@ static void expansionRefreshFocus(void) {
 }
 
 static void expansionFocusChanged(AXObserverRef observer, AXUIElementRef element, CFStringRef name, void *context) {
-    (void)element;
     (void)name;
     (void)context;
-    if (observer == expansion.observer)
+    if (observer != expansion.observer)
+        return;
+    if (element && expansion.field && CFEqual(element, expansion.field))
+        return;
+    if (!element) {
         expansionRefreshFocus();
+        return;
+    }
+    expansion.secure = false;
+    expansionReset();
+    if (expansion.field)
+        CFRelease(expansion.field);
+    expansion.field = (!sessionLocked && !quitting && !IsSecureEventInputEnabled() && expansionValidateField(element))
+                          ? (AXUIElementRef)CFRetain(element)
+                          : NULL;
 }
 
 static void expansionDetach(void) {
@@ -138,6 +160,11 @@ static bool expansionIsChromiumBrowser(id app) {
 static void expansionEnableManualAX(pid_t pid, id front) {
     if (pid <= 0 || pid == getpid())
         return;
+    for (unsigned i = 0; i < expansion.axPidCount; i++)
+        if (expansion.axPids[i] == pid)
+            return;
+    unsigned slot = expansion.axPidCount < 64 ? expansion.axPidCount++ : expansion.axPidNext++ % 64;
+    expansion.axPids[slot] = pid;
     AXUIElementRef app = AXUIElementCreateApplication(pid);
     if (!app)
         return;

@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
+#include <malloc/malloc.h>
 #include "shared/channel.h"
 #include "shared/ui.h"
 #include "capture_worker.h"
@@ -21,6 +22,7 @@ static bool useStarter, managementDisabled, snappingEnabled;
 static id preferences;
 static void closeLibrary(void);
 static void closeSnapAreas(void);
+static void updatePointerMonitor(void);
 static bool recordingLayoutKey(void);
 static void snappingPermissionError(void);
 static void toggleManagement(id, SEL, id);
@@ -28,6 +30,7 @@ static char boundMode[32];
 static bool pending, quitting, deferIndicator, sessionLocked;
 
 static void stop(void);
+static void trimMemory(void) { malloc_zone_pressure_relief(NULL, 0); }
 static void captureAction(id self, SEL action, id sender);
 static void quitAction(id self, SEL action, id sender);
 static void quitNotice(id self, SEL action, id note);
@@ -108,11 +111,14 @@ static void loadStarterRules(Config *config) {
     const char *source = rulesPath();
     if (access(source, F_OK))
         return;
-    static Config saved;
-    if (load(source, &saved)) {
-        memcpy(config->rules, saved.rules, sizeof saved.rules);
-        config->ruleCount = saved.ruleCount;
+    Config *saved = calloc(1, sizeof *saved);
+    if (!saved)
+        return;
+    if (load(source, saved)) {
+        memcpy(config->rules, saved->rules, sizeof saved->rules);
+        config->ruleCount = saved->ruleCount;
     }
+    free(saved);
 }
 #include "app/layout_store.h"
 #include "hotkeys.h"

@@ -61,6 +61,7 @@ final class History {
         db = connection
         try exec("""
             PRAGMA page_size=4096;
+            PRAGMA cache_size=-512;
             PRAGMA max_page_count=262144;
             PRAGMA synchronous=FULL;
             PRAGMA journal_mode=DELETE;
@@ -124,6 +125,7 @@ final class History {
                 guard sqlite3_step(s) == SQLITE_DONE else { throw Failure.database }
             }
             try exec("COMMIT")
+            sqlite3_db_release_memory(db)
         } catch {
             try? exec("ROLLBACK")
             throw error
@@ -138,11 +140,14 @@ final class History {
                 let status = sqlite3_step(s)
                 if status == SQLITE_DONE { break }
                 guard status == SQLITE_ROW else { throw Failure.database }
-                let token = sqlite3_column_int64(s, 0), stamp = sqlite3_column_int64(s, 1)
-                let row = try read(s, 3, "row/\(token)/\(stamp)")
-                rows.add([token, stamp, sqlite3_column_int(s, 2), row] as [Any])
+                try autoreleasepool {
+                    let token = sqlite3_column_int64(s, 0), stamp = sqlite3_column_int64(s, 1)
+                    let row = try read(s, 3, "row/\(token)/\(stamp)")
+                    rows.add([token, stamp, sqlite3_column_int(s, 2), row] as [Any])
+                }
             }
         }
+        sqlite3_db_release_memory(db)
         return rows
     }
 

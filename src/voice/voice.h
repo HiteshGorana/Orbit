@@ -39,6 +39,8 @@ typedef struct {
     os_unfair_lock reqLock;
     CFMachPortRef tap;
     CFRunLoopSourceRef tapSource;
+    CFMachPortRef keyTap;
+    CFRunLoopSourceRef keyTapSource;
     dispatch_queue_t audioQueue;
     dispatch_queue_t insertQueue;
     dispatch_source_t timer;
@@ -945,9 +947,13 @@ static void voiceReleaseRecognition(bool cancelTask) {
     voiceClearTranscripts();
 }
 
+static void voiceStartKeyTap(void);
+static void voiceStopKeyTap(void);
+
 static void voiceCompleteTranscription(uint64_t gen) {
     if (gen != voice.sessionGen)
         return;
+    voiceStopKeyTap();
     voiceStopTranscribeTimeout();
     id finalText = voiceBuildFinalTextRetained();
     voiceReleaseRecognition(false);
@@ -1248,6 +1254,7 @@ static void voiceRequestPermissionsAndStart(uint64_t gen) {
 }
 
 static void voiceCancelNow(void) {
+    voiceStopKeyTap();
     uint64_t prevGen = voice.sessionGen;
     uint64_t nextGen = ++voice.sessionGen;
     atomic_store_explicit(&voice.atomicGen, nextGen, memory_order_relaxed);
@@ -1309,11 +1316,13 @@ static void voiceDispatchAction(VoiceAction action) {
     case VoiceActStartCompact: {
         uint64_t gen = ++voice.sessionGen;
         atomic_store_explicit(&voice.atomicGen, gen, memory_order_relaxed);
+        voiceStartKeyTap();
         voiceShowCapsule(false);
         voiceRequestPermissionsAndStart(gen);
         break;
     }
     case VoiceActExpandHandsFree:
+        voiceStartKeyTap();
         voiceAnimateSize(VOICE_EXPANDED_W, VOICE_EXPANDED_H, 1.0);
         voiceStartTimer();
         break;
@@ -1323,6 +1332,7 @@ static void voiceDispatchAction(VoiceAction action) {
         voiceBeginTranscribe();
         break;
     case VoiceActCancel: {
+        voiceStopKeyTap();
         uint64_t prevGen = voice.sessionGen;
         uint64_t nextGen = ++voice.sessionGen;
         atomic_store_explicit(&voice.atomicGen, nextGen, memory_order_relaxed);
@@ -1346,6 +1356,8 @@ static CGEventRef voiceEventCallback(CGEventTapProxy proxy, CGEventType type, CG
     if (type == kCGEventTapDisabledByTimeout || type == kCGEventTapDisabledByUserInput) {
         if (voice.tap)
             CGEventTapEnable(voice.tap, true);
+        if (voice.keyTap)
+            CGEventTapEnable(voice.keyTap, true);
         return event;
     }
     if (quitting || sessionLocked || captureRunning())
@@ -1404,6 +1416,35 @@ static CGEventRef voiceEventCallback(CGEventTapProxy proxy, CGEventType type, CG
     return event;
 }
 
+static void voiceStartKeyTap(void) {
+    if (voice.keyTap || voiceDisabled)
+        return;
+    CGEventMask mask = CGEventMaskBit(kCGEventKeyDown);
+    voice.keyTap = CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
+                                    voiceEventCallback, NULL);
+    if (!voice.keyTap)
+        voice.keyTap = CGEventTapCreate(kCGSessionEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
+                                        voiceEventCallback, NULL);
+    if (voice.keyTap) {
+        voice.keyTapSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, voice.keyTap, 0);
+        CFRunLoopAddSource(CFRunLoopGetMain(), voice.keyTapSource, kCFRunLoopCommonModes);
+        CGEventTapEnable(voice.keyTap, true);
+    }
+}
+
+static void voiceStopKeyTap(void) {
+    if (voice.keyTapSource) {
+        CFRunLoopRemoveSource(CFRunLoopGetMain(), voice.keyTapSource, kCFRunLoopCommonModes);
+        CFRelease(voice.keyTapSource);
+        voice.keyTapSource = NULL;
+    }
+    if (voice.keyTap) {
+        CFMachPortInvalidate(voice.keyTap);
+        CFRelease(voice.keyTap);
+        voice.keyTap = NULL;
+    }
+}
+
 static void startVoice(void) {
     if (voiceDisabled || voice.tap)
         return;
@@ -1411,7 +1452,8 @@ static void startVoice(void) {
     voice.consumedFnDown = false;
     voiceMachineReset(&voice.machine);
     voiceWaveformReset(&voice.waveform);
-    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged) | CGEventMaskBit(kCGEventKeyDown);
+    // Only monitor FlagsChanged while idle so normal typing never wakes the HID tap.
+    CGEventMask mask = CGEventMaskBit(kCGEventFlagsChanged);
     // Intercept at the HID tap first so bare Fn presses never trigger the Emoji picker.
     voice.tap = CGEventTapCreate(kCGHIDEventTap, kCGHeadInsertEventTap, kCGEventTapOptionDefault, mask,
                                  voiceEventCallback, NULL);
@@ -1426,6 +1468,7 @@ static void startVoice(void) {
 }
 
 static void stopVoiceTap(void) {
+    voiceStopKeyTap();
     if (voice.tapSource) {
         CFRunLoopRemoveSource(CFRunLoopGetMain(), voice.tapSource, kCFRunLoopCommonModes);
         CFRelease(voice.tapSource);

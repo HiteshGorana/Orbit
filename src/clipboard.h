@@ -18,7 +18,12 @@ static void clipLayoutPanel(void);
 static void clipClosePanel(bool restoreApp);
 
 static id clipCurrentPasteboard(void) {
-    return clip.pasteboardFn ? clip.pasteboardFn() : GET(CLS("NSPasteboard"), "generalPasteboard");
+    if (clip.pasteboardFn)
+        return clip.pasteboardFn();
+    static id general;
+    if (!general)
+        general = GET(CLS("NSPasteboard"), "generalPasteboard");
+    return general;
 }
 
 #include "clipboard/search.h"
@@ -294,10 +299,10 @@ static void startClipboard(void) {
         return;
     if (!clip.lastChangeCount)
         clipResetBaseline();
-    // shortcut: NSPasteboard has no change notification; poll changeCount every 500ms.
+    // shortcut: NSPasteboard has no change notification; poll changeCount every 1s (plus immediate check on app
+    // switch/open).
     dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_main_queue());
-    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, 500 * NSEC_PER_MSEC), 500 * NSEC_PER_MSEC,
-                              100 * NSEC_PER_MSEC);
+    dispatch_source_set_timer(t, dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC), NSEC_PER_SEC, 250 * NSEC_PER_MSEC);
     dispatch_source_set_event_handler(t, ^{
       if (!quitting && !sessionLocked && !clip.paused)
           clipScheduleCaptureIfChanged();
@@ -345,6 +350,8 @@ static void clipCancelPaste(void) {
 static void clipAppActivated(pid_t pid) {
     if (clip.imagePastePID && pid != clip.imagePastePID)
         clipCancelPaste();
+    if (!clip.paused)
+        clipScheduleCaptureIfChanged();
 }
 
 static bool clipCanPaste(ClipPaste job, long expected) {

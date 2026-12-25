@@ -359,6 +359,7 @@ static void snapAreaClick(id self, SEL cmd, id sender) {
         if (!snapAreas.enabled)
             cancelSnapDrag();
         saveSnapAreasPreferences();
+        updatePointerMonitor();
     } else if (tag == SnapSelectPopup) {
         id chosen = GET(sender, "selectedItem");
         if (!chosen)
@@ -383,6 +384,7 @@ static void snapAreaClick(id self, SEL cmd, id sender) {
     } else if (tag == SnapResetDefaults) {
         snapAreasDefaults(&snapAreas);
         saveSnapAreasPreferences();
+        updatePointerMonitor();
     } else if (tag >= SnapZoneBtnBase && tag < SnapZoneBtnBase + SnapZoneCount) {
         snapUI.selected = (SnapZone)(tag - SnapZoneBtnBase);
     } else if (tag >= SnapModBase && tag < SnapModBase + 5) {

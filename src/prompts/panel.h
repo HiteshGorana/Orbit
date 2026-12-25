@@ -133,11 +133,22 @@ typedef struct {
     bool dirtyApplyingTokens;
     bool tokenTimerPending;
     bool suppressSearchEvent;
+    bool indicesInit;
     int menuPromptIndex;
 } PromptUI;
 
-static PromptUI pm = {
-    .hoverRow = -1, .deletingIndex = -1, .deletingFolderIndex = -1, .renamingFolderIndex = -1, .pendingIndex = -1};
+static PromptUI pm;
+
+static void pmInitIndices(void) {
+    if (pm.indicesInit)
+        return;
+    pm.indicesInit = true;
+    pm.hoverRow = -1;
+    pm.deletingIndex = -1;
+    pm.deletingFolderIndex = -1;
+    pm.renamingFolderIndex = -1;
+    pm.pendingIndex = -1;
+}
 
 static double pmRowHeight(void) { return SwRowH; }
 static double pmWidth(void) { return PmPromptWidth; }
@@ -191,6 +202,7 @@ static const char *pmHome(void) {
 }
 
 static void pmEnsureLoaded(void) {
+    pmInitIndices();
     if (pm.loaded)
         return;
     pm.loaded = true;
@@ -305,8 +317,9 @@ static void pmCaptureContext(id prevApp) {
 
 // --- Styling & cached resources ---
 static void pmRebuildAttrs(void) {
-    id *slots[] = {&pm.triggerAttrs, &pm.triggerOffAttrs, &pm.titleAttrs,   &pm.titleSelAttrs, &pm.folderAttrs, &pm.emptyAttrs,
-                   &pm.createAttrs,  &pm.previewAttrs, &pm.metaAttrs,     &pm.pillAttrs,   &pm.pinAttrs};
+    id *slots[] = {&pm.triggerAttrs, &pm.triggerOffAttrs, &pm.titleAttrs,  &pm.titleSelAttrs,
+                   &pm.folderAttrs,  &pm.emptyAttrs,      &pm.createAttrs, &pm.previewAttrs,
+                   &pm.metaAttrs,    &pm.pillAttrs,       &pm.pinAttrs};
     for (size_t i = 0; i < sizeof slots / sizeof *slots; i++) {
         if (*slots[i]) {
             MSG(void, *slots[i], "release");
@@ -3699,6 +3712,7 @@ static id pmMakeTextViewInScroll(id parent, CGRect frame, bool editable, double 
 }
 
 static void pmEnsurePanel(void) {
+    pmInitIndices();
     if (pm.panel)
         return;
     uiInstallEditMenu();
@@ -4128,9 +4142,11 @@ static void pmClosePanel(bool restoreApp) {
             ONE(BOOL, prev, "activateWithOptions:", unsigned long, 0);
         MSG(void, prev, "release");
     }
+    trimMemory();
 }
 
 static void pmOpenInternal(bool keepContext) {
+    pmInitIndices();
     if (quitting || sessionLocked || captureRunning())
         return;
     taskClose();
