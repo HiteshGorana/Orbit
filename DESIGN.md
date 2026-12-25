@@ -256,6 +256,18 @@ centered native 16 × 16 app icons and window titles below. When Screen Recordin
 access is unavailable, cards fall back to centered native app icons. The 38 point
 footer below an ink .07 hairline shows `↩ Select`, `Space Preview` and `Esc Skip`.
 
+### Window Stash Edge Indicators
+
+[Window Stash](src/app/window_stash.h) shows one 16 × 16 point purple/silver Orbit
+logo (`orbitMarkImage(16., true)`) per active screen edge, positioned 4 points from
+the edge with a subtle drop shadow and no capsule or border. When no windows are
+stashed on an edge, the indicator is hidden. Hovering expands the logo over 135 ms
+into a flush 40 point frosted glass strip (`UIPopover`, outer corners radius 14,
+0.5 point ink .12 border) with 24 × 24 point native app icons, a subtle translucent
+hover highlight (34 × 34, radius 9) on the hovered app only and a compact frosted
+tooltip pill (`App — Title`). The strip stays expanded while interacting with a
+revealed window and collapses back to the Orbit logo when idle.
+
 ## Screenshot Toolbar
 
 Use [toolbar.h](src/screenshots/toolbar/toolbar.h) for `tools`, `barOrder`, `toolbarFrame`,

@@ -1907,6 +1907,65 @@ int main(void) {
                 assert(!CGRectIntersectsRect(tab, stashTabRect(area, edge, j - 1, 12, true)));
         }
     }
+    // Verify Window Stash resting 16x16 Orbit logo -> expanding frosted glass strip & tooltip.
+    {
+        CGRect area = CGRectMake(0, 25, 1440, 875);
+        static const char *const tips[3] = {"Finder — Documents", "Zed — main.c", "System Settings"};
+        id icon = indicatorImageAtSize(24.);
+        for (int i = 0; i < 3; i++) {
+            StashedWindow *w = &stash.windows[stash.count++];
+            memset(w, 0, sizeof *w);
+            w->pid = (pid_t)(50000 + i);
+            w->wid = (CGWindowID)(7000 + i);
+            w->area = area;
+            w->edge = 0;
+            w->icon = icon ? MSG(id, icon, "retain") : NULL;
+            strlcpy(w->tooltip, tips[i], sizeof w->tooltip);
+        }
+        layoutStashTabs();
+        assert(stash.stripCount == 1);
+        StashEdgeStrip *strip = &stash.strips[0];
+        assert(!strip->expanded && strip->restRect.origin.x == 4. && strip->restRect.size.width == 16. &&
+               strip->restRect.size.height == 16.);
+        assert(!MSG(BOOL, strip->logoView, "isHidden") && MSG(BOOL, strip->stripView, "isHidden"));
+        const char *edgeDir = getenv("ORBIT_STASH_EDGE_CAPTURE");
+        if (edgeDir && *edgeDir) {
+            capturePanelView(strip->panel, "stash_rest", true, edgeDir);
+            capturePanelView(strip->panel, "stash_rest", false, edgeDir);
+        }
+        // Hovering resting logo expands strip without accidentally scheduling window activation.
+        CGPoint restPt = CGPointMake(CGRectGetMidX(strip->restRect), CGRectGetMidY(strip->restRect));
+        stashPointerWithFlags(5, restPt, false);
+        assert(strip->expanded && MSG(BOOL, strip->logoView, "isHidden") && !MSG(BOOL, strip->stripView, "isHidden"));
+        assert(strip->stripRect.origin.x == area.origin.x);
+        for (int i = 0; i < 3; i++)
+            assert(!stash.windows[i].pending);
+        // Hovering middle icon highlights it and displays tooltip.
+        CGPoint midTab = CGPointMake(CGRectGetMidX(stash.windows[1].tab), CGRectGetMidY(stash.windows[1].tab));
+        stashPointerWithFlags(5, midTab, false);
+        assert(strip->hovered == 1 && strip->tipPanel && MSG(BOOL, strip->tipPanel, "isVisible"));
+        if (edgeDir && *edgeDir) {
+            capturePanelView(strip->panel, "stash_expanded", true, edgeDir);
+            capturePanelView(strip->panel, "stash_expanded", false, edgeDir);
+            capturePanelView(strip->tipPanel, "stash_tooltip", true, edgeDir);
+            capturePanelView(strip->tipPanel, "stash_tooltip", false, edgeDir);
+        }
+        // Keep strip expanded while a window on that edge is revealed.
+        stash.windows[1].visible = true;
+        stashPointerWithFlags(5, CGPointMake(600, 400), false);
+        assert(strip->expanded);
+        // Collapse back to Orbit logo once no window is visible and cursor leaves.
+        stash.windows[1].visible = false;
+        stashPointerWithFlags(5, CGPointMake(600, 400), false);
+        assert(!strip->expanded && !MSG(BOOL, strip->logoView, "isHidden") && MSG(BOOL, strip->stripView, "isHidden"));
+        // Clean up synthetic stash entries and verify strip disappears completely.
+        for (int i = 0; i < stash.count; i++)
+            if (stash.windows[i].icon)
+                MSG(void, stash.windows[i].icon, "release");
+        stash.count = 0;
+        layoutStashTabs();
+        assert(stash.stripCount == 0);
+    }
     ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
     assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
     setSnapping(false);
