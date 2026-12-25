@@ -88,7 +88,7 @@ Use **⌥ Space** to find an app across workspaces. Set [application rules](doc
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <strong><a href="SHORTCUTS.md#workspaces">Voice Typing</a></strong><br>
+      <strong><a href="docs/configuration.md#voice-typing">Voice Typing</a></strong><br>
       Hold Fn · Dictate at the cursor or double-tap Fn for hands-free input.<br><br>
       <img src="docs/assets/gallery/voice.png" width="100%" alt="Live dictation waveform">
     </td>

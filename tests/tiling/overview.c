@@ -1719,7 +1719,25 @@ int main(void) {
     }
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 19), "isSeparatorItem"));
     assert(menuActionIndex(entries, "toggleClipboardPause:") == 20);
-    assert(menuActionIndex(entries, "toggleVoiceTyping:") == 21);
+    id voiceMenu = GET(ONE(id, entries, "itemAtIndex:", long, 21), "submenu");
+    assert(menuActionIndex(voiceMenu, "toggleVoiceTyping:") == 0 && MSG(long, voiceMenu, "numberOfItems") == 5);
+    assert(MSG(BOOL, ONE(id, voiceMenu, "itemAtIndex:", long, 1), "isSeparatorItem"));
+    // Exercise language persistence without opening the microphone or requesting Apple assets.
+    for (int i = 0; i < VoiceLanguageCount; i++) {
+        assert(ONE(id, voiceMenu, "itemAtIndex:", long, i + 2) == voiceChoices[i]);
+        assert(MSG(SEL, voiceChoices[i], "action") == sel_registerName("chooseVoiceLanguage:"));
+        selectVoiceLanguage((VoiceLanguage)i);
+        voiceLanguage = VoiceEnglish;
+        loadVoicePreference(preferences);
+        assert(voiceLanguage == (VoiceLanguage)i);
+        for (int j = 0; j < VoiceLanguageCount; j++)
+            assert(MSG(long, voiceChoices[j], "state") == (i == j));
+    }
+    put(preferences, "VoiceLanguage", STR("unknown"));
+    loadVoicePreference(preferences);
+    assert(voiceLanguage == VoiceEnglish);
+    put(preferences, "VoiceLanguage", NULL);
+    refreshVoiceChoices();
     assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 22), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);

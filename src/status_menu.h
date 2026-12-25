@@ -350,6 +350,7 @@ static void managerError(const char *title, const char *reason);
 #include "app/window_stash.h"
 #include "app/stash_settings.h"
 #include "app/throw_settings.h"
+#include "voice/language_menu.h"
 static id snappingGroup, stashEntry, throwEntry;
 static id managementItem, snappingItem, offItem, workspaceHUDItem, saveEntry, pickerEntry, snapAreasEntry,
     layoutSeparator;
@@ -431,6 +432,7 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
+    class_addMethod(cls, sel_registerName("chooseVoiceLanguage:"), (IMP)chooseVoiceLanguage, "v@:@");
     class_addMethod(cls, sel_registerName("toggleVoiceTyping:"), (IMP)toggleVoiceTyping, "v@:@");
     class_addMethod(cls, sel_registerName("capture:"), (IMP)captureAction, "v@:@");
     class_addMethod(cls, sel_registerName("quit:"), (IMP)quitAction, "v@:@");
@@ -514,9 +516,7 @@ static void menu(void) {
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     id clipPause = menuEntry(menu, target, "Record Clipboard", "toggleClipboardPause:");
     ONE(void, clipPause, "setState:", long, clipboardRecordingEnabled());
-    // Fn is a modifier. AppKit interprets a "Fn" key equivalent as Shift-F.
-    id voiceToggle = menuEntry(menu, target, "Voice Typing (Fn)", "toggleVoiceTyping:");
-    ONE(void, voiceToggle, "setState:", long, voiceTypingEnabled());
+    addVoiceMenu(menu, target);
     ONE(void, menu, "addItem:", id, GET(CLS("NSMenuItem"), "separatorItem"));
     id settings = menuEntry(menu, NULL, "Settings", NULL);
     id options = GET(CLS("NSMenu"), "new");

@@ -277,6 +277,15 @@ checks Accessibility ranges before posting literal Unicode to the target PID. Ve
 of the resulting text precedes cursor movement and undo. Lock clears the observer and
 undo record. Scratchpad passes selected text through a manager callback.
 
+## Voice Typing
+
+The [language menu](src/voice/language_menu.h) persists one `VoiceLanguage` per channel.
+Model checks and downloads run asynchronously in [Transcriber.swift](src/voice/Transcriber.swift).
+A generation check discards stale selection callbacks. [Voice capture](src/voice/voice.h)
+snapshots the language at session start and releases the previous recognizer on its
+serial audio queue when switching. English and Hindi use on-device recognition.
+Hinglish uses Apple's transliteration recognizer and can use network recognition.
+
 ## Tasks
 
 The manager creates the [Tasks panel](src/tasks/panel.h) lazily. It shares OrbitPanel,

@@ -166,6 +166,24 @@ Press **⌥ Space** or choose **Workspace Switcher** in the menu bar to open a c
 - Press **1**–**9** (when search is empty) or **⌘ 1**–**9** to jump directly to a workspace.
 - Press **Esc** to clear the search, or return to your starting workspace and close.
 
+## Voice Typing
+
+Open **Voice Typing** in the menu bar. **Enabled (Fn)** toggles dictation independently of
+the selected language. Hold Fn to dictate or double-tap for hands-free input. Press Return
+to finish or Escape to cancel. Switching languages cancels an active recording.
+
+- **English** is the default. Orbit prefers the current English locale when available.
+- **Hindi** writes Hindi in Devanagari, for example “कल मिलते हैं”.
+- **Hinglish** uses Apple’s Hindi transliteration for Latin-script text, for example
+  “kal milte hain”. English words in mixed speech may be transcribed inconsistently.
+  Orbit asks before enabling this mode because Apple may process audio online.
+
+On supported Macs running macOS 26 or later, selecting English or Hindi offers to download
+a missing Apple speech model. The previous language remains selected until installation
+succeeds. On other Macs, English and Hindi require on-device recognition support.
+If a model is removed, select the language again to set it up. Each Orbit channel
+remembers its own selection.
+
 ## Scratchpad
 
 Press **⌃ ⌥ N** or choose **Scratchpad** in the menu bar to open a floating plain-text note. A custom binding for this shortcut takes precedence. Drag the top edge to move the panel. Click the note icon or press the shortcut to refocus the note. When the note has focus, the same shortcut or **Esc** hides it.

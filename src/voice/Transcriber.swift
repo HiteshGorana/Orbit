@@ -6,6 +6,55 @@ import Speech
 public typealias VoiceResultCallback = @convention(c) (UInt64, UnsafePointer<CChar>?, Bool) -> Void
 
 @available(macOS 26.0, *)
+private func voiceLocale(hindi: Bool, installedOnly: Bool = true) async -> Locale? {
+    let current = Locale.current
+    let requested = hindi ? Locale(identifier: "hi_IN")
+        : current.language.languageCode == "en" ? current : Locale(identifier: "en_IN")
+    let supported = await SpeechTranscriber.supportedLocale(equivalentTo: requested)
+    let installed = await SpeechTranscriber.installedLocales
+    if let supported, installed.contains(supported) { return supported }
+    if !hindi, let english = installed.first(where: { $0.language.languageCode == "en" }) {
+        return english
+    }
+    return installedOnly ? nil : supported
+}
+
+// Run model setup outside recording. Never buffer microphone audio during a download.
+@_cdecl("orbitVoicePrepareModel")
+public func orbitVoicePrepareModel(
+    _ hindi: Bool, _ install: Bool, _ completion: @escaping @convention(block) (Int32) -> Void
+) {
+    Task {
+        let status: Int32
+        if #available(macOS 26.0, *), SpeechTranscriber.isAvailable,
+           let locale = await voiceLocale(hindi: hindi, installedOnly: false) {
+            let module = SpeechTranscriber(locale: locale, preset: .transcription)
+            switch await AssetInventory.status(forModules: [module]) {
+            case .installed:
+                status = 1
+            case .supported, .downloading:
+                if install {
+                    do {
+                        let request = try await AssetInventory.assetInstallationRequest(supporting: [module])
+                        try await request?.downloadAndInstall()
+                        status = await voiceLocale(hindi: hindi) == nil ? -1 : 1
+                    } catch {
+                        status = -1
+                    }
+                } else {
+                    status = 0
+                }
+            default:
+                status = -1
+            }
+        } else {
+            status = -1
+        }
+        DispatchQueue.main.async { completion(status) }
+    }
+}
+
+@available(macOS 26.0, *)
 private final class AnalyzerSession: @unchecked Sendable {
     let gen: UInt64
     let onResult: VoiceResultCallback
@@ -23,25 +72,24 @@ private final class AnalyzerSession: @unchecked Sendable {
     var committed = ""
     var volatile = ""
 
-    init(gen: UInt64, inputFormat: AVAudioFormat, onResult: VoiceResultCallback) {
+    init(gen: UInt64, inputFormat: AVAudioFormat, hindi: Bool, onResult: VoiceResultCallback) {
         self.gen = gen
         self.onResult = onResult
 
         let (stream, cont) = AsyncStream.makeStream(of: AnalyzerInput.self, bufferingPolicy: .unbounded)
         self.continuation = cont
 
-        let requestedLocale = Locale.current
         self.initTask = Task.detached(priority: .userInitiated) { [weak self] in
             guard let self else {
                 cont.finish()
                 return
             }
-            let locale = await SpeechTranscriber.supportedLocale(equivalentTo: requestedLocale) ?? requestedLocale
-            let installed = await SpeechTranscriber.installedLocales
-            let useLocale = installed.contains(where: { $0.identifier == locale.identifier })
-                ? locale
-                : (installed.first(where: { $0.identifier.hasPrefix("en") }) ?? locale)
-
+            guard let useLocale = await voiceLocale(hindi: hindi) else {
+                cont.finish()
+                self.cancel()
+                self.onResult(gen, nil, false)
+                return
+            }
             let transcriber = SpeechTranscriber(locale: useLocale, preset: .transcription)
             let analyzer = SpeechAnalyzer(modules: [transcriber])
             let bestFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
@@ -195,8 +243,7 @@ private final class AnalyzerSession: @unchecked Sendable {
         let initTask = self.initTask
         stateLock.unlock()
 
-        Task.detached(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
+        Task.detached(priority: .userInitiated) { [self] in
             await initTask?.value
 
             let (wasCancelled, cont, analyzer, resultsTask) = self.stateLock.withLock {
@@ -267,11 +314,12 @@ public func orbitVoiceAnalyzerAvailable() -> Int32 {
 public func orbitVoiceAnalyzerStart(
     _ gen: UInt64,
     _ formatPtr: UnsafeRawPointer,
+    _ hindi: Bool,
     _ onResult: VoiceResultCallback
 ) -> Bool {
     guard #available(macOS 26.0, *) else { return false }
     let format = Unmanaged<AVAudioFormat>.fromOpaque(formatPtr).takeUnretainedValue()
-    let session = AnalyzerSession(gen: gen, inputFormat: format, onResult: onResult)
+    let session = AnalyzerSession(gen: gen, inputFormat: format, hindi: hindi, onResult: onResult)
     sessionLock.lock()
     let previous = activeSessionStorage as? AnalyzerSession
     activeSessionStorage = session

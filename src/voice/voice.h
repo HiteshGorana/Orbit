@@ -5,7 +5,8 @@
 
 extern id const AVMediaTypeAudio;
 extern int orbitVoiceAnalyzerAvailable(void);
-extern bool orbitVoiceAnalyzerStart(uint64_t gen, const void *formatPtr,
+extern void orbitVoicePrepareModel(bool hindi, bool install, void (^completion)(int32_t status));
+extern bool orbitVoiceAnalyzerStart(uint64_t gen, const void *formatPtr, bool hindi,
                                     void (*onResult)(uint64_t gen, const char *utf8, bool isFinal));
 extern void orbitVoiceAnalyzerAppend(uint64_t gen, const void *bufferPtr);
 extern void orbitVoiceAnalyzerFinish(uint64_t gen);
@@ -103,10 +104,58 @@ typedef struct {
 
 static VoiceController voice;
 static bool voiceDisabled;
+typedef enum { VoiceEnglish, VoiceHindi, VoiceHinglish, VoiceLanguageCount } VoiceLanguage;
+static const char *const voiceLanguages[] = {"English", "Hindi", "Hinglish"};
+static VoiceLanguage voiceLanguage;
+static void managerError(const char *title, const char *reason);
+
+static id newVoiceRecognizer(VoiceLanguage language) {
+    // Use the exact locale advertised by Speech, including the transliteration variant.
+    id locales = GET(GET(CLS("SFSpeechRecognizer"), "supportedLocales"), "allObjects");
+    id current = GET(CLS("NSLocale"), "currentLocale");
+    id best = NULL;
+    int score = 0;
+    for (long i = 0; i < MSG(long, locales, "count"); i++) {
+        id locale = ONE(id, locales, "objectAtIndex:", long, i);
+        id identifier = GET(locale, "localeIdentifier");
+        id code = GET(locale, "languageCode");
+        int rank = 0;
+        if (language == VoiceEnglish && ONE(BOOL, code, "isEqualToString:", id, STR("en"))) {
+            rank = ONE(BOOL, GET(locale, "countryCode"), "isEqual:", id, GET(current, "countryCode")) ? 3
+                   : ONE(BOOL, GET(locale, "countryCode"), "isEqualToString:", id, STR("IN"))         ? 2
+                                                                                                      : 1;
+        } else if (language == VoiceHindi) {
+            rank = ONE(BOOL, identifier, "isEqualToString:", id, STR("hi-IN")) ||
+                   ONE(BOOL, identifier, "isEqualToString:", id, STR("hi_IN"));
+        } else if (language == VoiceHinglish) {
+            rank = ONE(BOOL, identifier, "isEqualToString:", id, STR("hi-IN-translit")) ? 2
+                   : ONE(BOOL, identifier, "isEqualToString:", id, STR("hi-Latn"))      ? 1
+                                                                                        : 0;
+        }
+        if (rank > score) {
+            best = locale;
+            score = rank;
+        }
+    }
+    if (!best)
+        return NULL;
+    id recognizer = ONE(id, GET(CLS("SFSpeechRecognizer"), "alloc"), "initWithLocale:", id, best);
+    if (!ONE(BOOL, GET(recognizer, "locale"), "isEqual:", id, best) ||
+        (language != VoiceHinglish && !MSG(BOOL, recognizer, "supportsOnDeviceRecognition"))) {
+        MSG(void, recognizer, "release");
+        return NULL;
+    }
+    return recognizer;
+}
 
 static bool voiceTypingEnabled(void) { return !voiceDisabled; }
 
 static void loadVoicePreference(id defaults) {
+    id saved = ONE(id, defaults, "stringForKey:", id, STR("VoiceLanguage"));
+    voiceLanguage = VoiceEnglish;
+    for (int i = 0; i < VoiceLanguageCount; i++)
+        if (ONE(BOOL, saved, "isEqualToString:", id, STR(voiceLanguages[i])))
+            voiceLanguage = (VoiceLanguage)i;
     voiceDisabled = defaults && ONE(BOOL, defaults, "boolForKey:", id, STR("DisableVoiceTyping"));
 }
 
@@ -995,6 +1044,7 @@ static void voiceStartRecognitionTaskOnAudioQueue(uint64_t gen, uint64_t tgen) {
         return;
 
     id req = GET(CLS("SFSpeechAudioBufferRecognitionRequest"), "new");
+    ONE(void, req, "setRequiresOnDeviceRecognition:", BOOL, MSG(BOOL, voice.recognizer, "supportsOnDeviceRecognition"));
     ONE(void, req, "setShouldReportPartialResults:", BOOL, YES);
     ONE(void, req, "setTaskHint:", long, VoiceTaskHintDictation);
     if (ONE(BOOL, req, "respondsToSelector:", SEL, sel_registerName("setAddsPunctuation:")))
@@ -1058,12 +1108,16 @@ static void voiceStartRecognitionTaskOnAudioQueue(uint64_t gen, uint64_t tgen) {
 }
 
 static void voiceAnalyzerResult(uint64_t gen, const char *utf8, bool isFinal) {
-    (void)isFinal;
-    id copy = (utf8 && utf8[0]) ? MSG(id, STR(utf8), "copy") : NULL;
+    id copy = (isFinal && utf8 && utf8[0]) ? MSG(id, STR(utf8), "copy") : NULL;
     dispatch_async(dispatch_get_main_queue(), ^{
       if (gen != voice.sessionGen) {
           if (copy)
               MSG(void, copy, "release");
+          return;
+      }
+      if (!isFinal) {
+          voiceCancelNow();
+          managerError("Speech model unavailable", "Choose a language in Voice Typing to set up its speech model.");
           return;
       }
       if (copy) {
@@ -1083,7 +1137,8 @@ static void voiceStartCapturePipeline(uint64_t gen) {
     if (!voice.audioQueue)
         voice.audioQueue = dispatch_queue_create("local.orbit.voice.audio", DISPATCH_QUEUE_SERIAL);
     voiceReleaseRecognition(true);
-    bool useAnalyzer = orbitVoiceAnalyzerAvailable() != 0;
+    VoiceLanguage language = voiceLanguage;
+    bool useAnalyzer = language != VoiceHinglish && orbitVoiceAnalyzerAvailable() != 0;
     voice.usingAnalyzer = useAnalyzer;
     uint64_t tgen = ++voice.taskGen;
     atomic_store_explicit(&voice.atomicTaskGen, tgen, memory_order_relaxed);
@@ -1095,11 +1150,16 @@ static void voiceStartCapturePipeline(uint64_t gen) {
       if (!voice.audioEngine)
           voice.audioEngine = GET(CLS("AVAudioEngine"), "new");
       if (!useAnalyzer && !voice.recognizer)
-          voice.recognizer = GET(CLS("SFSpeechRecognizer"), "new");
+          voice.recognizer = newVoiceRecognizer(language);
       if (!voice.audioEngine || (!useAnalyzer && (!voice.recognizer || !MSG(BOOL, voice.recognizer, "isAvailable")))) {
           dispatch_async(dispatch_get_main_queue(), ^{
-            if (gen == voice.sessionGen)
+            if (gen == voice.sessionGen) {
                 voiceCancelNow();
+                managerError("Voice Typing unavailable",
+                             language == VoiceHinglish
+                                 ? "Check your internet connection and Apple speech recognition availability."
+                                 : "Check that the selected speech language is available on this Mac.");
+            }
           });
           return;
       }
@@ -1117,7 +1177,8 @@ static void voiceStartCapturePipeline(uint64_t gen) {
 
       bool analyzerStarted = false;
       if (useAnalyzer)
-          analyzerStarted = orbitVoiceAnalyzerStart(gen, (const void *)format, voiceAnalyzerResult);
+          analyzerStarted =
+              orbitVoiceAnalyzerStart(gen, (const void *)format, language == VoiceHindi, voiceAnalyzerResult);
 
       ONE(void, input, "removeTapOnBus:", unsigned long, 0);
       ((void (*)(id, SEL, unsigned long, unsigned int, id, void (^)(id, id)))objc_msgSend)(
@@ -1153,7 +1214,7 @@ static void voiceStartCapturePipeline(uint64_t gen) {
                     voice.usingAnalyzer = false;
               });
               if (!voice.recognizer)
-                  voice.recognizer = GET(CLS("SFSpeechRecognizer"), "new");
+                  voice.recognizer = newVoiceRecognizer(language);
           }
           voiceStartRecognitionTaskOnAudioQueue(gen, tgen);
       }
