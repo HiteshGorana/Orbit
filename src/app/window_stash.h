@@ -22,6 +22,7 @@ static struct {
     id local, global, pressed;
     uint64_t generation;
     bool reordered;
+    pid_t peekingPid;
 } stash;
 static long stashOption(const char *key, long fallback) {
     id value = field(stashPrefs(), key);
@@ -136,6 +137,8 @@ static bool hideStash(StashedWindow *w) {
         return false;
     w->pending = 0;
     w->visible = w->pinned = false;
+    if (stash.peekingPid == w->pid)
+        stash.peekingPid = 0;
     refreshOrbitPanel(w->surface);
     return true;
 }
@@ -155,13 +158,18 @@ static void showStash(StashedWindow *w, bool pin) {
         if (!stashMove(w, box, false))
             return;
         w->visible = true;
-        // A hover must not change the key window inside the frontmost application.
-        id front = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
-        if (pin || MSG(pid_t, front, "processIdentifier") != w->pid)
-            AXUIElementPerformAction(w->ax, kAXRaiseAction);
+        // Activate the window's app so a hovered stash pops in front of any other app.
+        id running = ONE(id, CLS("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", pid_t, w->pid);
+        if (!pin)
+            stash.peekingPid = w->pid;
+        if (running)
+            ONE(BOOL, running, "activateWithOptions:", unsigned long, 1UL << 1);
+        AXUIElementPerformAction(w->ax, kAXRaiseAction);
         ONE(void, GET(w->surface.fxView, "layer"), "setBorderColor:", CGColorRef,
             MSG(CGColorRef, GET(CLS("NSColor"), "systemBlueColor"), "CGColor"));
     }
+    if (pin && stash.peekingPid == w->pid)
+        stash.peekingPid = 0;
     w->pinned |= pin;
 }
 static bool restoreStash(int index, bool displaysChanged) {
@@ -322,6 +330,10 @@ static void stashNotification(AXObserverRef observer, AXUIElementRef ax, CFStrin
     }
 }
 static void stashActivated(pid_t pid) {
+    if (stash.peekingPid == pid) {
+        stash.peekingPid = 0;
+        return;
+    }
     for (int i = 0; i < stash.count; i++)
         if (stash.windows[i].pid == pid) {
             AXUIElementRef ax = copyFocusedWindow();
