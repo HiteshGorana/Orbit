@@ -52,8 +52,12 @@ static id pointerOverlay(CGRect frame) {
 
 void updateTileOverlay(CGRect frame, bool preview) {
     if ((!preview && !cfg.borderWidth) || sessionLocked || quitting || CGRectIsEmpty(frame)) {
-        if (borderPanel)
+        if (borderPanel) {
             ONE(void, borderPanel, "orderOut:", id, NULL);
+            // Shrink hidden overlay so full/half-screen Retina backing stores do not stay allocated.
+            ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"),
+                                                            CGRectMake(0, 0, 1, 1), NO);
+        }
         return;
     }
     frame.origin.y = CGDisplayBounds(CGMainDisplayID()).size.height - CGRectGetMaxY(frame);
@@ -68,7 +72,7 @@ void updateTileOverlay(CGRect frame, bool preview) {
     ONE(void, layer, "setBorderWidth:", double, preview ? (contrast ? 2.5 : 1.5) : cfg.borderWidth);
     ONE(void, layer, "setBorderColor:", CGColorRef,
         MSG(CGColorRef, ONE(id, accent, "colorWithAlphaComponent:", double, preview ? .85 : 1.), "CGColor"));
-    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"), frame, YES);
+    ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"), frame, NO);
     MSG(void, borderPanel, "orderFrontRegardless");
 }
 #include "app/window_throw.h"

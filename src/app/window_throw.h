@@ -78,9 +78,12 @@ static void showThrowPicker(pid_t pid) {
 static void finishThrow(bool commit) {
     if (!throwing.ax)
         return;
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
     if (throwActiveTap)
         CGEventTapEnable(throwActiveTap, false);
     ONE(void, throwPicker.panel, "orderOut:", id, NULL);
+    if (throwPicker.icon)
+        ONE(void, throwPicker.icon, "setImage:", id, NULL);
     if (!CGRectIsEmpty(throwing.target))
         updateTileOverlay(CGRectZero, true);
     if (commit && !throwOptions[ThrowPreview] && snappingEnabled && !sessionLocked && !quitting && !captureRunning()) {
@@ -91,18 +94,26 @@ static void finishThrow(bool commit) {
     }
     CFRelease(throwing.ax);
     memset(&throwing, 0, sizeof throwing);
+    MSG(void, pool, "drain");
+    scheduleTrimMemory();
 }
 static bool beginThrow(CGPoint point, int drag) {
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
     pid_t pid;
     throwing.count = screens(throwing.displays);
     int screen = displayForFrame(CGRectMake(point.x, point.y, 1, 1), throwing.displays, throwing.count);
-    if (screen < 0)
+    if (screen < 0) {
+        MSG(void, pool, "drain");
         return false;
+    }
     throwing.ax = copyThrowWindow(point, &throwing.actual, &throwing.previous, &pid);
-    if (!throwing.ax)
+    if (!throwing.ax) {
+        MSG(void, pool, "drain");
         return false;
+    }
     if (stashIndex(throwing.ax) >= 0) {
         finishThrow(false);
+        MSG(void, pool, "drain");
         return false;
     }
     throwing.area = throwing.displays[screen];
@@ -113,9 +124,11 @@ static bool beginThrow(CGPoint point, int drag) {
         showThrowPicker(pid);
     if (throwActiveTap)
         CGEventTapEnable(throwActiveTap, true);
+    MSG(void, pool, "drain");
     return true;
 }
 static void moveThrow(CGPoint point) {
+    id pool = GET(CLS("NSAutoreleasePool"), "new");
     CGPoint delta = CGPointMake(point.x - throwing.start.x, point.y - throwing.start.y);
     CGRect target = throwing.actual;
     if (throwing.drag) {
@@ -132,8 +145,10 @@ static void moveThrow(CGPoint point) {
         }
     } else {
         int next = throwDirection(delta, 6 << throwOptions[ThrowSensitivity], throwOptions[ThrowLong]);
-        if (next == throwing.selection)
+        if (next == throwing.selection) {
+            MSG(void, pool, "drain");
             return;
+        }
         MSG(void, CLS("CATransaction"), "begin");
         ONE(void, CLS("CATransaction"), "setDisableActions:", BOOL, !throwPicker.motion);
         ONE(void, CLS("CATransaction"), "setAnimationDuration:", double, .09);
@@ -148,19 +163,23 @@ static void moveThrow(CGPoint point) {
                  : throwing.restore ? throwing.previous
                                     : manualTarget(action, throwing.actual, throwing.area);
     }
-    if (CGRectEqualToRect(target, throwing.target))
+    if (CGRectEqualToRect(target, throwing.target)) {
+        MSG(void, pool, "drain");
         return;
+    }
     bool first = CGRectIsEmpty(throwing.target);
     throwing.target = target;
     // A continuous drag only changes the frame of the existing preview.
     if (throwing.drag && !first) {
         ((void (*)(id, SEL, CGRect, BOOL))objc_msgSend)(borderPanel, sel_registerName("setFrame:display:"),
-                                                        stashFlip(target), YES);
+                                                        stashFlip(target), NO);
+        MSG(void, pool, "drain");
         return;
     }
     updateTileOverlay(target, true);
     if (first && !CGRectIsEmpty(target) && snapAreas.animate)
         uiReveal(GET(borderPanel, "contentView"), .12);
+    MSG(void, pool, "drain");
 }
 static CGEventRef throwEvent(CGEventTapProxy proxy, CGEventType type, CGEventRef event, void *context) {
     (void)proxy;

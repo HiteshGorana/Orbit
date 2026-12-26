@@ -32,7 +32,7 @@ static struct {
     int count, selected, hovered, scrollRow;
     bool previewMode;
     bool scLoaded, scFailed;
-    uint64_t gen;
+    uint64_t gen, captureGen;
     int activeThumbs;
     id titleAttrs, titleSelAttrs, footAttrs, keyAttrs;
 } assist = {.selected = -1, .hovered = -1};
@@ -75,7 +75,7 @@ static void assistReleaseCandidateMedia(void) {
 
 static void closeSnapAssist(void) {
     assist.gen++;
-    bool hadThumbs = assist.activeThumbs > 0;
+    bool hadSurface = assist.chrome.panel || assist.activeThumbs > 0;
     assistReleaseCandidateMedia();
     if (assist.localMonitor) {
         ONE(void, CLS("NSEvent"), "removeMonitor:", id, assist.localMonitor);
@@ -124,8 +124,8 @@ static void closeSnapAssist(void) {
     assist.hovered = -1;
     assist.scrollRow = 0;
     assist.previewMode = false;
-    if (hadThumbs)
-        trimMemory();
+    if (hadSurface)
+        scheduleTrimMemory();
 }
 
 static bool assistIsPlaced(CGWindowID wid) {
@@ -387,8 +387,100 @@ static bool assistEnsureSCKit(void) {
     return false;
 }
 
+typedef struct {
+    id content;
+    CGWindowID *ids;
+    CGSize *sizes;
+    int count, next;
+    uint64_t token;
+} AssistCaptureBatch;
+
+static void assistRequestVisibleThumbnails(void);
+
+static void assistFinishBatch(AssistCaptureBatch *batch) {
+    if (batch->content)
+        MSG(void, batch->content, "release");
+    free(batch->ids);
+    free(batch->sizes);
+    if (assist.captureGen == batch->token)
+        assist.captureGen = 0;
+    free(batch);
+    scheduleTrimMemory();
+}
+
+static void assistCaptureNext(AssistCaptureBatch *batch) {
+    if (batch->token != assist.gen || !assist.chrome.panel || quitting || sessionLocked || !batch->content) {
+        assistFinishBatch(batch);
+        return;
+    }
+    id scWindows = GET(batch->content, "windows");
+    unsigned long scCount = scWindows ? MSG(unsigned long, scWindows, "count") : 0;
+    while (batch->next < batch->count) {
+        int k = batch->next++;
+        CGWindowID wid = batch->ids[k];
+        CGSize sz = batch->sizes[k];
+        id match = NULL;
+        for (unsigned long j = 0; j < scCount; j++) {
+            id w = ONE(id, scWindows, "objectAtIndex:", unsigned long, j);
+            if (MSG(unsigned int, w, "windowID") == (unsigned int)wid) {
+                match = w;
+                break;
+            }
+        }
+        if (!match)
+            continue;
+        id filter = ONE(id, GET(CLS("SCContentFilter"), "alloc"), "initWithDesktopIndependentWindow:", id, match);
+        if (!filter)
+            continue;
+        id scCfg = GET(CLS("SCStreamConfiguration"), "new");
+        ONE(void, scCfg, "setWidth:", size_t, (size_t)llround(sz.width));
+        ONE(void, scCfg, "setHeight:", size_t, (size_t)llround(sz.height));
+        ONE(void, scCfg, "setShowsCursor:", BOOL, NO);
+        if (ONE(BOOL, scCfg, "respondsToSelector:", SEL, sel_registerName("setIgnoreShadowsSingleWindow:")))
+            ONE(void, scCfg, "setIgnoreShadowsSingleWindow:", BOOL, YES);
+        // Serialize captures one at a time so ScreenCaptureKit never allocates 16 parallel capture buffers.
+        ((void (*)(id, SEL, id, id, void (^)(CGImageRef, id)))objc_msgSend)(
+            (id)CLS("SCScreenshotManager"), sel_registerName("captureImageWithFilter:configuration:completionHandler:"),
+            filter, scCfg, ^(CGImageRef image, id capErr) {
+              (void)capErr;
+              if (image)
+                  CGImageRetain(image);
+              dispatch_async(dispatch_get_main_queue(), ^{
+                if (image) {
+                    bool stored = false;
+                    if (batch->token == assist.gen && assist.chrome.panel && !quitting && !sessionLocked) {
+                        for (int c = 0; c < assist.count; c++) {
+                            if (assist.candidates[c].wid == wid) {
+                                if (assist.candidates[c].thumb)
+                                    CGImageRelease(assist.candidates[c].thumb);
+                                else
+                                    assist.activeThumbs++;
+                                assist.candidates[c].thumb = image;
+                                ONE(void, assist.gridView, "setNeedsDisplay:", BOOL, YES);
+                                stored = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (!stored)
+                        CGImageRelease(image);
+                }
+                assistCaptureNext(batch);
+              });
+            });
+        MSG(void, scCfg, "release");
+        MSG(void, filter, "release");
+        return;
+    }
+    assistFinishBatch(batch);
+    if (assist.chrome.panel && !quitting && !sessionLocked)
+        assistRequestVisibleThumbnails();
+}
+
 static void assistRequestVisibleThumbnails(void) {
     if (!assist.chrome.panel || !assist.count || !assistCapturePermitted() || !assistEnsureSCKit())
+        return;
+    if (assist.captureGen == assist.gen)
         return;
 
     CGRect bounds = rect(assist.gridView, "bounds");
@@ -430,16 +522,19 @@ static void assistRequestVisibleThumbnails(void) {
         return;
 
     uint64_t token = assist.gen;
-    // Copy needed IDs and sizes for the async block.
+    AssistCaptureBatch *batch = calloc(1, sizeof *batch);
     CGWindowID *idsCopy = malloc((size_t)needCount * sizeof *idsCopy);
     CGSize *sizesCopy = malloc((size_t)needCount * sizeof *sizesCopy);
-    if (!idsCopy || !sizesCopy) {
+    if (!batch || !idsCopy || !sizesCopy) {
+        free(batch);
         free(idsCopy);
         free(sizesCopy);
         return;
     }
     memcpy(idsCopy, needed, (size_t)needCount * sizeof *idsCopy);
     memcpy(sizesCopy, targetSizes, (size_t)needCount * sizeof *sizesCopy);
+    *batch = (AssistCaptureBatch){.ids = idsCopy, .sizes = sizesCopy, .count = needCount, .token = token};
+    assist.captureGen = token;
 
     if (__builtin_available(macOS 14.0, *)) {
         ((void (*)(id, SEL, BOOL, BOOL, void (^)(id, id)))objc_msgSend)(
@@ -450,75 +545,12 @@ static void assistRequestVisibleThumbnails(void) {
               if (content)
                   MSG(void, content, "retain");
               dispatch_async(dispatch_get_main_queue(), ^{
-                if (token != assist.gen || !assist.chrome.panel || quitting || sessionLocked || !content) {
-                    if (content)
-                        MSG(void, content, "release");
-                    free(idsCopy);
-                    free(sizesCopy);
-                    return;
-                }
-                id scWindows = GET(content, "windows");
-                unsigned long scCount = scWindows ? MSG(unsigned long, scWindows, "count") : 0;
-                for (int k = 0; k < needCount; k++) {
-                    CGWindowID wid = idsCopy[k];
-                    CGSize sz = sizesCopy[k];
-                    id match = NULL;
-                    for (unsigned long j = 0; j < scCount; j++) {
-                        id w = ONE(id, scWindows, "objectAtIndex:", unsigned long, j);
-                        if (MSG(unsigned int, w, "windowID") == (unsigned int)wid) {
-                            match = w;
-                            break;
-                        }
-                    }
-                    if (!match)
-                        continue;
-                    id filter =
-                        ONE(id, GET(CLS("SCContentFilter"), "alloc"), "initWithDesktopIndependentWindow:", id, match);
-                    if (!filter)
-                        continue;
-                    id scCfg = GET(CLS("SCStreamConfiguration"), "new");
-                    ONE(void, scCfg, "setWidth:", size_t, (size_t)llround(sz.width));
-                    ONE(void, scCfg, "setHeight:", size_t, (size_t)llround(sz.height));
-                    ONE(void, scCfg, "setShowsCursor:", BOOL, NO);
-                    ((void (*)(id, SEL, id, id, void (^)(CGImageRef, id)))objc_msgSend)(
-                        (id)CLS("SCScreenshotManager"),
-                        sel_registerName("captureImageWithFilter:configuration:completionHandler:"), filter, scCfg,
-                        ^(CGImageRef image, id capErr) {
-                          (void)capErr;
-                          if (image)
-                              CGImageRetain(image);
-                          dispatch_async(dispatch_get_main_queue(), ^{
-                            if (!image)
-                                return;
-                            if (token != assist.gen || !assist.chrome.panel || quitting || sessionLocked) {
-                                CGImageRelease(image);
-                                return;
-                            }
-                            for (int c = 0; c < assist.count; c++) {
-                                if (assist.candidates[c].wid == wid) {
-                                    if (assist.candidates[c].thumb)
-                                        CGImageRelease(assist.candidates[c].thumb);
-                                    else
-                                        assist.activeThumbs++;
-                                    assist.candidates[c].thumb = image;
-                                    ONE(void, assist.gridView, "setNeedsDisplay:", BOOL, YES);
-                                    return;
-                                }
-                            }
-                            CGImageRelease(image);
-                          });
-                        });
-                    MSG(void, scCfg, "release");
-                    MSG(void, filter, "release");
-                }
-                MSG(void, content, "release");
-                free(idsCopy);
-                free(sizesCopy);
+                batch->content = content;
+                assistCaptureNext(batch);
               });
             });
     } else {
-        free(idsCopy);
-        free(sizesCopy);
+        assistFinishBatch(batch);
     }
 }
 

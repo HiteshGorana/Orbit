@@ -7,6 +7,7 @@
 #include <fcntl.h>
 #include <limits.h>
 #include <malloc/malloc.h>
+#include <stdatomic.h>
 #include "shared/channel.h"
 #include "shared/ui.h"
 #include "capture_worker.h"
@@ -35,7 +36,19 @@ static char boundMode[32];
 static bool pending, quitting, sessionLocked;
 
 static void stop(void);
-static void trimMemory(void) { malloc_zone_pressure_relief(NULL, 0); }
+static _Atomic bool trimPending;
+static void scheduleTrimMemory(void) {
+    if (atomic_exchange(&trimPending, true))
+        return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+      atomic_store(&trimPending, false);
+      malloc_zone_pressure_relief(NULL, 0);
+    });
+}
+static void trimMemory(void) {
+    malloc_zone_pressure_relief(NULL, 0);
+    scheduleTrimMemory();
+}
 static void captureAction(id self, SEL action, id sender);
 static void quitAction(id self, SEL action, id sender);
 static void quitNotice(id self, SEL action, id note);
