@@ -3,7 +3,6 @@ static int writes, layoutCount;
 static CFStringRef lastWrite, previousWrite;
 static CFStringRef failKey;
 static bool denied, sampleFullscreen, sampleMinimized;
-static char shown[32];
 static AXError writeMock(AXUIElementRef ax, CFStringRef key, CFTypeRef value) {
     (void)ax;
     assert(!CFEqual(key, kAXMinimizedAttribute));
@@ -119,47 +118,25 @@ void updateTileOverlay(CGRect bounds, bool preview) {
     overlay = bounds;
     isPreview = preview;
 }
-void indicator(const char *s) { strlcpy(shown, s, sizeof shown); }
 void schedule(void) {
     if (missingWindow)
         scansAtSchedule = fullScans;
 }
 void reload(void) {}
 void mode(const char *s) { (void)s; }
-static void checkNumbers(const char *path) {
-    assert(load(path, &cfg));
-    unsigned keys[] = {kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5,
-                       kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9};
-    for (int i = 0; i < 9; i++) {
-        for (int shift = 0; shift <= 1; shift++) {
-            char expected[64];
-            snprintf(expected, sizeof expected, "%s %d", shift ? "move-node-to-workspace" : "workspace", i + 1);
-            int found = 0;
-            for (int j = 0; j < cfg.count; j++) {
-                Binding *b = &cfg.binds[j];
-                if (!strcmp(b->mode, "main") && b->key == keys[i] &&
-                    b->mods == (unsigned)(optionKey | (shift ? shiftKey : 0))) {
-                    assert(b->count == 1 && !strcmp(expected, b->cmd[0]));
-                    found++;
-                }
-            }
-            assert(found == 1);
-        }
-    }
-    puts("All 18 Option and Option+Shift number mappings verified");
-}
+
 static void addWindow(void) {
     int k = n++;
     CGRect r = CGRectMake(50, 30, 300, 250);
     wins[k] = (Window){.ax = AXUIElementCreateApplication(100000 + k),
                        .pid = 100000 + k,
-                       .ws = current,
+                       .desktop = activeDesktop,
                        .original = r,
                        .floatingFrame = r};
     wins[k].application = CFRetain(wins[k].ax);
 }
 // Verify both linked-list directions and all indices after structural changes.
-static int checkTree(Node *p, int ws) {
+static int checkTree(Node *p, int desktop) {
     int count = 0;
     Node *prev = NULL;
     for (Node *c = p->first; c; c = c->next) {
@@ -170,9 +147,9 @@ static int checkTree(Node *p, int ws) {
                 assert(c->vertical != p->vertical);
             if (cfg.flatten && !c->pending)
                 assert(c->first != c->last);
-            count += checkTree(c, ws);
+            count += checkTree(c, desktop);
         } else {
-            assert(c->index < n && wins[c->index].leaf == c && wins[c->index].ws == ws);
+            assert(c->index < n && wins[c->index].leaf == c && wins[c->index].desktop == desktop);
             count++;
         }
         prev = c;
@@ -182,14 +159,13 @@ static int checkTree(Node *p, int ws) {
 }
 #include "strip_cases.h"
 static void masterTests(void) {
-    cfg.n = cfg.persistent = 2;
     cfg.dragTiles = true;
     layout();
-    setMasterLayout(0, MasterLeft);
+    setMasterLayout(MasterLeft);
     addWindow();
     layout();
     assert(wins[0].last.size.width == 1000);
-    setWorkspaceLayout(0, LayoutTiling);
+    setDesktopLayout(LayoutTiling);
     while (n)
         drop(n - 1);
     for (int j = 0; j < 3; j++)
@@ -197,13 +173,13 @@ static void masterTests(void) {
     layout();
     recordFocus(1);
     CGRect original = wins[1].last;
-    setMasterLayout(0, MasterLeft);
+    setMasterLayout(MasterLeft);
     assert(!scrollMode() && wins[1].masterRank == 1);
     CGRect left = CGRectMake(0, 0, 650, 800);
     assert(CGRectEqualToRect(wins[1].last, left));
-    setWorkspaceLayout(0, LayoutTiling);
+    setDesktopLayout(LayoutTiling);
     assert(CGRectEqualToRect(wins[1].last, original));
-    setWorkspaceLayout(0, LayoutMaster);
+    setDesktopLayout(LayoutMaster);
     addWindow();
     recordFocus(3);
     layout();
@@ -234,17 +210,17 @@ static void masterTests(void) {
     assert(wins[3].last.size.width == 550);
     for (int side = 0; side < MasterCount; side++) {
         command("master rotate");
-        assert(masterOrientation(0) == side);
+        assert(masterOrientation() == side);
         if (side == MasterTop || side == MasterBottom)
             assert(wins[3].last.size.height == 500);
         else
             assert(wins[3].last.size.width == (side == MasterCentered ? 550 : 670));
     }
-    switchTo(1);
-    setMasterLayout(1, MasterTop);
-    assert(masterFraction(&spaces[1]) == .6);
-    switchTo(0);
-    assert(masterOrientation(0) == MasterCentered && wins[3].last.size.width == 550);
+    selectDesktop(1);
+    setMasterLayout(MasterTop);
+    assert(masterFraction(&desktops[1]) == .6);
+    selectDesktop(0);
+    assert(masterOrientation() == MasterCentered && wins[3].last.size.width == 550);
     sampleWindow = wins[3].ax;
     sampleFrame = wins[3].last;
     tilePointer(kCGEventLeftMouseDown, CGPointMake(500, 15));
@@ -256,29 +232,29 @@ static void masterTests(void) {
     drop(0);
     layout();
     assert(wins[2].masterRank == 1 && wins[2].last.size.width == 550);
-    setWorkspaceLayout(0, LayoutTiling);
-    assert(checkTree(&spaces[0].root, 0) == 3);
-    setWorkspaceLayout(0, LayoutMaster);
+    setDesktopLayout(LayoutTiling);
+    assert(checkTree(&desktops[0].root, 0) == 3);
+    setDesktopLayout(LayoutMaster);
     assert(wins[2].last.size.width == 550);
-    setWorkspaceLayout(0, LayoutManual);
+    setDesktopLayout(LayoutManual);
     sampleWindow = wins[2].ax;
     sampleFrame = CGRectMake(20, 30, 400, 500);
-    setWorkspaceLayout(0, LayoutMaster);
-    setWorkspaceLayout(0, LayoutManual);
+    setDesktopLayout(LayoutMaster);
+    setDesktopLayout(LayoutManual);
     assert(CGRectEqualToRect(wins[2].last, sampleFrame));
     sampleWindow = NULL;
-    setWorkspaceLayout(0, LayoutMaster);
-    setWorkspaceLayout(0, LayoutSmart);
+    setDesktopLayout(LayoutMaster);
+    setDesktopLayout(LayoutSmart);
     int scrollRank = wins[2].rank;
     double scrollWidth = wins[2].stripWidth;
-    setWorkspaceLayout(0, LayoutMaster);
+    setDesktopLayout(LayoutMaster);
     assert(!scrollMode() && wins[2].masterRank == 1);
-    setWorkspaceLayout(0, LayoutSmart);
+    setDesktopLayout(LayoutSmart);
     assert(wins[2].rank == scrollRank && wins[2].stripWidth == scrollWidth);
-    setWorkspaceLayout(0, LayoutMaster);
+    setDesktopLayout(LayoutMaster);
     screenCount = 2;
     layout();
-    assert(!masterMode() && workspaceLayout(0) == LayoutMaster);
+    assert(!masterMode() && desktopLayout() == LayoutMaster);
     screenCount = 1;
     layout();
     assert(masterMode() && wins[2].last.size.width == 550);
@@ -293,22 +269,19 @@ static void masterTests(void) {
     assert(wins[2].masterRank == 1);
     while (n)
         drop(n - 1);
-    memset(spaces, 0, sizeof spaces);
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
     memset(&cfg, 0, sizeof cfg);
-    previous = -1;
 }
 static void sessionTests(void) {
-    cfg.n = cfg.persistent = 2;
-    strcpy(cfg.names[0], "1");
-    strcpy(cfg.names[1], "dev");
     cfg.flatten = cfg.opposite = true;
-    current = 1;
+    activeDesktop = 0;
+    desktops[0].id = 1;
     for (int i = 0; i < 6; i++) {
         addWindow();
         wins[i].id = 10 + i;
         watches[nw++] = (Watch){.pid = wins[i].pid, .started = 99};
     }
-    wins[3].ws = wins[4].ws = wins[5].ws = 0;
     wins[3].floating = true;
     layout();
     Node *group = wrap(wins[0].leaf, true);
@@ -317,20 +290,20 @@ static void sessionTests(void) {
     group->weight = 3;
     wins[1].leaf->weight = 2;
     recordFocus(1);
-    spaces[0].stripMode = LayoutManual;
-    spaces[1].stripMode = 2;
-    spaces[1].offset = 55;
+    desktops[0].stripMode = LayoutCenter;
+    desktops[0].offset = 55;
     wins[1].stripWidth = 456;
     wins[1].rank = 2;
-    spaces[1].orientation = MasterBottom;
-    spaces[1].masterRatios[MasterBottom] = .56;
+    desktops[0].orientation = MasterBottom;
+    desktops[0].masterRatios[MasterBottom] = .56;
     wins[1].masterRank = 1;
     wins[2].masterRank = 2;
     CFDataRef data = saveSession();
     while (n)
         drop(n - 1);
-    memset(spaces, 0, sizeof spaces);
-    current = 0;
+    memset(desktops, 0, sizeof desktops);
+    desktops[0].id = 1;
+    activeDesktop = 0;
     // Window 5 closed, 4 belongs to a new process, discovery order reversed.
     watches[4].started++;
     for (int i = 4; i >= 0; i--) {
@@ -339,21 +312,15 @@ static void sessionTests(void) {
         wins[n - 1].pid = 100000 + i;
     }
     CFDataRef shortData = CFDataCreate(NULL, CFDataGetBytePtr(data), CFDataGetLength(data) - 1);
-    assert(!applySession(shortData) && !spaces[1].initialized);
+    assert(!applySession(shortData) && !desktops[0].initialized);
     CFRelease(shortData);
     CFMutableDataRef broken = CFDataCreateMutableCopy(NULL, 0, data);
     unsigned depth = WINDOWS + 1;
     CFDataReplaceBytes(broken, CFRangeMake(offsetof(SessionEntry, depth), sizeof depth), (const UInt8 *)&depth,
                        sizeof depth);
-    assert(!applySession(broken) && !spaces[1].initialized);
+    assert(!applySession(broken) && !desktops[0].initialized);
     CFRelease(broken);
-    // A later duplicate must not overwrite the initialization of a populated tree.
-    broken = CFDataCreateMutableCopy(NULL, 0, data);
-    SessionEntry duplicate = {.name = "dev", .weight = 1};
-    CFDataAppendBytes(broken, (const UInt8 *)&duplicate, sizeof duplicate);
-    assert(!applySession(broken) && current == 0 && !spaces[0].initialized && !spaces[1].initialized);
-    CFRelease(broken);
-    // Reject corruption in the final record before applying any earlier workspace.
+    // Reject corruption in the final record before applying the session.
     const double invalidWeights[] = {0, -1, NAN, INFINITY, 1e101};
     CFIndex offset = CFDataGetLength(data) - sizeof(SessionEntry) + offsetof(SessionEntry, weight);
     for (size_t i = 0; i < sizeof invalidWeights / sizeof *invalidWeights; i++) {
@@ -362,59 +329,87 @@ static void sessionTests(void) {
                            sizeof(double));
         loadSession(broken);
         assert(!consumeStartupSession() && !startupSession);
-        assert(current == 0 && !spaces[0].initialized && !spaces[1].initialized);
+        assert(!desktops[0].initialized);
     }
-    addWindow();
-    wins[5].routed = true;
-    wins[5].ws = 0;
     loadSession(data);
     assert(consumeStartupSession() && !startupSession);
     assert(!consumeStartupSession());
-    assert(current == 1 && selected() == 3 && wins[5].ws == 0);
-    assert(wins[0].ws == 1 && !wins[0].leaf && wins[1].ws == 0 && wins[1].floating);
-    assert(workspaceLayout(0) == LayoutManual && !manualPlacement());
-    assert(masterOrientation(1) == MasterBottom && spaces[1].masterRatios[MasterBottom] == .56);
+    assert(selected() == 3);
+    assert(!wins[0].leaf && wins[1].floating);
+    assert(masterOrientation() == MasterBottom && desktops[0].masterRatios[MasterBottom] == .56);
     assert(wins[3].masterRank == 1 && wins[2].masterRank == 2);
-    assert(spaces[1].stripMode == 2 && spaces[1].offset == 55 && wins[3].stripWidth == 456 && wins[3].rank == 2);
-    spaces[1].stripMode = 0;
-    Node *root = &spaces[1].root;
-    assert(checkTree(root, 1) == 3 && root->last == wins[2].leaf);
+    assert(desktops[0].stripMode == LayoutCenter && desktops[0].offset == 55 && wins[3].stripWidth == 456 &&
+           wins[3].rank == 2);
+    desktops[0].stripMode = LayoutTiling;
+    Node *root = &desktops[0].root;
+    assert(checkTree(root, 0) == 3 && root->last == wins[2].leaf);
     assert(root->first->weight == 3 && root->first->vertical);
     assert(root->first->first == wins[4].leaf && wins[3].leaf->weight == 2);
     layout();
-    assert(checkTree(root, 1) == 4);
+    assert(checkTree(root, 0) == 4);
+
+    // One-shot migration from legacy WorkspaceSessionV2 preserves active workspace layout and all windows.
     while (n)
         drop(n - 1);
-    nw = current = 0;
-    memset(spaces, 0, sizeof spaces);
-    // An unvisited target can be configured through the picker before any app opens there.
-    setWorkspaceLayout(1, LayoutManual);
+    nw = 0;
+    memset(desktops, 0, sizeof desktops);
+    desktops[0].id = 7;
+    for (int i = 0; i < 2; i++) {
+        addWindow();
+        wins[i].id = 20 + i;
+        watches[nw++] = (Watch){.pid = wins[i].pid, .started = 77};
+    }
+    LegacySessionEntry legacy[4] = {
+        {.name = "1", .weight = 1, .stripMode = LayoutTiling, .depth = 0, .initialized = 1},
+        {.pid = wins[0].pid, .id = wins[0].id, .started = 77, .weight = 1, .depth = 1, .floating = 1},
+        {.name = "2",
+         .weight = .55,
+         .stripMode = LayoutMaster,
+         .index = MasterRight + 1,
+         .depth = 0,
+         .active = 1,
+         .initialized = 1},
+        {.pid = wins[1].pid, .id = wins[1].id, .started = 77, .weight = 1, .depth = 1, .focused = 1},
+    };
+    CFDataRef legacyData = CFDataCreate(NULL, (const UInt8 *)legacy, sizeof legacy);
+    CFMutableDictionaryRef legacyDict =
+        CFDictionaryCreateMutable(NULL, 0, &kCFTypeDictionaryKeyCallBacks, &kCFTypeDictionaryValueCallBacks);
+    CFDictionarySetValue(legacyDict, CFSTR("7"), legacyData);
+    CFRelease(legacyData);
+    loadSession(legacyDict);
+    assert(consumeStartupSession());
+    assert(desktopLayout() == LayoutMaster && masterOrientation() == MasterRight &&
+           desktops[0].masterRatios[MasterRight] == .55);
+    assert(wins[0].floating && !wins[1].floating && selected() == 1);
+
+    while (n)
+        drop(n - 1);
+    nw = 0;
+    memset(desktops, 0, sizeof desktops);
+    // An empty desktop keeps its layout preference across restart.
+    setDesktopLayout(LayoutManual);
     CFDataRef empty = saveSession();
-    memset(spaces, 0, sizeof spaces);
-    assert(!applySession(empty)); // No window identities or focus to replay.
-    assert(workspaceLayout(1) == LayoutManual && !manualPlacement() && !spaces[1].initialized);
+    memset(desktops, 0, sizeof desktops);
+    assert(!applySession(empty));
+    assert(desktopLayout() == LayoutManual && manualPlacement() && !desktops[0].initialized);
     CFRelease(empty);
-    memset(spaces, 0, sizeof spaces);
+    memset(desktops, 0, sizeof desktops);
     memset(&cfg, 0, sizeof cfg);
-    puts("Workspace restart, identity and nested proportions verified");
+    puts("Desktop restart, legacy migration, identity and nested proportions verified");
 }
 static void historyTests(void) {
-    cfg.n = SPACES;
     for (int i = 0; i < WINDOWS; i++) {
         addWindow();
-        wins[i].ws = i % SPACES;
         wins[i].floating = true;
     }
     wins[0].desktop = 1;
     LayoutState snapshot = captureLayout(0);
     int pos = 0;
-    for (int ws = 0; ws < SPACES; ws++) {
-        assert(records[pos].ws == ws && !records[pos].depth);
+    assert(!records[pos].depth);
+    pos++;
+    for (int i = 1; i < WINDOWS; i++) {
+        assert(records[pos].token == wins[i].token && wins[i].token);
         pos++;
-        for (int i = ws ? ws : SPACES; i < WINDOWS; i += SPACES) {
-            assert(records[pos].ws == ws && records[pos].token == wins[i].token && wins[i].token);
-            pos++;
-        }
     }
     assert(pos == snapshot.end && !wins[0].token);
     while (n)
@@ -424,8 +419,8 @@ static void historyTests(void) {
     for (int pass = 0; pass < 4; pass++) {
         cfg.flatten = pass & 1;
         cfg.opposite = pass & 2;
-        current = cursor = editCount = 0;
-        memset(spaces, 0, sizeof spaces);
+        activeDesktop = cursor = editCount = 0;
+        memset(desktops, 0, sizeof desktops);
         addWindow();
         addWindow();
         layout();
@@ -462,9 +457,8 @@ static void historyTests(void) {
         command("resize width -10");
         assert(wins[0].last.size.width == 590);
         command("focus right");
-        command("workspace 2");
         command("undo");
-        assert(!current && wins[0].last.size.width == 610 && selected() == 0);
+        assert(wins[0].last.size.width == 610 && selected() == 0);
         command("swap left"); // No-op keeps redo.
         command("redo");
         assert(wins[0].last.size.width == 590);
@@ -477,7 +471,7 @@ static void historyTests(void) {
         command("split opposite");
         assert(wins[0].leaf->parent->pending);
         command("undo");
-        assert(wins[0].leaf->parent == &spaces[0].root);
+        assert(wins[0].leaf->parent == &desktops[0].root);
         command("redo");
         assert(wins[0].leaf->parent->pending);
         addWindow();
@@ -491,24 +485,16 @@ static void historyTests(void) {
         assert(wins[0].floating && !wins[0].full);
         command("undo");
         assert(!wins[0].floating && wins[0].leaf);
-        Binding follow = {.count = 2, .cmd = {"move-node-to-workspace 2", "workspace 2"}};
-        runBinding(&follow);
-        assert(current == 1 && wins[0].ws == 1);
-        command("undo");
-        assert(!current && !wins[0].ws && checkTree(&spaces[0].root, 0) == 3);
-        command("redo");
-        assert(current == 1 && wins[0].ws == 1);
         drop(0);
         addWindow();
         layout();
         command("undo");
-        assert(wins[2].ws == 1 && checkTree(&spaces[1].root, 1) == 1);
-        assert(checkTree(&spaces[0].root, 0) == 2);
+        assert(checkTree(&desktops[0].root, 0) == 3);
         while (n)
             drop(n - 1);
     }
-    current = cursor = editCount = 0;
-    memset(spaces, 0, sizeof spaces);
+    activeDesktop = cursor = editCount = 0;
+    memset(desktops, 0, sizeof desktops);
     memset(&cfg, 0, sizeof cfg);
     puts("Ten-step undo/redo, repeats, branching, nested moves and window replacement passed");
 }
@@ -557,7 +543,7 @@ static void gestureTests(void) {
     tilePointer(kCGEventLeftMouseDragged, CGPointMake(500, 790));
     assert(isPreview && overlay.size.height == 400 && overlay.origin.y == 400);
     tilePointer(kCGEventLeftMouseUp, CGPointMake(500, 790));
-    assert(wins[0].last.origin.y == 400 && wins[1].last.size.height == 400 && checkTree(&spaces[0].root, 0) == 3);
+    assert(wins[0].last.origin.y == 400 && wins[1].last.size.height == 400 && checkTree(&desktops[0].root, 0) == 3);
     command("undo");
     command("redo");
     assert(wins[0].last.origin.y == 400);
@@ -584,49 +570,48 @@ static void gestureTests(void) {
     sampleWindow = NULL;
     drop(0);
     tilePointer(kCGEventLeftMouseUp, CGPointMake(850, 300));
-    assert(n == 2 && checkTree(&spaces[0].root, 0) == 2);
+    assert(n == 2 && checkTree(&desktops[0].root, 0) == 2);
     while (n)
         drop(n - 1);
     cfg.ruleCount = 2;
-    cfg.rules[0] = (WindowRule){.app = "com.test", .title = "notes", .workspace = "dev", .layout = "floating"};
-    cfg.rules[1] = (WindowRule){.app = "com.test", .workspace = "2", .layout = "tiling"};
+    cfg.rules[0] = (WindowRule){.app = "com.test", .title = "notes", .layout = "floating"};
+    cfg.rules[1] = (WindowRule){.app = "com.test", .layout = "tiling"};
     addWindow();
     sampleWindow = wins[0].ax;
     applyWindowRule(&wins[0], "com.other");
-    assert(!wins[0].routed && !wins[0].floating);
+    assert(!wins[0].floating);
     applyWindowRule(&wins[0], "com.test");
-    assert(wins[0].floating && wins[0].routed && wins[0].ws == space(&cfg, "dev"));
+    assert(wins[0].floating);
     cfg.rules[0].disabled = true;
     addWindow();
     sampleWindow = wins[1].ax;
     applyWindowRule(&wins[1], "com.test");
-    assert(!wins[1].floating && wins[1].ws == 1);
+    assert(!wins[1].floating);
     drop(1);
     cfg.rules[0].disabled = false;
     strcpy(cfg.rules[0].title, "missing");
     addWindow();
     sampleWindow = wins[1].ax;
     applyWindowRule(&wins[1], "com.test");
-    assert(!wins[1].floating && wins[1].ws == 1);
+    assert(!wins[1].floating);
     sampleWindow = NULL;
     while (n)
         drop(n - 1);
     managedFocus = false;
     cursor = editCount = 0;
-    memset(spaces, 0, sizeof spaces);
+    memset(desktops, 0, sizeof desktops);
     memset(&cfg, 0, sizeof cfg);
     puts("Window rules, last focus, border, drop previews, adjacent resize, swap, split and undo passed");
 }
 static void treeTests(void) {
-    memset(spaces, 0, sizeof spaces);
-    current = 0;
-    previous = -1;
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
     for (int i = 0; i < 3; i++)
         addWindow();
     layout();
     raiseWindow(0);
     command("join-with right");
-    Node *root = &spaces[0].root;
+    Node *root = &desktops[0].root;
     assert(checkTree(root, 0) == 3 && wins[0].leaf->parent->vertical);
     assert(wins[0].last.size.height == 400 && wins[1].last.origin.y == 400);
     command("resize smart +50");
@@ -639,7 +624,7 @@ static void treeTests(void) {
     assert(selected() == 2);
     // Temporarily skipping a minimized window must preserve its focus history.
     wins[2].minimized = true;
-    assert(selected() == 1 && spaces[current].focus == wins[2].ax);
+    assert(selected() == 1 && desktops[activeDesktop].focus == wins[2].ax);
     wins[2].minimized = false;
     assert(selected() == 2);
     command("focus left");
@@ -690,93 +675,84 @@ static void treeTests(void) {
     command("fullscreen");
     command("fullscreen");
     assert(CGRectEqualToRect(wins[0].last, floating));
-    command("move-node-to-workspace dev");
-    assert(wins[0].hidden);
-    command("workspace dev");
-    assert(current == 2 && !wins[0].hidden && CGRectEqualToRect(wins[0].last, floating));
     command("layout tiling");
-    assert(wins[0].leaf && wins[0].last.size.width == 1000);
-    command("workspace-back-and-forth");
-    assert(current == 0);
-    command("move-node-to-workspace dev");
-    command("workspace dev");
-    assert(checkTree(&spaces[current].root, current) == 2);
+    assert(wins[0].leaf && checkTree(root, 0) == 3);
     command("move down");
-    assert(spaces[current].root.vertical);
+    assert(desktops[0].root.vertical);
     command("move up");
     assert(wins[selected()].last.origin.y == 0);
     while (n)
         drop(n - 1);
-    for (int i = 0; i < cfg.n; i++)
-        assert(!spaces[i].root.first);
-    puts("Passed recursive geometry, resize, focus, split, swap, accordion, floating, fullscreen and dynamic "
-         "workspace checks");
+    assert(!desktops[0].root.first);
+    puts("Passed recursive geometry, resize, focus, split, swap, accordion, floating and fullscreen checks");
 }
 
 static void forgetGroupTest(void) {
     for (int pass = 0; pass < 4; pass++) {
         cfg.flatten = pass & 1;
         cfg.opposite = pass & 2;
-        memset(spaces, 0, sizeof spaces);
-        current = 0;
+        memset(desktops, 0, sizeof desktops);
+        activeDesktop = 0;
         for (int i = 0; i < 3; i++)
             addWindow();
         layout();
-        Node *root = &spaces[0].root;
+        Node *root = &desktops[0].root;
         bool vertical = root->vertical;
         Node *group = wrap(wins[0].leaf, !vertical);
         detach(wins[1].leaf);
         insertNode(group, NULL, wins[1].leaf);
         wins[1].pid = wins[2].pid = 42;
-        switchTo(1);
-        spaces[0].focus = wins[1].ax;
+        selectDesktop(1);
+        desktops[0].focus = wins[1].ax;
         // Removing window 2 first promotes the group before window 1 disappears.
         forget(42);
-        assert(n == 1 && !spaces[0].focus && checkTree(root, 0) == 1);
+        assert(n == 1 && !desktops[0].focus && checkTree(root, 0) == 1);
         assert(root->vertical == (cfg.flatten ? !vertical : vertical));
         assert(wins[0].leaf->parent == (cfg.flatten ? root : group));
         drop(0);
     }
+    selectDesktop(0);
 }
 
 static void inactiveCollapseTest(void) {
-    memset(spaces, 0, sizeof spaces);
-    current = 0;
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
     for (int i = 0; i < 4; i++)
         addWindow();
     layout();
-    Node *root = &spaces[0].root;
+    Node *root = &desktops[0].root;
     Node *outer = wrap(wins[0].leaf, !root->vertical);
     Node *inner = wrap(wins[0].leaf, root->vertical);
     detach(wins[1].leaf);
     insertNode(inner, NULL, wins[1].leaf);
     detach(wins[2].leaf);
     insertNode(outer, NULL, wins[2].leaf);
-    switchTo(1);
+    selectDesktop(1);
     drop(2);
     assert(inner->parent == root && inner->vertical != root->vertical);
     assert(checkTree(root, 0) == 3);
     while (n)
         drop(n - 1);
+    selectDesktop(0);
 }
 
 static void flattenReloadTest(void) {
     for (int normalizeOnReload = 0; normalizeOnReload < 2; normalizeOnReload++) {
         cfg.flatten = false;
         cfg.opposite = true;
-        memset(spaces, 0, sizeof spaces);
-        current = 0;
+        memset(desktops, 0, sizeof desktops);
+        activeDesktop = 0;
         for (int i = 0; i < 3; i++)
             addWindow();
         layout();
-        Node *root = &spaces[0].root;
+        Node *root = &desktops[0].root;
         root->vertical = false;
         Node *group = wrap(wins[0].leaf, true);
         detach(wins[1].leaf);
         insertNode(group, NULL, wins[1].leaf);
         detach(wins[2].leaf);
         insertNode(group, NULL, wins[2].leaf);
-        switchTo(1);
+        selectDesktop(1);
         cfg.flatten = true;
         if (normalizeOnReload) {
             normalizeAll();
@@ -787,46 +763,36 @@ static void flattenReloadTest(void) {
         assert(n == 1 && root->vertical && wins[0].leaf->parent == root);
         drop(0);
     }
+    selectDesktop(0);
 }
 
-static void displayTests(void) {
-    memset(spaces, 0, sizeof spaces);
-    current = 0;
-    screenCount = 3;
+static void displacedRestoreTests(void) {
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
+    screenCount = 1;
+    displayCount = screens(displays);
+    // Parked off-screen frame is detected as displaced and clamped visibly onto the display.
+    CGRect parked = CGRectMake(999, 799, 400, 300);
+    assert(!frameVisibleOnDisplays(parked, displays, displayCount));
+    CGRect safe = clampFrameToDisplay(parked, displays[0]);
+    assert(frameVisibleOnDisplay(safe, displays[0]) && CGRectEqualToRect(safe, CGRectMake(600, 500, 400, 300)));
+    // Displaced window restored on quit clamps an off-screen original frame back onto the active display.
+    addWindow();
+    wins[0].original = CGRectMake(-800, 100, 400, 300);
+    wins[0].touched = true;
+    restore();
+    assert(!wins[0].touched && frameVisibleOnDisplay(wins[0].last, displays[0]));
+    // Switching from Scroll to Manual unparks off-screen strip windows onto visible screen.
     addWindow();
     layout();
-    const char *next = "move-workspace-to-monitor --wrap-around next";
-    for (int i = 0; i < 300; i++) {
-        command(next);
-        assert(CGRectEqualToRect(wins[0].last, displays[(i + 1) % 3]));
-        switchTo(1);
-        assert(wins[0].hidden && CGPointEqualToPoint(wins[0].parked, CGPointMake(2439, 949)));
-        switchTo(0);
-        assert(!wins[0].hidden);
-    }
-    command(next);
-    screenCount = 1;
-    layout();
-    assert(spaces[0].screen == 0 && CGRectEqualToRect(wins[0].last, displays[0]));
-    command("layout floating tiling");
-    assert(wins[0].floating);
-    screenCount = 2;
-    switchTo(1);
-    CGRect saved = CGRectMake(-800, 100, 400, 300);
-    wins[0].floatingFrame = saved;
-    switchTo(0);
-    assert(CGRectEqualToRect(wins[0].last, saved));
-    switchTo(1);
-    screenCount = 1;
-    switchTo(0);
-    assert(CGRectEqualToRect(wins[0].last, CGRectMake(0, 0, 400, 300)));
-    tilingPaused = true;
-    switchTo(1);
-    wins[0].last = saved;
-    switchTo(0);
-    assert(CGRectEqualToRect(wins[0].last, CGRectMake(0, 0, 400, 300)));
-    tilingPaused = false;
-    drop(0);
+    setDesktopLayout(LayoutSmart);
+    wins[1].hidden = true;
+    wins[1].parked = CGPointMake(999, 799);
+    setDesktopLayout(LayoutManual);
+    assert(!wins[1].hidden && frameVisibleOnDisplay(wins[1].last, displays[0]));
+    while (n)
+        drop(n - 1);
+    memset(desktops, 0, sizeof desktops);
 }
 
 // Exercise unlinking and freeing empty groups around a surviving child.
@@ -854,8 +820,8 @@ static void unlinkTests(void) {
 }
 
 static void attachmentTest(void) {
-    memset(spaces, 0, sizeof spaces);
-    current = 0;
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
     for (int i = 0; i < 2; i++)
         addWindow();
     layout();
@@ -865,10 +831,10 @@ static void attachmentTest(void) {
         addWindow();
     // The anchor itself joins partway through the batch. Later insertions
     // go immediately after it, in reverse order.
-    spaces[0].focus = wins[4].ax;
+    desktops[0].focus = wins[4].ax;
     layout();
     int order[] = {0, 1, 2, 3, 4, 6, 5};
-    Node *root = &spaces[0].root;
+    Node *root = &desktops[0].root;
     assert(checkTree(root, 0) == 7);
     Node *x = root->first;
     for (int i = 0; i < 7; i++, x = x->next) {
@@ -894,8 +860,8 @@ static void resizeBurstTest(bool constrained, int count) {
     assert(count > 0 && count <= (int)(sizeof commands / sizeof commands[0]));
     CGRect expected[3];
     for (int batch = 0; batch < 2; batch++) {
-        current = 0;
-        memset(spaces, 0, sizeof spaces);
+        activeDesktop = 0;
+        memset(desktops, 0, sizeof desktops);
         for (int i = 0; i < 3; i++)
             addWindow();
         layout();
@@ -966,8 +932,7 @@ static CFArrayRef incompleteInventoryMock(int connectionID) {
 }
 static void membershipTests(void) {
     memset(desktops, 0, sizeof desktops);
-    current = 0;
-    previous = -1;
+    activeDesktop = 0;
     assert(load("tests/fixtures/latency.toml", &cfg));
     activeSpace = activeMock;
     windowSpaces = ownersMock;
@@ -997,20 +962,11 @@ static void membershipTests(void) {
     mockOwners[0] = 0;
     assert(ownerDesktop(123, -1) == -1 && ownerDesktop(123, 1) == 1);
     drop(0);
-    for (int i = 2; i < SPACES; i++) {
-        char name[32];
-        snprintf(name, sizeof name, "extra%d", i);
-        assert(resolveSpace(name) == i);
-    }
-    desktops[1].active = 2;
-    desktops[2].back = 3;
-    assert(resolveSpace("next") == 4);
-    assert(!strcmp(cfg.names[2], "extra2") && !strcmp(cfg.names[3], "extra3"));
     for (int i = 3; i < SPACES; i++)
         assert(desktopSlot(100 + i) == i);
     assert(desktopSlot(200) == -1);
     managedDisplays = incompleteInventoryMock;
-    assert(desktopSlot(200) == -1 && desktops[2].id == 29 && desktops[2].back == 3);
+    assert(desktopSlot(200) == -1 && desktops[2].id == 29);
     managedDisplays = inventoryMock;
     addWindow();
     wins[0].desktop = 2;
@@ -1022,7 +978,6 @@ static void membershipTests(void) {
         desktopChanged();
         assert(desktops[activeDesktop].id == mockActive);
         assert(desktops[0].id == 4 && desktops[1].id == 20);
-        assert(current == 0 && previous == -1);
     }
     selectDesktop(0);
     managedDisplays = NULL;
@@ -1033,8 +988,7 @@ static void membershipTests(void) {
 }
 
 static void desktopTests(void) {
-    current = 0;
-    previous = -1;
+    activeDesktop = 0;
     memset(desktops, 0, sizeof desktops);
     assert(load("tests/fixtures/latency.toml", &cfg));
     assert(desktopSlot(4) == 0 && desktopSlot(20) == 1);
@@ -1044,51 +998,47 @@ static void desktopTests(void) {
     wins[1].recent = UINT64_MAX;
     layout();
     assert(selected() == 0 && wins[0].leaf && !wins[1].leaf);
-    command("move-node-to-workspace 2");
-    assert(wins[0].hidden && !wins[1].hidden && wins[1].ws == 0);
-    command("workspace 2");
-    assert(selected() == 0 && !wins[0].hidden);
     Node *first = wins[0].leaf;
     selectDesktop(1);
     layout();
-    assert(current == 0 && previous == -1 && selected() == 1 && wins[1].leaf);
+    assert(selected() == 1 && wins[1].leaf);
     assert(!wins[0].hidden && wins[0].leaf == first && !editCount);
     recordFocus(1);
     selectDesktop(0);
-    assert(current == 1 && previous == 0 && selected() == 0);
+    assert(selected() == 0);
     for (int i = 0; i < 2; i++) {
         wins[i].id = 10 + i;
         watches[nw++] = (Watch){.pid = wins[i].pid, .started = 99};
     }
-    spaces[1].masterRatios[MasterRight] = .71;
-    spaces[1].masterRatios[MasterBottom] = .44;
-    desktops[1].workspaces[1].masterRatios[MasterRight] = .32;
+    desktops[0].masterRatios[MasterRight] = .71;
+    desktops[0].masterRatios[MasterBottom] = .44;
+    desktops[1].masterRatios[MasterRight] = .32;
     CFDictionaryRef saved = saveDesktops();
     assert(CFDictionaryGetCount(saved) == 4);
     while (n)
         drop(n - 1);
     memset(desktops, 0, sizeof desktops);
-    current = 0;
+    activeDesktop = 0;
     assert(desktopSlot(20) == 0 && desktopSlot(4) == 1);
     for (int i = 0; i < 2; i++) {
         addWindow();
         wins[i].id = 10 + i;
         wins[i].desktop = 1 - i;
     }
-    assert(resumeDesktops(saved) && current == 0 && selected() == 1);
-    assert(spaces[1].masterRatios[MasterRight] == .32);
-    assert(desktops[1].workspaces[1].masterRatios[MasterRight] == .71);
-    assert(desktops[1].workspaces[1].masterRatios[MasterBottom] == .44);
+    assert(resumeDesktops(saved) && selected() == 1);
+    assert(desktops[0].masterRatios[MasterRight] == .32);
+    assert(desktops[1].masterRatios[MasterRight] == .71);
+    assert(desktops[1].masterRatios[MasterBottom] == .44);
     CFRelease(saved);
     nw = 0;
     selectDesktop(1);
-    assert(current == 1 && selected() == 0 && wins[0].leaf);
+    assert(selected() == 0 && wins[0].leaf);
     drop(0);
     assert(wins[0].leaf->index == 0 && selected() == -1);
     transferDesktop(&wins[0], 1);
-    assert(!desktops[0].workspaces[0].focus && !wins[0].leaf);
+    assert(!desktops[0].focus && !wins[0].leaf);
     layout();
-    assert(selected() == 0 && wins[0].ws == 1 && wins[0].leaf);
+    assert(selected() == 0 && wins[0].desktop == 1 && wins[0].leaf);
     drop(0);
     selectDesktop(0);
     memset(desktops, 0, sizeof desktops);
@@ -1096,8 +1046,8 @@ static void desktopTests(void) {
 }
 
 static void latencyTests(void) {
-    current = 0;
-    memset(spaces, 0, sizeof spaces);
+    activeDesktop = 0;
+    memset(desktops, 0, sizeof desktops);
     addWindow();
     addWindow();
     layout();
@@ -1119,28 +1069,6 @@ static void latencyTests(void) {
     assert(CFEqual(previousWrite, kAXPositionAttribute) && CFEqual(lastWrite, kAXSizeAttribute));
     int before = writes;
     assert(place(right, original) && writes == before);
-    raiseWindow(0);
-    Binding follow = {.count = 2, .cmd = {"move-node-to-workspace 2", "workspace 2"}};
-    Node *tile = wins[0].leaf;
-    tile->weight = 9;
-    int layouts = layoutCount;
-    runBinding(&follow);
-    assert(wins[0].leaf == tile && !wins[0].spare && tile->weight == 1);
-    assert(layoutCount == layouts + 1 && current == 1 && selected() == 0);
-    assert(!wins[0].hidden && right->hidden && CGRectEqualToRect(right->last, original));
-    assert(spaces[0].focus == right->ax);
-    // Repeating the binding at its destination must preserve the return target.
-    runBinding(&follow);
-    assert(layoutCount == layouts + 1 && current == 1 && previous == 0);
-    assert(selected() == 0 && wins[0].leaf == tile && spaces[0].focus == right->ax);
-    command("workspace-back-and-forth");
-    assert(current == 0 && selected() == 1 && !right->hidden && wins[0].hidden);
-    assert(CGRectEqualToRect(right->last, displays[0]));
-    command("layout floating");
-    CGRect floating = right->floatingFrame;
-    runBinding(&follow);
-    assert(current == 1 && selected() == 1 && !right->hidden);
-    assert(CGRectEqualToRect(right->last, floating));
     while (n)
         drop(n - 1);
 }
@@ -1204,44 +1132,18 @@ static void manualTests(void) {
     CGRect small = CGRectMake(0, -200, 300, 200);
     assert(CGRectEqualToRect(displayTarget(original, screen, small), small));
 }
-static void activationFollowTest(void) {
-    assert(load("tests/fixtures/latency.toml", &cfg));
-    current = previous = 0;
-    memset(spaces, 0, sizeof spaces);
-    addWindow();
-    addWindow();
-    wins[1].ws = 1;
-    wins[0].minimized = false;
-    wins[1].minimized = false;
-    layout();
-    manualFocus = wins[1].ax;
-    followActivation(wins[1].pid);
-    assert(current == 1 && previous == 0 && spaces[1].focus == wins[1].ax);
-    // Minimized or foreign-desktop windows must not steal the active workspace.
-    wins[0].minimized = true;
-    manualFocus = wins[0].ax;
-    followActivation(wins[0].pid);
-    assert(current == 1);
-    wins[0].minimized = false;
-    wins[0].desktop = activeDesktop + 1;
-    followActivation(wins[0].pid);
-    assert(current == 1);
-    manualFocus = NULL;
-    while (n)
-        drop(n - 1);
-}
 static void pauseTests(void) {
     manualTests();
     assert(load("tests/fixtures/latency.toml", &cfg));
-    current = 0;
-    memset(spaces, 0, sizeof spaces);
+    activeDesktop = 0;
+    memset(desktops, 0, sizeof desktops);
     addWindow();
     addWindow();
     layout();
     recordFocus(0);
     Node *preserved = wins[0].leaf;
     CGRect initial = wins[0].last;
-    setWorkspaceLayout(0, LayoutManual);
+    setDesktopLayout(LayoutManual);
     assert(manualPlacement() && !tilingPaused && !scrollMode());
     int freeWrites = writes;
     command("resize width +50");
@@ -1252,13 +1154,13 @@ static void pauseTests(void) {
     manualTile(ManualLeft);
     assert(writes > freeWrites);
     manualFocus = sampleWindow = NULL;
-    switchTo(1);
+    selectDesktop(1);
     assert(!manualPlacement());
-    switchTo(0);
+    selectDesktop(0);
     setTilingPaused(true);
     setTilingPaused(false);
     assert(manualPlacement() && !tilingPaused);
-    setWorkspaceLayout(0, LayoutTiling);
+    setDesktopLayout(LayoutTiling);
     assert(!manualPlacement() && wins[0].leaf == preserved && CGRectEqualToRect(initial, wins[0].last));
     recordFocus(0);
     command("resize width +30");
@@ -1333,14 +1235,6 @@ static void pauseTests(void) {
     assert(CGRectEqualToRect(wins[0].last, dragged));
     assert(CGRectIsEmpty(wins[0].manualPrevious));
     screenCount = 1;
-    sampleFrame = CGRectMake(40, 60, 320, 240);
-    command("workspace 2");
-    assert(current == 1 && wins[0].hidden && wins[1].hidden);
-    // Resume and pause elsewhere before revisiting the manually positioned window.
-    setTilingPaused(false);
-    setTilingPaused(true);
-    command("workspace 1");
-    assert(!current && !wins[0].hidden && CGRectEqualToRect(wins[0].last, sampleFrame));
     sampleWindow = NULL;
     setTilingPaused(false);
     assert(wins[0].leaf == leaf && leaf->weight == weight && CGRectEqualToRect(wins[0].last, tiled));
@@ -1368,9 +1262,9 @@ static void minimumTests(void) {
     assert(learnMinimum(&other, CGSizeMake(200, 250)));
     assert(CGSizeEqualToSize(other.minimum, CGSizeMake(200, 0)));
 
-    current = 0;
+    activeDesktop = 0;
     screenCount = 3;
-    memset(spaces, 0, sizeof spaces);
+    memset(desktops, 0, sizeof desktops);
     assert(load("tests/fixtures/latency.toml", &cfg));
     for (int i = 0; i < 3; i++)
         addWindow();
@@ -1436,7 +1330,7 @@ static void minimumTests(void) {
     assert(!learnMinimum(w, CGSizeMake(INFINITY, 350)));
 
     // A provider reporting a fractional excess after every write cannot
-    // ratchet the entire workspace upward indefinitely.
+    // ratchet the entire desktop upward indefinitely.
     for (int i = 0; i < 6; i++)
         observeSize(w->last.size.width + 0.5, 800);
     before = writes;
@@ -1462,22 +1356,6 @@ static void minimumTests(void) {
     layout();
     assert(w->last.origin.x == 10 && wins[1].last.origin.x == 410 && CGRectGetMaxX(wins[2].last) == 1000);
     cfg.x = cfg.left = cfg.right = 0;
-    spaces[0].screen = 1;
-    layout();
-    assert(w->last.origin.x == -900 && CGRectGetMaxX(wins[2].last) == 0);
-    assert(wins[1].last.size.width == 300 && wins[2].last.size.width == 290);
-    before = writes;
-    layout();
-    assert(writes == before);
-    spaces[0].screen = 2;
-    layout();
-    assert(w->last.origin.x == 1000 && !CGRectIntersectsRect(w->last, wins[1].last));
-    assert(CGRectGetMaxX(wins[2].last) == 2440);
-    wins[1].minimized = true;
-    layout();
-    assert(CGRectGetMinX(wins[2].last) == CGRectGetMaxX(w->last));
-    wins[1].minimized = false;
-    spaces[0].screen = 0;
 
     // A vertical group needs the maximum width and the sum of the heights.
     Node *group = wrap(w->leaf, true);
@@ -1496,11 +1374,11 @@ static void minimumTests(void) {
     // Minimizing the widest child must release its floor through both levels.
     wins[1].minimized = true;
     layout();
-    assert(group->minimum.width == 400 && spaces[0].root.minimum.width == 690);
+    assert(group->minimum.width == 400 && desktops[0].root.minimum.width == 690);
     assert(w->last.size.width == 400 && wins[2].last.size.width == 600);
     wins[1].minimized = false;
     layout();
-    assert(group->minimum.width == 570 && spaces[0].root.minimum.width == 860);
+    assert(group->minimum.width == 570 && desktops[0].root.minimum.width == 860);
     assert(w->last.size.width == 570 && wins[2].last.size.width == 430);
     group->accordion = false;
     w->minimum.height = 950;
@@ -1532,8 +1410,8 @@ static void subscribeRetryTest(void) {
     mockSubscribe = false;
 }
 static void faultTests(void) {
-    current = 0;
-    memset(spaces, 0, sizeof spaces);
+    activeDesktop = 0;
+    memset(desktops, 0, sizeof desktops);
     addWindow();
     Window *w = wins;
     CGRect target = CGRectMake(10, 10, 600, 500);
@@ -1556,15 +1434,6 @@ static void faultTests(void) {
     before = writes;
     assert(place(w, target) && writes > before);
     layout();
-    switchTo(1);
-    screenCount = 0;
-    environmentChanged();
-    layout();
-    screenCount = 1;
-    before = writes;
-    layout();
-    assert(writes == before + 1 && w->hidden);
-    switchTo(0);
     cfg.flatten = false;
     addWindow();
     addWindow();
@@ -1579,7 +1448,7 @@ static void faultTests(void) {
     wins[1].minimized = false;
     command("flatten-workspace-tree");
     for (int i = 0; i < WINDOWS * 2; i++)
-        command(spaces[0].root.vertical ? "move right" : "move down");
+        command(desktops[0].root.vertical ? "move right" : "move down");
     int depth = 0;
     for (Node *x = wins[1].leaf; x->parent; x = x->parent)
         depth++;
@@ -1615,16 +1484,14 @@ static void stress(void) {
                               "resize smart-opposite -80",
                               "fullscreen",
                               "balance-sizes",
-                              "flatten-workspace-tree",
-                              "workspace 1",
-                              "workspace 2",
-                              "move-node-to-workspace 2",
-                              "move-node-to-workspace 1"};
+                              "flatten-workspace-tree"};
     const char *seed = getenv("ORBIT_SOAK");
     int steps = seed ? 500000 : 2500;
     srand(seed ? (unsigned)strtoul(seed, NULL, 10) : 418);
     for (int pass = 0; pass < 4; pass++) {
         cursor = editCount = 0;
+        activeDesktop = 0;
+        memset(desktops, 0, sizeof desktops);
         cfg.opposite = pass & 1;
         cfg.flatten = pass & 2;
         for (int i = 0; i < 12; i++)
@@ -1639,9 +1506,7 @@ static void stress(void) {
                 addWindow();
                 layout();
             }
-            int total = 0;
-            for (int j = 0; j < cfg.n; j++)
-                total += checkTree(&spaces[j].root, j);
+            int total = checkTree(&desktops[0].root, 0);
             for (int j = 0; j < n; j++)
                 if (wins[j].leaf)
                     total--;
@@ -1728,10 +1593,7 @@ static void checkDiscovery(void) {
     batchError = kAXErrorNotImplemented;
     assert(discover(NULL, &actual, &mini) && !mini && singles);
 }
-int main(int argc, char **argv) {
-    if (argc == 2)
-        checkNumbers(argv[1]);
-
+int main(void) {
     checkObserverReplacement();
     addWindow();
     sampleWindow = wins[0].ax;
@@ -1780,9 +1642,8 @@ int main(int argc, char **argv) {
     assert(layoutSlice(a, true, 20, 30).origin.y == 20);
     memset(&cfg, 0xff, sizeof cfg); // Loading must reset all active fields.
     assert(load("tests/fixtures/example.toml", &cfg));
-    assert(cfg.binds[0].key == kVK_ANSI_1 && cfg.binds[0].mods == optionKey);
+    assert(cfg.binds[0].key == kVK_ANSI_H && cfg.binds[0].mods == optionKey);
     assert(cfg.binds[1].mods == (shiftKey | optionKey) && cfg.binds[3].count == 2);
-    assert(space(&cfg, "2") == 1 && space(&cfg, "3") == -1);
 
     n = 3;
     for (int i = 0; i < n; i++)
@@ -1799,40 +1660,8 @@ int main(int argc, char **argv) {
     assert(writes == initial);
     command("focus right");
     assert(selected() == 1);
-    command("move-node-to-workspace 2");
-    assert(!wins[1].leaf && wins[1].spare);
-    assert(wins[1].hidden && wins[0].last.size.width == 1000);
-    command("workspace 2");
-    assert(!strcmp(shown, "2") && wins[0].hidden && !wins[1].hidden && selected() == 1);
-    command("workspace-back-and-forth");
-    assert(!strcmp(shown, "1") && current == 0 && !wins[0].hidden && wins[1].hidden);
-    command("workspace --wrap-around prev");
-    assert(current == 1);
-    command("workspace --wrap-around next");
-    assert(current == 0);
-    // Skip empty middle and minimized-only workspaces when cycling.
-    cfg.n = 4;
-    wins[1].ws = 2;
-    wins[2].ws = 3;
-    wins[2].minimized = true;
-    assert(adjacentOccupied(1) == 2 && adjacentOccupied(-1) == 2);
-    current = 2;
-    assert(adjacentOccupied(1) == 0 && adjacentOccupied(-1) == 0);
-    wins[0].minimized = true;
-    assert(adjacentOccupied(1) == 2 && adjacentOccupied(-1) == 2);
-    wins[0].minimized = false;
-    current = 0;
-    wins[1].ws = 1;
-    wins[2].ws = 0;
-    cfg.n = 2;
-    for (int k = 0; k < 1000; k++) {
-        switchTo(1);
-        switchTo(0);
-    }
-    assert(selected() == 0 && !wins[0].hidden && wins[1].hidden);
     restore();
     assert(!wins[1].hidden && wins[2].minimized);
-    wins[1].ws = 0;
     wins[2].minimized = false;
     raiseWindow(0);
     raiseWindow(2);
@@ -1848,9 +1677,9 @@ int main(int argc, char **argv) {
     layout();
     for (int i = 0; i < n; i += 2)
         wins[i].pid = 42;
-    spaces[current].focus = wins[3].ax;
+    desktops[activeDesktop].focus = wins[3].ax;
     forget(42);
-    assert(n == 3 && selected() == 1 && checkTree(&spaces[current].root, current) == 3);
+    assert(n == 3 && selected() == 1 && checkTree(&desktops[activeDesktop].root, activeDesktop) == 3);
     for (int i = 0; i < n; i++)
         assert(wins[i].pid == 100001 + 2 * i && wins[i].leaf->index == i);
     while (n)
@@ -1859,7 +1688,7 @@ int main(int argc, char **argv) {
     forgetGroupTest();
     inactiveCollapseTest();
     flattenReloadTest();
-    displayTests();
+    displacedRestoreTests();
     unlinkTests();
     attachmentTest();
     for (int count = 6; count <= 8; count++) {
@@ -1869,12 +1698,11 @@ int main(int argc, char **argv) {
     membershipTests();
     desktopTests();
     latencyTests();
-    activationFollowTest();
     pauseTests();
     minimumTests();
     faultTests();
     subscribeRetryTest();
     stress();
-    puts("Passed shortcut, geometry, focus, switching, movement, write suppression and restore tests");
+    puts("Passed shortcut, geometry, focus, movement, write suppression, migration and restore tests");
     return 0;
 }

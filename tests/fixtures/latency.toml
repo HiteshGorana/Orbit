@@ -1,7 +1,5 @@
-persistent-workspaces = ["1", "2"]
 default-root-container-orientation = "horizontal"
 [mode.main.binding]
 alt-r = "resize width +12"
 alt-t = "resize width -12"
-alt-2 = ["move-node-to-workspace 2", "workspace 2"]
-alt-1 = ["move-node-to-workspace 1", "workspace 1"]
+alt-s = "swap --wrap-around dfs-next"

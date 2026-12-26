@@ -4,7 +4,7 @@
 <h1 align="center">Orbit</h1>
 <p align="center"><strong>Your Mac, organized.</strong></p>
 <p align="center">
-  A lightweight, open-source macOS window manager with automatic tiling, keyboard-driven workspaces and built-in productivity tools. Written in C17.
+  A lightweight, open-source macOS window manager with automatic tiling on native desktops and built-in productivity tools. Written in C17.
 </p>
 <p align="center">
   <a href="https://github.com/HiteshGorana/Orbit/releases/latest/download/Orbit.zip"><img src="docs/assets/download.svg" alt="Download for macOS"></a>
@@ -29,21 +29,21 @@
 
 ## Why Orbit?
 
-Let Orbit tile windows automatically or snap them into place yourself. Give each workspace its own layout, from side-by-side coding windows to a scrolling row of references. Clipboard History, screenshots and notes are built into the same native menu bar app. Orbit calls AppKit directly from C17.
+Let Orbit tile windows automatically on your native macOS desktops or snap them into place yourself. Give each desktop its own layout, from side-by-side coding windows to a scrolling row of references. Clipboard History, screenshots and notes are built into the same native menu bar app. Orbit calls AppKit directly from C17.
 
 ## Window management
 
-Press **⌃⌥ Space** to choose a layout. Orbit remembers each workspace’s choice across restarts.
+Press **⌃⌥ Space** to choose a layout. Orbit remembers each desktop’s choice across restarts.
 
 | Layout | How it works |
 | --- | --- |
-| <img src="docs/assets/layout-manual.svg" width="104" alt="Overlapping windows"> | **Manual** · Place windows freely on this workspace. |
+| <img src="docs/assets/layout-manual.svg" width="104" alt="Overlapping windows"> | **Manual** · Place windows freely on this desktop. |
 | <img src="docs/assets/layout-tiling.svg" width="104" alt="Two equal tiles"> | **Tiling** · Automatically fit new windows into the available space. Drag tile edges to resize. |
 | <img src="docs/assets/layout-master.svg" width="104" alt="Large left tile with two stacked windows"> | **Master & Stack** · Keep one window large. Press **⌥⇧R** to rotate through left, right, top, bottom and centered. |
 | <img src="docs/assets/layout-smart.svg" width="104" alt="Focused window aligned to the right edge"> | **Smart** · Scroll just far enough to bring the focused window into view. |
 | <img src="docs/assets/layout-center.svg" width="104" alt="Focused window centered between visible neighbors"> | **Center** · Scroll the strip to keep the focused window in the middle. |
 
-Use **⌥ Space** to find an app across workspaces. Set [application rules](docs/configuration.md#window-rules) to send new windows to a workspace or float them. Navigate, resize and swap tiles [from the keyboard](#essential-keyboard-shortcuts).
+Set [application rules](docs/configuration.md#window-rules) to float or tile apps automatically. Navigate, resize and swap tiles [from the keyboard](#essential-keyboard-shortcuts).
 
 [Layout changes](docs/window-management.md#window-layout) require one display and active tiling. Pausing tiling or connecting another display suspends Master and scrolling. The narrated video predates Master.
 
@@ -106,8 +106,8 @@ Use **⌥ Space** to find an app across workspaces. Set [application rules](doc
     </td>
     <td width="50%" valign="top">
       <strong><a href="docs/configuration.md#window-rules">Application Rules</a></strong><br>
-      ⌃⌥R · Give the focused app a workspace of its own.<br><br>
-      <img src="docs/assets/gallery/rules.png" width="100%" alt="Rule editor assigning Terminal to workspace 3">
+      ⌃⌥R · Choose whether an app opens tiled or floating.<br><br>
+      <img src="docs/assets/gallery/rules.png" width="100%" alt="Rule editor for an application">
     </td>
   </tr>
 </table>
@@ -133,9 +133,9 @@ brew install --cask \
 
 1. Open Orbit. Stable is **locally signed and not notarized by Apple**. If blocked, verify the source before using **System Settings → Privacy & Security → Open Anyway**. [Apple’s guide](https://support.apple.com/en-us/102445)
 2. Quit other window managers. Choose recommended settings or import an [existing configuration](COMPATIBILITY.md). Grant **Accessibility** in Privacy & Security, review clipboard saving and choose **Start Orbit**.
-3. Open two windows to see them tile. Send one to workspace 2 with **⌃⌥2**, follow it with **⌥2** and return with **⌥1**.
+3. Open two windows to see them tile. Press **⌃⌥ Space** to switch between Manual, Tiling, Master, Smart and Center layouts.
 
-Click the workspace number in the menu bar to **Pause Tiling** or choose **Settings → Check for Updates…**.
+Click the Orbit icon in the menu bar to **Pause Tiling** or choose **Settings → Check for Updates…**.
 
 ## Essential keyboard shortcuts
 
@@ -143,12 +143,9 @@ Recommended settings · ⌥ Option · ⌃ Control · ⇧ Shift
 
 | Shortcut | Action |
 | --- | --- |
-| ⌥ Space | Search and preview workspaces |
 | ⌃⌥ Space | Choose a window layout |
-| ⌥ 1–9 | Switch workspaces |
-| ⌃⌥ 1–9 | Send the focused window and stay here |
-| ⌥ Tab | Return to the previous workspace |
 | ⌥ H / J / K / L | Focus left, down, up or right |
+| ⌥⇧ H / J / K / L | Move window left, down, up or right |
 | ⌥ − / = | Shrink or grow the active tile |
 | ⌥⇧ S | Swap with the next tile |
 | ⌥⇧ M | Promote the focused tile in Master |
@@ -176,7 +173,7 @@ The same download supports Apple silicon and Intel Macs running macOS 14 or late
 <details>
 <summary>Can I use multiple monitors?</summary>
 
-Yes. Press **⌥⇧ Tab** to move the active workspace to the next display. Switch to one display to change layouts or use Master, Smart or Center.
+Yes. Orbit tiles windows on each native macOS desktop. Switch to one display to change layouts or use Master, Smart or Center.
 
 </details>
 

@@ -71,7 +71,7 @@ until recovery starts. The manager applies the clipboard choice before building 
 so its checkmark and storage worker agree, then commits the remaining choices in `saveSetup`. This avoids marking setup complete when
 shortcut registration or recovery startup fails.
 
-The manager owns one Application Rules panel in `app/rules_window.h`. Its app picker and inline editor in `app/rule_sheet.h` preserve a draft and a snapshot for conflict detection. Closing the panel removes the keyboard monitor, clears picker results and restores shortcuts. The Workspace Switcher and Application Rules share the panel, header, footer and badge drawing in `app/orbit_panel.h`. The configuration module validates a temporary TOML file in `config/rule_file.h`, publishes it by rename and updates only the active rules. Explicit starter mode keeps its rules in the channel’s **starter-rules.toml** so an ignored import is never overwritten. The manager reads only its rules at startup and reload.
+The manager owns one Application Rules panel in `app/rules_window.h`. Its app picker and inline editor in `app/rule_sheet.h` preserve a draft and a snapshot for conflict detection. Closing the panel removes the keyboard monitor, clears picker results and restores shortcuts. Floating manager panels share the panel, header, footer and badge drawing in `app/orbit_panel.h`. The configuration module validates a temporary TOML file in `config/rule_file.h`, publishes it by rename and updates only the active rules. Explicit starter mode keeps its rules in the channel’s **starter-rules.toml** so an ignored import is never overwritten. The manager reads only its rules at startup and reload.
 
 ## Manager lifecycle
 
@@ -121,7 +121,7 @@ Mode changes retire the snapping worker before automatic management starts.
 2. The manager chooses the paused state, installs the Carbon hotkey handler,
    binds the main mode and starts the recovery worker.
 3. It builds the menu, saves accepted setup choices, starts clipboard recording
-   when enabled, initializes desktops and consumes the saved workspace session.
+   when enabled, initializes desktops and consumes the saved desktop session.
 4. It installs signal and workspace observers, tracks running apps and enters
    the AppKit event loop. New applications are also checked for conflicts.
 
@@ -156,18 +156,18 @@ desktop state before restoring frames and synchronizing preferences.
 
 ## Window state and recovery
 
-`tiling/windows.c` keeps a managed window array and a set of native desktops.
-Each desktop has its own active and previous workspace and workspace trees.
-A workspace holds its root, screen and focus. A managed window tracks its AX
-references, original frame, last frame and layout node ownership.
+`tiling/windows.c` keeps a managed window array and a set of native macOS desktops.
+Each native desktop holds its root tree, layout mode, Master ratios, Scroll offset
+and focus. A managed window tracks its AX references, original frame, last frame and
+layout node ownership.
 
-Follow an operation from `hotkeys.h` into the workspace or layout command,
-then through layout execution and frame placement. AX calls can return before
-the target app settles. The correction path checks actual frames and accounts
-for app minimum sizes. Keep mutations serialized on the main queue.
+Follow an operation from `hotkeys.h` into the layout command, then through layout
+execution and frame placement. AX calls can return before the target app settles.
+The correction path checks actual frames and accounts for app minimum sizes. Keep
+mutations serialized on the main queue.
 
 On one display, [Scroll](src/tiling/layout/strip.h) can replace the tree placement pass.
-The workspace owns the mode, offset and focus anchor. Each window carries its rank and width.
+The active desktop owns the mode, offset and focus anchor. Each window carries its rank and width.
 The session uses root and leaf variants of the same fixed-size record. An outstanding main-queue
 frame callback reads current membership and the latest target. [Window controls](src/app/window_controls.h)
 connect motion preferences and the [window map](src/app/scroll_map.h) to the tiling module.
@@ -176,27 +176,31 @@ a single raise while retaining intermediate focus history. Focus-only steps reus
 viewport. A confirmed negative enhanced-UI result is reusable for the same PID within one
 placement pass.
 
-Master uses workspace mode 4 on one display. [Master](src/tiling/layout/master.h) assigns
-independent ranks to managed windows. Rank one identifies the primary window. The workspace
+Master uses layout mode 4 on one display. [Master](src/tiling/layout/master.h) assigns
+independent ranks to managed windows. Rank one identifies the primary window. Each desktop
 owns a ratio for each orientation. Session roots store the current orientation and ratio in the
 index and weight fields. Leaves store rank beside Scroll rank. When other splits have changed,
-the desktop session dictionary also stores ratios by desktop ID and workspace name. Record size and older mode IDs stay
-unchanged. Temporary nodes use the existing constraints and placement passes. Manual frames
-saved when entering Master live only in the running manager.
+the desktop session dictionary also stores ratios by desktop ID. Temporary nodes use the existing
+constraints and placement passes. Manual frames saved when entering Master live only in the
+running manager.
 
 Tree normalization takes the flattening policy from its caller. Window preparation
 copies leaf visibility, recency and minimum sizes into the tree. The layout module
 takes a read-only configuration and computes spans without AX calls. Only the final
 pass receives a visitor that applies the resulting frames to managed windows.
 
-Window discovery applies ordered rules before attaching new leaves. Restored session entries override discovery for matching windows. Focus history uses each window's existing recency counter, scoped to the active desktop and workspace.
+Window discovery applies ordered layout rules before attaching new leaves and clamps
+displaced off-screen windows back onto visible displays. Restored session entries override
+discovery for matching windows. Focus history uses each window's existing recency counter,
+scoped to the active native desktop.
 
 `app/window_controls.h` owns a global left-mouse monitor and one nonactivating, click-through panel shared by the focus border and drop preview. Automatic tile gestures and manual edge drops share the monitor. Turning both features off removes it. The overlay belongs to automatic management. `tiling/layout/tile_drag.h` pairs AX movement notifications with pointer events, checks registration tokens after compaction and commits a drop as one history edit. Divider resizing in `tiling/tree.c` adjusts only the adjacent visible siblings.
 
 Two forms of state serve different purposes.
 
-- A normal exit saves the logical layout under `WorkspaceSessionV2`.
-  `beginSession` accepts the older V1 fallback and clears consumed session keys.
+- A normal exit saves the logical layout under `DesktopSessionV1`.
+  `beginSession` accepts one-shot migration from legacy `WorkspaceSessionV2` and `WorkspaceSessionV1`
+  keys and clears consumed session keys.
 - The recovery worker keeps original frames in memory, keyed by PID and window ID.
   The manager sends atomic records through a nonblocking pipe before moving windows.
   A full pipe rejects the move and triggers shutdown. Buffering records in the
@@ -240,7 +244,7 @@ until the last history, rollback or paste reference is released. Digest and
 length checks avoid paging old image payloads into the manager during insertion.
 The history tracks mapped image and in-memory payload budgets separately.
 
-Clipboard History and Workspace Switcher share the OrbitPanel factory and search styling.
+Clipboard History, Prompt Manager, Tasks and Application Rules share the OrbitPanel factory and search styling.
 The clipboard panel owns its filter chips and preview state. Selection order and preview
 navigation use item IDs so rebuilding the filtered list keeps them independent of row indices.
 Combined text previews and paste share `clipGroupText` in `clipboard/paste_formats.h`.
@@ -316,16 +320,13 @@ types to the selector, especially for structures. `shared/ui.h` supplies the
 adaptive glass, labels, dividers and transitions used across native surfaces.
 Keep view construction in feature code and reuse shared styling primitives.
 
-`app/workspace_switcher.h` shares keyboard suspension, dismissal observers and focus restoration
-with the independent `app/layout_picker.h` panel. Only one panel is visible. The picker holds
-a workspace index, an uncommitted choice and a Master orientation preview. The strip engine owns the persisted mode and only
-lays out the current workspace when applying a change. Manual uses workspace mode 3.
+`app/layout_picker.h` owns the standalone Window Layout panel, keyboard suspension, dismissal observers and focus restoration. The picker holds an uncommitted choice and a Master orientation preview. The strip engine owns the persisted mode and lays out the active native desktop when applying a change. Manual uses layout mode 3.
 The placement pass skips automatic writes for Manual or global pause and preserves the tree.
 Snapping shortcuts are registered in main mode independently of layout and pause. Snapped tiles retain their tree slots until automatic placement resumes for them.
 
 `status_menu.h` connects menu actions to feature owners. Pomodoro's deadline
 and timer live in `pomodoro.h`. Its popover and menu bar display consume the
-same countdown, so a workspace indicator refresh need not advance the clock.
+same countdown beside the standalone Orbit mark.
 
 See the [test map](tests/AGENTS.md) for fixture boundaries and desktop effects.
 

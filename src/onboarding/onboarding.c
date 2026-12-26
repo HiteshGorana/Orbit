@@ -29,7 +29,7 @@ static struct {
     SetupRequest request;
     SetupResult result;
     bool granted, simulatedInstall, selectStarter, resumeReady, showAccessStep;
-    int fileSpaces, fileBindings;
+    int fileBindings;
 } setup;
 
 static bool isPreview(void) { return setup.request.mode == SetupPreview; }
@@ -176,7 +176,6 @@ SetupResult runOnboarding(SetupRequest request) {
     setup.request = request;
     setup.showAccessStep = request.mode != SetupReplay && !setupHasAccess();
     setup.selectStarter = !request.validFile;
-    setup.fileSpaces = request.config->n;
     setup.fileBindings = request.config->count;
     setup.result =
         (SetupResult){.automatic = true, .login = request.loginEnabled, .saveClipboard = !request.sessionOnly};

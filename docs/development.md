@@ -19,7 +19,7 @@ Use **Orbit Local** for work in your checkout. Set `export SIGN_IDENTITY=-` if y
 
 - `make dev` or `make restart` builds and opens `build/Orbit Local.app`. Local stays in the checkout and skips Start at Login.
 - `make watch` starts Local and rebuilds on source, resource and build file edits. Compilation or signing failure leaves the previous process running. Ctrl+C ends the watcher. Use `make stop` to quit Local.
-- `make reset-local` stops Local and clears its preferences, including setup and workspace session. It keeps notes, configuration and macOS permissions.
+- `make reset-local` stops Local and clears its preferences, including setup and desktop session. It keeps notes, configuration and macOS permissions.
 - `make local-build` builds Local without launching. `make all` uses the Stable identity.
 
 Open **Developer** in Orbit Local to see the branch and commit and control this checkout. Build status appears while a build runs or after a failure.
@@ -59,7 +59,7 @@ build/Orbit.app/Contents/MacOS/Orbit --check-config
 build/Orbit.app/Contents/MacOS/Orbit --check-menu
 ```
 
-The config check prints parsed bindings without registering them. The menu check creates a temporary status item without managing windows. The sanitizer tests use simulated windows. To verify an existing numbered configuration maps Option and Option+Shift to all digits 1 through 9, run `build/model-test ~/.config/orbit/config.toml` after `make test`.
+The config check prints parsed bindings without registering them. The menu check creates a temporary status item without managing windows. The sanitizer tests use simulated windows.
 
 ## Regression checks and coverage
 

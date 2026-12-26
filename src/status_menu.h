@@ -354,8 +354,7 @@ static void managerError(const char *title, const char *reason);
 #include "app/throw_settings.h"
 #include "voice/language_menu.h"
 static id snappingGroup, stashEntry, throwEntry;
-static id managementItem, snappingItem, offItem, workspaceHUDItem, saveEntry, pickerEntry, snapAreasEntry,
-    layoutSeparator;
+static id managementItem, snappingItem, offItem, modeHUDItem, saveEntry, pickerEntry, snapAreasEntry, layoutSeparator;
 static void syncSnappingMenu(void) {
     if (!snappingEnabled || !snappingGroup)
         return;
@@ -391,7 +390,7 @@ static void updateManagementMenu(void) {
         if (MSG(BOOL, entry, "isSeparatorItem"))
             break;
     }
-    ONE(void, workspaceHUDItem, "setHidden:", BOOL, managementDisabled);
+    ONE(void, modeHUDItem, "setHidden:", BOOL, managementDisabled);
     ONE(void, positionItem, "setHidden:", BOOL, managementDisabled);
     ONE(void, managementItem, "setState:", long, !managementDisabled);
     ONE(void, snappingItem, "setState:", long, snappingEnabled);
@@ -405,13 +404,13 @@ static void updateManagementMenu(void) {
     id button = GET(item, "button");
     ONE(void, button, "setAlphaValue:", double, dim ? .6 : 1.);
     ONE(void, button, "setToolTip:", id, dim ? STR("Tiling paused") : NULL);
-    styleIndicator(button, managementDisabled);
-    indicator(cfg.names[current]);
+    styleIndicator(button);
+    setTimerTitle(button);
 }
 static void menu(void) {
     item = ONE(id, GET(CLS("NSStatusBar"), "systemStatusBar"), "statusItemWithLength:", double, -1.);
     MSG(id, item, "retain");
-    styleIndicator(GET(item, "button"), managementDisabled);
+    styleIndicator(GET(item, "button"));
     id menu = GET(CLS("NSMenu"), "new");
     Class cls = objc_allocateClassPair(CLS("NSObject"), "OrbitActions", 0);
     registerRuleActions(cls);
@@ -431,7 +430,6 @@ static void menu(void) {
     class_addMethod(cls, sel_registerName("prompts:"), (IMP)promptsAction, "v@:@");
     class_addMethod(cls, sel_registerName("saveSelectionPrompt:"), (IMP)saveSelectionAction, "v@:@");
     class_addMethod(cls, sel_registerName("windowLayout:"), (IMP)layoutPickerAction, "v@:@");
-    class_addMethod(cls, sel_registerName("switcher:"), (IMP)switcherAction, "v@:@");
     class_addMethod(cls, sel_registerName("historyControl:"), (IMP)historyControl, "v@:@");
     class_addMethod(cls, sel_registerName("toggleClipboardPause:"), (IMP)toggleClipboardPause, "v@:@");
     class_addMethod(cls, sel_registerName("chooseVoiceLanguage:"), (IMP)chooseVoiceLanguage, "v@:@");
@@ -472,7 +470,6 @@ static void menu(void) {
     loadPanelPreferences();
     ONE(void, menu, "setAutoenablesItems:", BOOL, NO);
     ONE(void, menu, "setDelegate:", id, target);
-    menuTool(menu, target, "Workspace Switcher", "switcher:", &switcherBinding);
     menuTool(menu, target, "Window Layout…", "windowLayout:", &layoutBinding);
     menuEntry(menu, target, tilingPaused ? "Resume Tiling" : "Pause Tiling", "toggleTiling:");
     id rules = GET(CLS("NSMenu"), "new");
@@ -542,8 +539,8 @@ static void menu(void) {
     id clear = menuEntry(choices, target, "Clear Clipboard History", "historyControl:");
     ONE(void, clear, "setTag:", long, -1);
     MSG(void, choices, "release");
-    workspaceHUDItem = menuEntry(options, target, "Show Workspace HUD", "toggleHUD:");
-    ONE(void, workspaceHUDItem, "setState:", long, !hudDisabled);
+    modeHUDItem = menuEntry(options, target, "Show Mode HUD", "toggleHUD:");
+    ONE(void, modeHUDItem, "setState:", long, !hudDisabled);
     positionItem = menuEntry(options, NULL, "HUD Position", NULL);
     id positions = GET(CLS("NSMenu"), "new");
     ONE(void, positions, "setDelegate:", id, target);

@@ -3,7 +3,7 @@
 static void renderWelcome(void) {
     picture(setup.view, indicatorImage(), CGRectMake(270, 251, 44, 44));
     centered("Welcome to " ORBIT_NAME, 216, 23, .3);
-    centered("Workspaces, shortcuts, clipboard and screenshots from one menu bar app.", 190, 14, 0);
+    centered("Window tiling, shortcuts, clipboard and screenshots from one menu bar app.", 190, 14, 0);
     welcomePreview();
     if (offerInstall()) {
         secondary("Use Here", Forward, 12);
@@ -23,7 +23,7 @@ static void configOption(bool starter) {
     char detail[128] = "";
     if (!starter) {
         if (enabled)
-            snprintf(detail, sizeof detail, "%d workspaces · %d shortcuts", setup.fileSpaces, setup.fileBindings);
+            snprintf(detail, sizeof detail, "%d shortcuts", setup.fileBindings);
         else
             strlcpy(detail, ORBIT_NAME " couldn’t read this configuration.", sizeof detail);
         caption(setup.view, detail, CGRectMake(95, 165, 220, 18), 12, -1);
@@ -89,14 +89,12 @@ static void updateClipboardHint(void) {
 
 static void renderReady(void) {
     bool replay = setup.request.mode == SetupReplay;
-    const char *space = setup.request.config->n ? setup.request.config->names[0] : "1";
     centered("You’re ready to go.", 252, 22, .3);
     double x = replay ? 194 : 50;
-    surface(setup.view, CGRectMake(x + 10, 195, 84, 34), 17, uiInkColor(0.06), uiInkColor(0.14));
-    picture(setup.view, indicatorImage(), CGRectMake(x + 24, 203, 18, 18));
-    caption(setup.view, space, CGRectMake(x + 51, 201, 35, 21), 15, .3);
+    surface(setup.view, CGRectMake(x + 10, 195, 42, 34), 17, uiInkColor(0.06), uiInkColor(0.14));
+    picture(setup.view, indicatorImage(), CGRectMake(x + 22, 203, 18, 18));
     surface(setup.view, CGRectMake(x, 86, 201, 104), 8, uiInkColor(0.045), uiInkColor(0.10));
-    caption(setup.view, "Workspace Switcher", CGRectMake(x + 16, 164, 170, 19), 12.5, 0);
+    caption(setup.view, "Window Layout…", CGRectMake(x + 16, 164, 170, 19), 12.5, 0);
     setup.tilingLabel = caption(setup.view, "", CGRectMake(x + 16, 144, 170, 19), 12.5, 0);
     updateTilingPreview();
     caption(setup.view, "Application Rules…", CGRectMake(x + 16, 124, 170, 19), 12.5, 0);
@@ -113,7 +111,7 @@ static void renderReady(void) {
         updateClipboardHint();
     }
     centered(isPreview() ? "Preview only. Start " ORBIT_NAME " closes this window without saving."
-                         : "Click the workspace number in the menu bar to find " ORBIT_NAME ".",
+                         : "Click the Orbit icon in the menu bar to find " ORBIT_NAME ".",
              55, 13, -1);
     primary(replay ? "Done" : "Start " ORBIT_NAME, Finish);
 }

@@ -3,13 +3,12 @@ enum {
     SwW = 460,
     SwHeaderH = 42,
     SwRowH = 40,
-    SwVisibleRows = 10,
     SwFootH = 28,
-    SwMaxIcons = 6,
-    SwChipH = 24,
-    SwChipGap = 6,
-    SwChipPadY = 7,
 };
+
+static bool orbitHighContrast(void) {
+    return MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldIncreaseContrast");
+}
 
 typedef struct {
     id panel, fxView, searchIcon, headerPipe, searchField, closeBtn, headerSep, listView, footSep, hintLabel;
@@ -49,9 +48,9 @@ static void layoutOrbitWidth(OrbitPanel p, double listH, double width) {
 static void layoutOrbitPanel(OrbitPanel p, double listH) { layoutOrbitWidth(p, listH, SwW); }
 
 static OrbitPanel makeOrbitSurface(CGRect frame) {
-    Class panelCls = CLS("OrbitSwitcherPanel");
+    Class panelCls = CLS("OrbitFloatingPanel");
     if (!panelCls) {
-        panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitSwitcherPanel", 0);
+        panelCls = objc_allocateClassPair(CLS("NSPanel"), "OrbitFloatingPanel", 0);
         class_addMethod(panelCls, sel_registerName("canBecomeKeyWindow"), (IMP)clipPanelCanBecomeKey, "c@:");
         class_addMethod(panelCls, sel_registerName("canBecomeMainWindow"), (IMP)clipPanelCanBecomeMain, "c@:");
         objc_registerClassPair(panelCls);
@@ -172,7 +171,7 @@ static void orbitPanelFill(CGRect frame, id color, double radius) {
     MSG(void, path, "fill");
 }
 
-static void orbitWorkspaceBadge(CGRect pill, id color, const char *label, id bAttrs) {
+static void orbitBadge(CGRect pill, id color, const char *label, id bAttrs) {
     orbitPanelFill(pill, color, 6.);
     CGSize bsz = ONE(CGSize, STR(label), "sizeWithAttributes:", id, bAttrs);
     double bx = pill.origin.x + fmax(4, (pill.size.width - bsz.width) * 0.5);

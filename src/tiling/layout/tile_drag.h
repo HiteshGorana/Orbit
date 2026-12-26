@@ -4,7 +4,7 @@
 static struct {
     bool active;
     CGPoint start;
-    int desktop, ws;
+    int desktop;
     uint32_t token;
     CGRect original, preview;
 } drag;
@@ -15,8 +15,8 @@ static void cancelTileDrag(void) {
     drag.active = false;
 }
 static bool draggable(Window *w) {
-    if (w->desktop != activeDesktop || w->ws != current || w->hidden || w->minimized || !w->leaf || w->floating ||
-        w->full || CGRectIsEmpty(w->last))
+    if (w->desktop != activeDesktop || w->hidden || w->minimized || !w->leaf || w->floating || w->full ||
+        CGRectIsEmpty(w->last))
         return false;
     if (masterMode() || scrollMode())
         return true;
@@ -80,7 +80,7 @@ static void commitTileDrag(Window *w, CGRect actual, CGPoint point) {
     CGRect old = w->last;
     endResize();
     LayoutState before = beginEdit();
-    prepare(&spaces[current].root, selected());
+    prepare(&currentDesktop()->root, selected());
     if (!CGSizeEqualToSize(old.size, actual.size)) {
         double left = actual.origin.x - old.origin.x, right = CGRectGetMaxX(actual) - CGRectGetMaxX(old);
         double top = actual.origin.y - old.origin.y, bottom = CGRectGetMaxY(actual) - CGRectGetMaxY(old);
@@ -126,11 +126,10 @@ void tilePointer(CGEventType type, CGPoint point) {
         drag.active = true;
         drag.start = point;
         drag.desktop = activeDesktop;
-        drag.ws = current;
         drag.token = 0;
         return;
     }
-    if (!active || drag.desktop != activeDesktop || drag.ws != current)
+    if (!active || drag.desktop != activeDesktop)
         return;
     if (hypot(point.x - drag.start.x, point.y - drag.start.y) < 4)
         return;
@@ -149,7 +148,7 @@ void tilePointer(CGEventType type, CGPoint point) {
     if (hypot(actual.origin.x - w->last.origin.x, actual.origin.y - w->last.origin.y) < 3 &&
         hypot(actual.size.width - w->last.size.width, actual.size.height - w->last.size.height) < 3)
         return;
-    clearWorkspaceSnaps(current);
+    clearDesktopSnaps();
     if (scrollMode()) {
         if (actual.size.width != w->last.size.width)
             w->stripWidth = actual.size.width;

@@ -81,8 +81,8 @@ static void ruleField(FILE *out, const char *name, const char *value) {
     fputs("\"\n", out);
 }
 static bool sameRule(const WindowRule *a, const WindowRule *b) {
-    return !strcmp(a->app, b->app) && !strcmp(a->workspace, b->workspace) && !strcmp(a->title, b->title) &&
-           !strcmp(a->layout, b->layout) && a->disabled == b->disabled;
+    return !strcmp(a->app, b->app) && !strcmp(a->title, b->title) && !strcmp(a->layout, b->layout) &&
+           a->disabled == b->disabled;
 }
 static bool sameRules(const Config *c, const WindowRule *rules, int count) {
     if (count != c->ruleCount)
@@ -101,7 +101,7 @@ static bool unchangedFile(const char *file, const struct stat *original) {
 const char *saveWindowRules(const char *file, Config *active, const WindowRule *rules, int count) {
     const char *io = "Couldn’t save the configuration. Check folder and file permissions.";
     const char *changed = "The rules changed on disk. Reload Orbit’s configuration before editing again.";
-    const char *invalid = "Check the workspace name, layout and application, then try again.";
+    const char *invalid = "Check the layout and application, then try again.";
     if (count < 0 || count > 64)
         return "Orbit supports up to 64 rules.";
     char dir[PATH_MAX], temp[PATH_MAX];
@@ -149,7 +149,7 @@ const char *saveWindowRules(const char *file, Config *active, const WindowRule *
         if (!src)
             failure = io;
         else {
-            if (!copyWithoutRules(src, out, active->ruleCount))
+            if (!copyWithoutRules(src, out, active->ruleCount + active->skippedRuleCount))
                 failure = "Use [[window-rule]] with one field per line to edit rules here.";
             fclose(src);
         }
@@ -162,7 +162,6 @@ const char *saveWindowRules(const char *file, Config *active, const WindowRule *
         fputs("[[window-rule]]\n", out);
         ruleField(out, "app", r->app);
         ruleField(out, "title", r->title);
-        ruleField(out, "workspace", r->workspace);
         ruleField(out, "layout", r->layout);
         if (r->disabled)
             fputs("enabled = false\n", out);
@@ -180,6 +179,7 @@ const char *saveWindowRules(const char *file, Config *active, const WindowRule *
         unlink(temp);
     else {
         active->ruleCount = count;
+        active->skippedRuleCount = 0;
         memcpy(active->rules, parsed->rules, sizeof active->rules);
     }
     free(parsed);

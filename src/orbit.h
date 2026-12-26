@@ -17,15 +17,14 @@ typedef struct {
     int count;
 } Binding;
 typedef struct {
-    char app[256], title[128], workspace[32], layout[16];
+    char app[256], title[128], layout[16];
     bool disabled;
 } WindowRule;
 typedef struct {
-    int ruleCount, borderWidth;
+    int ruleCount, skippedRuleCount, borderWidth;
     bool dragTiles;
     WindowRule rules[64];
-    int persistent, count, n, left, right, top, bottom, x, y, pad;
-    char names[SPACES][32];
+    int count, left, right, top, bottom, x, y, pad;
     bool vertical, accordion, automatic, flatten, opposite;
     // Only the first count bindings are initialized and copied on reload.
     Binding binds[KEYS];
@@ -36,7 +35,6 @@ const char *starterConfig(void);
 bool load(const char *path, Config *out);
 const char *saveWindowRules(const char *file, Config *active, const WindowRule *rules, int count);
 bool focusedRule(WindowRule *rule, char *suggestion, size_t size);
-int space(const Config *c, const char *name);
 bool valid(const Config *c, const char *cmd);
 void runBinding(const Binding *binding);
 void endResize(void);
@@ -150,31 +148,13 @@ extern uint64_t windowGeneration;
 bool restoreForDisable(void);
 void releaseTracking(void);
 bool stopRecovery(void);
-void indicator(const char *s);
-typedef struct {
-    int ws, appCount, windowCount;
-    pid_t pids[8];
-} WorkspaceEntry;
-typedef struct {
-    int ws, previous;
-    pid_t pid;
-    CGWindowID winID;
-} WorkspaceOrigin;
-int workspaceSnapshot(WorkspaceEntry *out, int capacity);
-WorkspaceOrigin workspaceCaptureOrigin(void);
-bool workspacePreviewTo(int target);
-void workspaceRestoreOrigin(WorkspaceOrigin origin);
-void workspaceFinishSwitch(int target, WorkspaceOrigin origin, bool raise);
-bool workspaceMoveOriginAndFollow(int target, WorkspaceOrigin origin);
 void mode(const char *name);
 void reload(void);
 void normalizeAll(void);
 
-extern int current;
 int screens(CGRect *rects);
 void schedule(void);
 void observe(pid_t pid);
-void followActivation(pid_t pid);
 void forget(pid_t pid);
 bool startRecovery(void (*failed)(void));
 void discardProcess(pid_t pid);
@@ -196,11 +176,11 @@ void scrollPan(double delta);
 int scrollRepeatLimit(const char *cmd);
 void scrollRepeat(const char *cmd, int repeat);
 int scrollMode(void);
-// Stored workspace layout values. Keep the original three session IDs stable.
+// Stored desktop layout values. Keep the original three session IDs stable.
 enum { LayoutTiling, LayoutSmart, LayoutCenter, LayoutManual, LayoutMaster, LayoutCount };
 enum { MasterLeft, MasterRight, MasterTop, MasterBottom, MasterCentered, MasterCount };
-int masterOrientation(int ws);
-void setMasterLayout(int ws, int orientation);
+int masterOrientation(void);
+void setMasterLayout(int orientation);
 bool manualPlacement(void);
-int workspaceLayout(int ws);
-void setWorkspaceLayout(int ws, int mode);
+int desktopLayout(void);
+void setDesktopLayout(int mode);

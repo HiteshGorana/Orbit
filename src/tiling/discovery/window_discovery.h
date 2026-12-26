@@ -85,13 +85,6 @@ static void applyWindowRule(Window *w, const char *bundle) {
             if (!matches)
                 continue;
         }
-        if (*r->workspace) {
-            int target = resolveSpace(r->workspace);
-            if (target >= 0) {
-                w->ws = target;
-                w->routed = true;
-            }
-        }
         w->floating = !strcmp(r->layout, "floating");
         break;
     }
@@ -100,6 +93,8 @@ static void applyWindowRule(Window *w, const char *bundle) {
 }
 static ScanResult scan(pid_t pid, AXObserverRef observer) {
     ScanResult result = {0};
+    if (!displayCount)
+        displayCount = screens(displays);
     // Reconcile before resolving the insertion anchor. A transfer detaches
     // its old leaf and can invalidate the batch's cached weight total.
     if (windowSpaces)
@@ -135,22 +130,28 @@ static ScanResult scan(pid_t pid, AXObserverRef observer) {
                 result.retryDesktop = true;
                 continue;
             }
-            if (!remember(pid, id, r))
+            // Recover windows left off-screen (e.g. parked by an older workspace version).
+            bool displaced = !minimized && displayCount > 0 && !frameVisibleOnDisplays(r, displays, displayCount);
+            CGRect safe = displaced ? clampFrameToDisplay(r, displays[0]) : r;
+            if (!remember(pid, id, safe))
                 continue;
             wins[n++] = (Window){.ax = CFRetain(ax),
                                  .application = CFRetain(app),
                                  .id = id,
-                                 .floatingFrame = r,
+                                 .floatingFrame = safe,
                                  .pid = pid,
                                  .desktop = slot,
-                                 .ws = slot == activeDesktop ? current : desktops[slot].active,
-                                 .original = r,
+                                 .original = safe,
+                                 .hidden = displaced,
+                                 .parked = displaced ? r.origin : CGPointZero,
                                  .minimized = minimized};
             if (cfg.ruleCount)
                 applyWindowRule(&wins[n - 1], windowBundle(pid));
+            if (displaced && slot == activeDesktop && tilingPaused)
+                writeFrame(&wins[n - 1], safe, false);
             // Insert beside the previous focus before AX reports the new key window.
-            if (slot == activeDesktop && wins[n - 1].ws == current && !wins[n - 1].floating && !wins[n - 1].minimized &&
-                spaces[current].initialized)
+            if (slot == activeDesktop && !wins[n - 1].floating && !wins[n - 1].minimized &&
+                currentDesktop()->initialized)
                 attach(n - 1, &batch);
             CFStringRef events[] = {kAXUIElementDestroyedNotification,   kAXWindowMiniaturizedNotification,
                                     kAXWindowDeminiaturizedNotification, kAXResizedNotification,

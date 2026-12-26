@@ -169,7 +169,7 @@ static void showTimerValue(void) {
         strlcpy(countdown, value, sizeof countdown);
     else
         countdown[0] = 0;
-    if (pomo.settings[TimerVisible] && (managementDisabled || indicatorTitle[0]))
+    if (pomo.settings[TimerVisible])
         setTimerTitle(GET(item, "button"));
     if (pomo.time)
         ONE(void, pomo.time, "setStringValue:", id, STR(value));
@@ -237,7 +237,6 @@ static void openPomodoro(id self, SEL action, id sender) {
 }
 static void displayPomodoro(id entry) {
     ONE(void, entry, "setState:", long, pomo.settings[TimerVisible]);
-    indicatorTitle[0] = 0;
     if (pomo.settings[TimerVisible]) {
         id target = GET(entry, "target");
         if (!pomo.clickMonitor)
@@ -250,7 +249,7 @@ static void displayPomodoro(id entry) {
     } else {
         closePomodoro();
     }
-    indicator(cfg.names[current]);
+    setTimerTitle(GET(item, "button"));
 }
 static void loadPomodoro(id entry) {
     for (int i = 0; i <= TimerVisible; i++) {

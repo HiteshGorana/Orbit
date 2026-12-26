@@ -37,19 +37,14 @@ static id timerStatusDot(bool paused, bool isBreak) {
 static void setTimerTitle(id button) {
     if (!button)
         return;
-    if (managementDisabled && !countdown[0] && !scratchpadVisible()) {
+    if (!countdown[0] && !scratchpadVisible()) {
         timerWidth = 0;
         ONE(void, button, "setTitle:", id, STR(""));
         ONE(void, button, "setImagePosition:", long, 1);
-        if (appliedLen != 0) {
-            ONE(void, item, "setLength:", double, -1.);
-            appliedLen = 0;
-        }
         return;
     }
-    if (managementDisabled)
-        ONE(void, button, "setImagePosition:", long, 2);
-    id title = ONE(id, GET(CLS("NSMutableAttributedString"), "alloc"), "initWithString:", id, STR(indicatorTitle));
+    ONE(void, button, "setImagePosition:", long, 2);
+    id title = GET(CLS("NSMutableAttributedString"), "new");
     id attrs = GET(CLS("NSMutableDictionary"), "dictionary");
     id thin = ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"),
                                                               sel_registerName("systemFontOfSize:weight:"), 13., -.4);
@@ -84,10 +79,6 @@ static void setTimerTitle(id button) {
     MSG(void, divider, "release");
     ONE(void, button, "setAttributedTitle:", id, title);
     MSG(void, title, "release");
-    if (appliedLen != 0) {
-        ONE(void, item, "setLength:", double, -1.);
-        appliedLen = 0;
-    }
 }
 static CGRect timerRect(id button) {
     CGRect frame = rect(button, "bounds");

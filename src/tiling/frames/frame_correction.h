@@ -45,7 +45,7 @@ static void verifyFrames(void) {
         if (!w->checkFrame)
             continue;
         w->checkFrame = false;
-        if (w->desktop != activeDesktop || w->ws != current || w->hidden || w->minimized || (w->floating && !w->full) ||
+        if (w->desktop != activeDesktop || w->hidden || w->minimized || (w->floating && !w->full) ||
             CGRectIsEmpty(w->last))
             continue;
         // A live drag can override our one correction and mimic a minimum size.
@@ -121,7 +121,7 @@ static void verifyFrames(void) {
 static void checkLater(Window *w) {
     if (w->snapped || manualPlacement() || checksSuspended)
         return;
-    if (w->desktop != activeDesktop || w->hidden || w->ws != current || w->minimized || (w->floating && !w->full))
+    if (w->desktop != activeDesktop || w->hidden || w->minimized || (w->floating && !w->full))
         return;
     w->checkFrame = true;
     if (checkPending)

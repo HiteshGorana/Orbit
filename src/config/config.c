@@ -5,12 +5,18 @@
 #include "config/rule_file.h"
 
 Config cfg;
-int space(const Config *c, const char *name) {
-    for (int i = 0; i < c->n; i++)
-        if (!strcmp(c->names[i], name))
-            return i;
-    return -1;
+
+static bool legacyWorkspaceCommand(const char *cmd) {
+    if (!strcmp(cmd, "workspace-back-and-forth") || !strcmp(cmd, "workspace --wrap-around prev") ||
+        !strcmp(cmd, "workspace --wrap-around next") || !strcmp(cmd, "move-workspace-to-monitor --wrap-around next"))
+        return true;
+    char a[64], b[64], extra;
+    if (sscanf(cmd, "%63s %63s %c", a, b, &extra) == 2 && strlen(cmd) == strlen(a) + strlen(b) + 1 &&
+        cmd[strlen(a)] == ' ' && (!strcmp(a, "workspace") || !strcmp(a, "move-node-to-workspace")))
+        return *b != '-' && strlen(b) < 32;
+    return false;
 }
+
 bool valid(const Config *c, const char *cmd) {
     const char *fixed[] = {"focus last",
                            "master rotate",
@@ -47,10 +53,6 @@ bool valid(const Config *c, const char *cmd) {
                            "layout tiles horizontal vertical",
                            "layout accordion horizontal vertical",
                            "layout floating tiling",
-                           "workspace-back-and-forth",
-                           "workspace --wrap-around prev",
-                           "workspace --wrap-around next",
-                           "move-workspace-to-monitor --wrap-around next",
                            "flatten-workspace-tree",
                            "close-all-windows-but-current",
                            "reload-config",
@@ -81,9 +83,9 @@ bool valid(const Config *c, const char *cmd) {
     if (sscanf(cmd, "%63s %63s %c", a, b, &extra) == 2) {
         if (strlen(cmd) != strlen(a) + strlen(b) + 1 || cmd[strlen(a)] != ' ')
             return false;
-        if (!strcmp(a, "workspace") || !strcmp(a, "move-node-to-workspace"))
-            return *b != '-' && strlen(b) < sizeof c->names[0];
         if (!strcmp(a, "mode")) {
+            if (!strcmp(b, "main"))
+                return true;
             for (int i = 0; i < c->count; i++)
                 if (!strcmp(c->binds[i].mode, b))
                     return true;
@@ -134,18 +136,19 @@ static bool windowOptions(toml_table_t *t, Config *c) {
         }
         return true;
     }
-    c->ruleCount = toml_array_nelem(rules);
-    if (c->ruleCount > 64) {
+    int total = toml_array_nelem(rules);
+    if (total > 64) {
         fprintf(stderr, "window-rule supports at most 64 entries\n");
         return false;
     }
-    for (int i = 0; i < c->ruleCount; i++) {
+    for (int i = 0; i < total; i++) {
         toml_table_t *table = toml_table_at(rules, i);
-        WindowRule *r = &c->rules[i];
-        if (!table || !take(toml_string_in(table, "app"), r->app, sizeof r->app)) {
+        WindowRule r = {0};
+        if (!table || !take(toml_string_in(table, "app"), r.app, sizeof r.app)) {
             fprintf(stderr, "window-rule[%d] requires a non-empty app string\n", i);
             return false;
         }
+        bool hadLegacyWorkspace = false;
         for (int j = 0;; j++) {
             const char *key = toml_key_in(table, j);
             if (!key)
@@ -158,55 +161,46 @@ static bool windowOptions(toml_table_t *t, Config *c) {
                     fprintf(stderr, "window-rule[%d].enabled must be a boolean\n", i);
                     return false;
                 }
-                r->disabled = !value.u.b;
+                r.disabled = !value.u.b;
             } else if (!strcmp(key, "title")) {
-                if (!take(toml_string_in(table, key), r->title, sizeof r->title)) {
+                if (!take(toml_string_in(table, key), r.title, sizeof r.title)) {
                     fprintf(stderr, "window-rule[%d].title must be a valid string\n", i);
                     return false;
                 }
             } else if (!strcmp(key, "layout")) {
-                if (!take(toml_string_in(table, key), r->layout, sizeof r->layout) ||
-                    (strcmp(r->layout, "floating") && strcmp(r->layout, "tiling"))) {
+                if (!take(toml_string_in(table, key), r.layout, sizeof r.layout) ||
+                    (strcmp(r.layout, "floating") && strcmp(r.layout, "tiling"))) {
                     fprintf(stderr, "window-rule[%d].layout must be \"floating\" or \"tiling\"\n", i);
                     return false;
                 }
             } else if (!strcmp(key, "workspace")) {
-                if (!take(toml_string_in(table, key), r->workspace, sizeof r->workspace) || r->workspace[0] == '-' ||
-                    strpbrk(r->workspace, " \t\r\n")) {
+                char ignored[32];
+                if (!take(toml_string_in(table, key), ignored, sizeof ignored) || ignored[0] == '-' ||
+                    strpbrk(ignored, " \t\r\n")) {
                     fprintf(stderr, "window-rule[%d].workspace must be a valid workspace name\n", i);
                     return false;
                 }
+                hadLegacyWorkspace = true;
             } else {
                 fprintf(stderr, "unknown window-rule key: %s\n", key);
                 return false;
             }
         }
-        if (!*r->workspace && !*r->layout) {
-            fprintf(stderr, "window-rule[%d] requires workspace or layout\n", i);
+        if (!*r.layout) {
+            if (hadLegacyWorkspace) {
+                c->skippedRuleCount++;
+                continue;
+            }
+            fprintf(stderr, "window-rule[%d] requires layout\n", i);
             return false;
         }
+        c->rules[c->ruleCount++] = r;
     }
     return true;
 }
 static bool parse(toml_table_t *t, Config *c) {
     if (!windowOptions(t, c))
         return false;
-    toml_array_t *ws = toml_array_in(t, "persistent-workspaces");
-    c->n = ws ? toml_array_nelem(ws) : 9;
-    if (ws && c->n == 0) {
-        ws = NULL;
-        c->n = 1;
-    }
-    if (c->n < 1 || c->n > SPACES)
-        return false;
-    for (int i = 0; i < c->n; i++) {
-        if (ws) {
-            if (!take(toml_string_at(ws, i), c->names[i], 32) || space(c, c->names[i]) != i)
-                return false;
-        } else
-            snprintf(c->names[i], 32, "%d", i + 1);
-    }
-    c->persistent = c->n;
     toml_datum_t flat = toml_bool_in(t, "enable-normalization-flatten-containers");
     toml_datum_t opposite = toml_bool_in(t, "enable-normalization-opposite-orientation-for-nested-containers");
     c->flatten = !flat.ok || flat.u.b;
@@ -234,6 +228,7 @@ static bool parse(toml_table_t *t, Config *c) {
     toml_table_t *m = toml_table_in(t, "mode");
     if (!m || !toml_table_in(m, "main"))
         return false;
+    bool mainMigrated = false;
     const char *name, *key;
     for (int i = 0; (name = toml_key_in(m, i)); i++) {
         toml_table_t *mt = toml_table_in(m, name), *bt = mt ? toml_table_in(mt, "binding") : NULL;
@@ -243,29 +238,43 @@ static bool parse(toml_table_t *t, Config *c) {
             fprintf(stderr, "Expected at least one shortcut in [mode.main.binding]\n");
             return false;
         }
+        Binding seen[KEYS];
+        int seenCount = 0;
         for (int k = 0; (key = toml_key_in(bt, k)); k++) {
-            if (c->count >= KEYS)
+            if (seenCount >= KEYS)
                 return false;
-            Binding *b = &c->binds[c->count++];
-            memset(b, 0, sizeof *b);
-            if (strlcpy(b->mode, name, 32) >= 32 || !parseShortcut(key, b)) {
+            Binding b = {0};
+            if (strlcpy(b.mode, name, 32) >= 32 || !parseShortcut(key, &b)) {
                 fprintf(stderr, "Invalid shortcut %s\n", key);
                 return false;
             }
-            for (int j = 0; j < c->count - 1; j++) {
-                const Binding *prior = &c->binds[j];
-                if (prior->key == b->key && prior->mods == b->mods && !strcmp(prior->mode, name)) {
+            for (int j = 0; j < seenCount; j++) {
+                if (seen[j].key == b.key && seen[j].mods == b.mods) {
                     fprintf(stderr, "Duplicate shortcut %s in mode %s\n", key, name);
                     return false;
                 }
             }
+            seen[seenCount++] = b;
             toml_array_t *arr = toml_array_in(bt, key);
-            b->count = arr ? toml_array_nelem(arr) : 1;
-            if (b->count < 1 || b->count > ACTIONS)
+            int rawCount = arr ? toml_array_nelem(arr) : 1;
+            if (rawCount < 1 || rawCount > ACTIONS)
                 return false;
-            for (int j = 0; j < b->count; j++)
-                if (!take(arr ? toml_string_at(arr, j) : toml_string_in(bt, key), b->cmd[j], 160))
+            for (int j = 0; j < rawCount; j++) {
+                char action[160];
+                if (!take(arr ? toml_string_at(arr, j) : toml_string_in(bt, key), action, sizeof action))
                     return false;
+                if (legacyWorkspaceCommand(action)) {
+                    if (!strcmp(name, "main"))
+                        mainMigrated = true;
+                    continue;
+                }
+                strlcpy(b.cmd[b.count++], action, sizeof b.cmd[0]);
+            }
+            if (!b.count)
+                continue;
+            if (c->count >= KEYS)
+                return false;
+            c->binds[c->count++] = b;
         }
     }
     for (int i = 0; i < c->count; i++)
@@ -276,7 +285,7 @@ static bool parse(toml_table_t *t, Config *c) {
                 fprintf(stderr, "Unsupported command: %s\n", c->binds[i].cmd[j]);
                 return false;
             }
-    return c->count > 0;
+    return c->count > 0 || mainMigrated;
 }
 bool load(const char *path, Config *out) {
     char err[256];

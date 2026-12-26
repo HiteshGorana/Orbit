@@ -144,14 +144,14 @@ static void testServiceModeHotkeys(void) {
     key.id = KeySlots + 2;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     assert(bindingFor(press, NULL) == &scratchpadBinding);
-    assert(switcherKey);
+    assert(layoutKey);
     key.id = KeySlots + 3;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
-    assert(bindingFor(press, NULL) == &switcherBinding);
+    assert(bindingFor(press, NULL) == &layoutBinding);
     key.id = (UInt32)esc;
     assert(!SetEventParameter(press, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     strlcpy(path, "tests/fixtures/example.toml", sizeof path);
-    strlcpy(cfg.binds[0].cmd[0], "workspace 2", sizeof cfg.binds[0].cmd[0]);
+    strlcpy(cfg.binds[0].cmd[0], "focus right", sizeof cfg.binds[0].cmd[0]);
     pending = true; // Suppress live window discovery during the fixture reload.
     int before = mainRegistrations;
     assert(!hotkey(NULL, press, NULL));
@@ -180,7 +180,7 @@ static void testServiceModeHotkeys(void) {
     assert(!hud);
     ReleaseEvent(press);
     pending = false;
-    assert(!strcmp(cfg.binds[0].cmd[0], "workspace 1"));
+    assert(!strcmp(cfg.binds[0].cmd[0], "focus left"));
     clearKeysFrom(0);
     memset(defaultAvailable, 0, sizeof defaultAvailable);
     boundMode[0] = path[0] = 0;
@@ -202,9 +202,7 @@ static void checkPomodoro(id entries, id options, long index) {
     assert(MSG(long, entry, "state") && !strcmp(countdown, "25:00") && !pomo.source);
     id button = GET(item, "button");
     assert(ONE(BOOL, GET(button, "title"), "hasSuffix:", id, STR("25:00")));
-    indicator("development");
-    indicator("3");
-    indicator("4");
+    setTimerTitle(button);
     waitForDisplay(.05);
     CGRect f = timerRect(button);
     assert(CGRectContainsRect(rect(button, "bounds"), f));
@@ -693,31 +691,23 @@ static void checkRuleEditor(id entries) {
     assert(handleRuleKey(kVK_UpArrow, 0) && MSG(long, rulesUI.table, "selectedRow") == rulesUI.rows - 1);
     selectRuleRow(0);
     assert(handleRuleKey(kVK_Return, 0) && rulesUI.page == RulesEditor);
-    assert(!strcmp(rulesUI.draft.workspace, cfg.names[current]));
+    assert(!strcmp(rulesUI.draft.layout, "floating"));
     captureRulesView("rules_new", true);
     captureRulesView("rules_new", false);
     assert(handleRuleKey(kVK_Escape, 0));
-    editRule(0, (WindowRule){.app = "com.apple.Terminal", .workspace = "dev", .layout = "tiling"}, "Example");
-    assert(rulesUI.page == RulesEditor && rulesUI.custom && !GET(panel, "attachedSheet"));
+    editRule(0, (WindowRule){.app = "com.apple.Terminal", .layout = "tiling"}, "Example");
+    assert(rulesUI.page == RulesEditor && !GET(panel, "attachedSheet"));
     assert(CGRectGetMidX(rect(rulesUI.replace, "frame")) == CGRectGetMidX(rect(rulesUI.disclosure, "frame")));
     assert(CGRectGetMidY(rect(rulesUI.icon, "frame")) == CGRectGetMidY(rect(rulesUI.replace, "frame")));
     assert(CGRectGetMaxX(rect(rulesUI.title, "frame")) < CGRectGetMinX(rect(rulesUI.disclosure, "frame")));
     WindowRule draft = {0};
-    assert(!readRuleDraft(&draft) && !strcmp(draft.app, "com.apple.Terminal") && !*draft.title);
-    assert(!strcmp(draft.workspace, "dev"));
-    ONE(void, rulesUI.plus, "performClick:", id, NULL);
-    assert(!rulesUI.custom && !readRuleDraft(&draft) && !*draft.workspace);
-    ONE(void, rulesUI.layout[0], "performClick:", id, NULL);
-    assert(!MSG(BOOL, rulesUI.save, "isEnabled"));
-    saveRuleDraft();
-    assert(!cfg.ruleCount && rulesUI.page == RulesEditor);
-    ONE(void, rulesUI.layout[1], "performClick:", id, NULL);
+    assert(!readRuleDraft(&draft) && !strcmp(draft.app, "com.apple.Terminal") && !*draft.title &&
+           !strcmp(draft.layout, "tiling"));
     assert(MSG(BOOL, rulesUI.save, "isEnabled"));
-    assert(handleRuleKey(kVK_ANSI_3, 0) && !readRuleDraft(&draft) && !strcmp(draft.workspace, "3"));
     assert(handleRuleKey(kVK_RightArrow, 0) && !readRuleDraft(&draft) && !strcmp(draft.layout, "floating"));
     ruleCommand(NULL, sel_registerName("replaceRuleApp:"), NULL);
     assert(rulesUI.page == RulesPicker && handleRuleKey(kVK_Escape, 0));
-    assert(rulesUI.page == RulesEditor && !readRuleDraft(&draft) && !strcmp(draft.workspace, "3"));
+    assert(rulesUI.page == RulesEditor && !readRuleDraft(&draft) && !strcmp(draft.layout, "floating"));
     ONE(void, rulesUI.disclosure, "performClick:", id, NULL);
     assert(!MSG(BOOL, rulesUI.title, "isHidden") && !handleRuleKey(kVK_ANSI_9, 0));
     captureRulesView("rules_edit", true);
@@ -744,16 +734,16 @@ static void checkRuleEditor(id entries) {
     // Add two more realistic rules to verify library & dynamic sizing
     WindowRule extras[3] = {
         cfg.rules[0],
-        {.app = "com.apple.finder", .workspace = "1", .layout = "floating"},
-        {.app = "com.apple.Safari", .workspace = "2", .layout = ""},
+        {.app = "com.apple.finder", .layout = "floating"},
+        {.app = "com.apple.Safari", .title = "Meeting", .layout = "tiling"},
     };
     assert(!saveWindowRules(tmp, &cfg, extras, 3));
     refreshRules(0);
     assert(rulesUI.rows == 3);
     captureRulesView("rules_library", true);
     captureRulesView("rules_library", false);
-    // Verify workspace search matches workspace field
-    ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR("2"));
+    // Verify title search matches title field
+    ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR("Meeting"));
     refreshRules(-1);
     assert(rulesUI.rows == 1 && rulesUI.visibleRules[0] == 2);
     ONE(void, rulesUI.panel.searchField, "setStringValue:", id, STR(""));
@@ -799,7 +789,7 @@ static void checkScrollQueue(void) {
     cfg.count = 2;
     cfg.binds[0] = (Binding){.count = 1, .cmd = {"focus right"}};
     cfg.binds[1] = (Binding){.count = 1, .cmd = {"focus left"}};
-    wins[0] = (Window){.rank = 1, .ws = current, .desktop = activeDesktop};
+    wins[0] = (Window){.rank = 1, .desktop = activeDesktop};
     n = 1;
     EventRef events[10];
     EventQueueRef queue = GetMainEventQueue();
@@ -1129,9 +1119,9 @@ static void captureSnappingMenu(id root, const char *dir) {
 
 static void testSnappingMenu(id root) {
     assert(!MSG(BOOL, snappingGroup, "isHidden"));
-    assert(ONE(id, root, "itemAtIndex:", long, 5) == pickerEntry &&
-           ONE(id, root, "itemAtIndex:", long, 6) == saveEntry &&
-           ONE(id, root, "itemAtIndex:", long, 7) == snappingGroup);
+    assert(ONE(id, root, "itemAtIndex:", long, 4) == pickerEntry &&
+           ONE(id, root, "itemAtIndex:", long, 5) == saveEntry &&
+           ONE(id, root, "itemAtIndex:", long, 6) == snappingGroup);
     id sub = GET(snappingGroup, "submenu");
     assert(MSG(long, sub, "numberOfItems") == 7 && MSG(BOOL, ONE(id, sub, "itemAtIndex:", long, 3), "isSeparatorItem"));
     const char *names[] = {"Snap Areas",
@@ -1156,10 +1146,10 @@ static void testSnappingMenu(id root) {
     assert(snapAreas.enabled && MSG(long, snapAreasEntry, "state"));
     const char *dir = getenv("ORBIT_SNAPPING_MENU");
     if (dir) {
-        ONE(void, root, "performActionForItemAtIndex:", long, 5);
+        ONE(void, root, "performActionForItemAtIndex:", long, 4);
         assert(library.chrome.panel && !library.draft);
         closeLibrary();
-        ONE(void, root, "performActionForItemAtIndex:", long, 6);
+        ONE(void, root, "performActionForItemAtIndex:", long, 5);
         assert(library.chrome.panel && library.draft);
         closeLibrary();
         captureSnappingMenu(root, dir);
@@ -1595,7 +1585,7 @@ int main(void) {
                 assert(m);
                 method_setImplementation(m, (IMP)enabledPreference);
             }
-            assert(workspaceHighContrast() && !uiMotionEnabled());
+            assert(orbitHighContrast() && !uiMotionEnabled());
         }
         assert(load("tests/fixtures/example.toml", &cfg) && bindMode(&cfg, "main"));
         assert(defaultAvailable[3] && defaultAvailable[4]);
@@ -1649,14 +1639,14 @@ int main(void) {
             assert(layoutHandleKey(kVK_Space, 0, false));
             assert(layoutHandleKey(kVK_Space, 0, true) && layoutPicker.orientation == (i + 1) % MasterCount);
         }
-        assert(layoutHandleKey(kVK_Return, 0, false) && workspaceLayout(0) == LayoutMaster);
+        assert(layoutHandleKey(kVK_Return, 0, false) && desktopLayout() == LayoutMaster);
         assert(!MSG(BOOL, layoutPicker.tip.panel, "isVisible"));
         toggleLayoutPicker();
         assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Escape, 0, false));
-        assert(masterOrientation(0) == MasterLeft);
+        assert(masterOrientation() == MasterLeft);
         toggleLayoutPicker();
         assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Return, 0, false));
-        assert(masterOrientation(0) == MasterRight);
+        assert(masterOrientation() == MasterRight);
         tilingPaused = true;
         toggleLayoutPicker();
         assert(!MSG(BOOL, button, "isEnabled"));
@@ -1676,21 +1666,18 @@ int main(void) {
     assert(MSG(long, windowMap.glass, "material") == UIPopover);
     displayCount = screens(displays);
     if (displayCount == 1) {
-        cfg.n = 2;
-        setWorkspaceLayout(current, 1);
+        setDesktopLayout(LayoutSmart);
         checkScrollQueue();
-        setWorkspaceLayout(1, 2);
-        assert(scrollMode() == 1 && workspaceLayout(1) == 2);
+        assert(scrollMode() == LayoutSmart && desktopLayout() == LayoutSmart);
         displayCount = 2;
-        setWorkspaceLayout(1, 0);
-        assert(!scrollMode() && workspaceLayout(1) == 2);
+        setDesktopLayout(LayoutTiling);
+        assert(!scrollMode() && desktopLayout() == LayoutSmart);
         displayCount = 1;
         tilingPaused = true;
-        setWorkspaceLayout(current, 0);
+        setDesktopLayout(LayoutTiling);
         tilingPaused = false;
-        assert(scrollMode() == 1);
-        cfg.n = 0;
-        memset(spaces, 0, sizeof spaces);
+        assert(scrollMode() == LayoutSmart);
+        memset(desktops, 0, sizeof desktops);
     }
     if (getenv("ORBIT_MAP_CAPTURE")) {
         id view = windowMap.glass;
@@ -1806,7 +1793,7 @@ int main(void) {
     updateManagementMenu();
     updateToolKeys();
     id statusBtn = GET(item, "button");
-    assert(!MSG(long, managementItem, "state") && !indicatorTitle[0] && GET(statusBtn, "image"));
+    assert(!MSG(long, managementItem, "state") && GET(statusBtn, "image"));
     assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)));
     {
         unsigned char px[16 * 16 * 4] = {0};
@@ -1827,10 +1814,10 @@ int main(void) {
     assert(!MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor"));
     assert(MSG(double, GET(statusBtn, "layer"), "cornerRadius") == 0.);
     assert(!MSG(long, GET(statusBtn, "title"), "length"));
-    for (int i = 0; i < 5; i++)
+    for (int i = 0; i < 4; i++)
         assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, i), "isHidden"));
-    assert(MSG(BOOL, positionItem, "isHidden") && MSG(BOOL, workspaceHUDItem, "isHidden"));
-    assert(!switcherKey && !layoutKey && !createRuleKey && !refs[0]);
+    assert(MSG(BOOL, positionItem, "isHidden") && MSG(BOOL, modeHUDItem, "isHidden"));
+    assert(!layoutKey && !createRuleKey && !refs[0]);
     put(preferences, "DisableWindowManagement", num(1));
     setSnapping(true);
     loadWindowPreferences();
@@ -1967,20 +1954,20 @@ int main(void) {
         assert(stash.stripCount == 0);
     }
     ONE(void, preferences, "removeObjectForKey:", id, STR("DisableWindowManagement"));
-    assert(tileMonitor && !switcherKey && refs[ManualBase] && !refs[0]);
+    assert(tileMonitor && refs[ManualBase] && !refs[0]);
     setSnapping(false);
     assert(!tileMonitor && !refs[ManualBase] && MSG(BOOL, snappingGroup, "isHidden"));
     assert(captureKey && clipboardKey && snippetKey && taskKeyRef && promptsKey && scratchpadKey);
     for (int i = KEYS; i < KeySlots; i++)
         assert(!refs[i]);
-    assert(!runBuiltin(&switcherBinding) && !runBuiltin(&layoutBinding) && !runBuiltin(&createRuleBinding));
+    assert(!runBuiltin(&layoutBinding) && !runBuiltin(&createRuleBinding));
     strlcpy(countdown, "12:34", sizeof countdown);
-    indicator("9");
+    setTimerTitle(statusBtn);
     assert(ONE(BOOL, GET(statusBtn, "title"), "hasSuffix:", id, STR("12:34")) &&
            MSG(long, statusBtn, "imagePosition") == 2 && !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor") &&
            MSG(double, item, "length") == -1.);
     countdown[0] = 0;
-    indicator("9");
+    setTimerTitle(statusBtn);
     assert(!MSG(long, GET(statusBtn, "title"), "length") && MSG(long, statusBtn, "imagePosition") == 1 &&
            !MSG(CGColorRef, GET(statusBtn, "layer"), "backgroundColor") && MSG(double, item, "length") == -1.);
     {
@@ -1997,26 +1984,23 @@ int main(void) {
     assert(bindMode(&cfg, "main"));
     updateManagementMenu();
     updateToolKeys();
-    assert(switcherKey && createRuleKey && refs[0] && indicatorTitle[0]);
-    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(14., 14.)) &&
-           MSG(long, statusBtn, "imagePosition") == 2);
+    assert(layoutKey && createRuleKey && refs[0]);
+    assert(CGSizeEqualToSize(MSG(CGSize, GET(statusBtn, "image"), "size"), CGSizeMake(16., 16.)) &&
+           MSG(long, statusBtn, "imagePosition") == 1);
     assert(options && !GET(settings, "offStateImage") && GET(browserMenu, "supermenu") == options);
     long first = menuActionIndex(options, "toggleHUD:");
     assert(first == 1 && ONE(id, options, "itemAtIndex:", long, first + 1) == positionItem);
     assert(ONE(id, options, "itemAtIndex:", long, 0) == history.menuItem);
     assert(!ONE(id, entries, "itemWithTitle:", id, STR("Workspace Overview")));
+    assert(!ONE(id, entries, "itemWithTitle:", id, STR("Workspace Switcher")));
     id hudItem = ONE(id, options, "itemAtIndex:", long, first);
     id positions = GET(positionItem, "submenu");
     {
-        id delegate = GET(entries, "delegate"), button = GET(item, "button"), layer = GET(button, "layer");
+        id delegate = GET(entries, "delegate"), button = GET(item, "button");
         id image = GET(button, "image"), title = GET(button, "title");
         CGRect frame = rect(button, "frame");
-        assert(delegate && MSG(CGColorRef, layer, "backgroundColor") && MSG(double, layer, "cornerRadius") == 11. &&
-               MSG(BOOL, layer, "masksToBounds"));
-        assert(
-            ONE(BOOL, GET(GET(button, "appearance"), "name"), "isEqualToString:", id, STR("NSAppearanceNameDarkAqua")));
+        assert(delegate && image);
         ONE(void, delegate, "menuWillOpen:", id, entries);
-        assert(!MSG(double, layer, "borderWidth") && MSG(CGColorRef, layer, "backgroundColor"));
         assert(GET(button, "image") == image && ONE(BOOL, title, "isEqual:", id, GET(button, "title")));
         assert(CGRectEqualToRect(frame, rect(button, "frame")));
     }
@@ -2036,11 +2020,11 @@ int main(void) {
     MSG(void, positions, "update");
     assert(
         ONE(BOOL, GET(ONE(id, positions, "itemAtIndex:", long, 0), "title"), "isEqualToString:", id, STR("Top Left")));
-    assert(menuActionIndex(entries, "toggleTiling:") == 2);
+    assert(menuActionIndex(entries, "toggleTiling:") == 1);
     assert(ONE(BOOL, GET(entries, "font"), "isEqual:", id, GET(positions, "font")));
     assert(MSG(double, entries, "minimumWidth") == 0 && MSG(double, positions, "minimumWidth") == 0);
     assert(MSG(BOOL, entries, "showsStateColumn") && MSG(BOOL, positions, "showsStateColumn"));
-    assert(ONE(BOOL, GET(hudItem, "title"), "isEqualToString:", id, STR("Show Workspace HUD")));
+    assert(ONE(BOOL, GET(hudItem, "title"), "isEqualToString:", id, STR("Show Mode HUD")));
     assert(MSG(long, hudItem, "state"));
     assert(MSG(long, ONE(id, positions, "itemAtIndex:", long, TopCenter), "state"));
     assert(MSG(BOOL, ONE(id, options, "itemAtIndex:", long, first + 2), "isSeparatorItem"));
@@ -2052,17 +2036,14 @@ int main(void) {
     assert(
         !MSG(BOOL, ONE(id, options, "itemAtIndex:", long, MSG(long, options, "numberOfItems") - 1), "isSeparatorItem"));
     assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, last), "action") == sel_registerName("quit:"));
-    id rules = GET(ONE(id, entries, "itemAtIndex:", long, 3), "submenu");
+    id rules = GET(ONE(id, entries, "itemAtIndex:", long, 2), "submenu");
     assert(menuActionIndex(rules, "showRules:") == 0 && menuActionIndex(rules, "quickRule:") == 1);
     assert(MSG(BOOL, undoItem, "isHidden") && MSG(BOOL, selectionItem, "isHidden"));
     assert(GET(shortcutWarning, "menu") == options);
-    const char *group1[] = {"switcher:", "windowLayout:", "toggleTiling:"};
-    for (long i = 0; i < 3; ++i)
+    const char *group1[] = {"windowLayout:", "toggleTiling:"};
+    for (long i = 0; i < 2; ++i)
         assert(MSG(SEL, ONE(id, entries, "itemAtIndex:", long, i), "action") == sel_registerName(group1[i]));
-    assert(
-        ONE(BOOL, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "isEqualToString:", id, STR(" ")));
-    assert(MSG(unsigned long, ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalentModifierMask") == (1UL << 19));
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 4), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 3), "isSeparatorItem"));
     const char *tools[] = {
         "capture:", "clipboard:",     "snippets:",   "undoExpansion:", "prompts:", "saveSelectionPrompt:",
         "tasks:",   "selectionTask:", "scratchpad:", "openPomodoro:"};
@@ -2073,15 +2054,15 @@ int main(void) {
     assert(menuActionIndex(GET(snappingGroup, "submenu"), "openThrowSettings:") == 5);
     assert(menuActionIndex(GET(snappingGroup, "submenu"), "openStashSettings:") == 6);
     for (long i = 0; i < 10; ++i) {
-        id tool = ONE(id, entries, "itemAtIndex:", long, 9 + i);
+        id tool = ONE(id, entries, "itemAtIndex:", long, 8 + i);
         assert(MSG(SEL, tool, "action") == sel_registerName(tools[i]));
         assert(ONE(BOOL, GET(tool, "keyEquivalent"), "isEqualToString:", id, STR(keys[i])));
         if (keys[i][0])
             assert(MSG(unsigned long, tool, "keyEquivalentModifierMask") == masks[i]);
     }
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 19), "isSeparatorItem"));
-    assert(menuActionIndex(entries, "toggleClipboardPause:") == 20);
-    id voiceMenu = GET(ONE(id, entries, "itemAtIndex:", long, 21), "submenu");
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 18), "isSeparatorItem"));
+    assert(menuActionIndex(entries, "toggleClipboardPause:") == 19);
+    id voiceMenu = GET(ONE(id, entries, "itemAtIndex:", long, 20), "submenu");
     assert(menuActionIndex(voiceMenu, "toggleVoiceTyping:") == 0 && MSG(long, voiceMenu, "numberOfItems") == 5);
     assert(MSG(BOOL, ONE(id, voiceMenu, "itemAtIndex:", long, 1), "isSeparatorItem"));
     // Exercise language persistence without opening the microphone or requesting Apple assets.
@@ -2100,110 +2081,47 @@ int main(void) {
     assert(voiceLanguage == VoiceEnglish);
     put(preferences, "VoiceLanguage", NULL);
     refreshVoiceChoices();
-    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 22), "isSeparatorItem"));
+    assert(MSG(BOOL, ONE(id, entries, "itemAtIndex:", long, 21), "isSeparatorItem"));
     for (long i = 0; i <= last; ++i) {
         id entry = ONE(id, entries, "itemAtIndex:", long, i);
         assert(!GET(entry, "offStateImage") && !GET(entry, "image"));
     }
-    {
-        int savedN = cfg.n, savedPersistent = cfg.persistent, savedCurrent = current, savedPrevious = previous,
-            savedDesktop = activeDesktop;
-        char savedName2[32], savedName3[32];
-        strlcpy(savedName2, cfg.names[2], sizeof savedName2);
-        strlcpy(savedName3, cfg.names[3], sizeof savedName3);
-        cfg.persistent = 2;
-        cfg.n = 4;
-        strlcpy(cfg.names[2], "dev", sizeof cfg.names[2]);
-        strlcpy(cfg.names[3], "tmp", sizeof cfg.names[3]);
-        activeDesktop = 0;
-        current = 0;
-        previous = 2;
-        n = 5;
-        wins[0] = (Window){.desktop = 0, .ws = 0, .pid = 101, .recent = 5};
-        wins[1] = (Window){.desktop = 0, .ws = 2, .pid = 202, .recent = 1};
-        wins[2] = (Window){.desktop = 0, .ws = 2, .pid = 303, .recent = 9};
-        wins[3] = (Window){.desktop = 0, .ws = 2, .pid = 202, .recent = 12};
-        wins[4] = (Window){.desktop = 0, .ws = 3, .pid = 404, .minimized = true, .recent = 20};
-        WorkspaceEntry rows[SPACES];
-        int rowCount = workspaceSnapshot(rows, SPACES);
-        assert(rowCount == 3); // persistent "1", "2", occupied dynamic "dev" (excludes minimized-only "tmp")
-        assert(rows[0].ws == 0 && rows[0].appCount == 1 && rows[0].windowCount == 1);
-        assert(rows[1].ws == 1 && rows[1].appCount == 0 && rows[1].windowCount == 0);
-        assert(rows[2].ws == 2 && rows[2].appCount == 2 && rows[2].windowCount == 3);
-        assert(rows[2].pids[0] == 202 && rows[2].pids[1] == 303);
-        memset(wins, 0, 5 * sizeof *wins);
-        n = 0;
-        assert(workspaceSnapshot(rows, SPACES) == 2); // Empty dynamic workspaces disappear.
-        cfg.n = cfg.persistent = 3;
+    if (displayCount == 1) {
         strlcpy(boundMode, "main", sizeof boundMode);
-        transitionsDisabled = true;
-        toggleSwitcher();
-        assert(sw.visible && sw.suspendedKeys && switcherItemCount() == 3 && sw.filteredCount == 1 &&
-               sw.emptyCount == 2 && sw.origin.ws == 0 && sw.origin.previous == 2);
-        assert(sw.rows[switcherRowIndex(sw.selected)].ws == 0 && current == 0);
-        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 1 && current == 1);
-        assert(previous == 2); // Live browsing does not clobber back-and-forth history.
-        assert(switcherHandleKey(kVK_RightArrow, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 2 &&
-               current == 2);
-        assert(switcherHandleKey(kVK_Tab, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 0 && current == 0);
-        assert(switcherHandleKey(kVK_LeftArrow, 0, false) && sw.rows[switcherRowIndex(sw.selected)].ws == 2 &&
-               current == 2);
-        strlcpy(sw.query, "d", sizeof sw.query);
-        switcherRebuildFilter(false);
-        assert(sw.filteredCount == 1 && sw.emptyCount == 0 && sw.rows[sw.filtered[0]].ws == 2);
-        if (displayCount == 1) {
-            assert(switcherHandleKey(kVK_ANSI_S, 1UL << 20, false));
-            assert(layoutPicker.visible && layoutPicker.ws == 2 && !MSG(BOOL, sw.chrome.panel, "isVisible"));
-            assert(layoutHandleKey(kVK_Tab, 1UL << 17, false) && layoutPicker.selected == LayoutManual);
-            assert(!workspaceLayout(2));
-            assert(layoutHandleKey(kVK_LeftArrow, 0, false) && layoutPicker.selected == LayoutCenter);
-            assert(layoutHandleKey(kVK_Escape, 0, false) && !layoutPicker.visible && !workspaceLayout(2));
-            assert(sw.visible && sw.selected == 0 && !strcmp(sw.query, "d"));
-            toggleLayoutPicker();
-            assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
-            assert(workspaceLayout(2) == LayoutMaster && sw.visible);
-            toggleLayoutPicker();
-            assert(layoutHandleKey(kVK_Space, 0, false) && layoutPicker.orientation == MasterRight);
-            assert(layoutHandleKey(kVK_Escape, 0, false) && masterOrientation(2) == MasterLeft);
-            toggleLayoutPicker();
-            assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Return, 0, false));
-            assert(masterOrientation(2) == MasterRight);
-            toggleLayoutPicker();
-            assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
-            assert(workspaceLayout(2) == LayoutSmart && sw.visible);
-            toggleLayoutPicker();
-            ONE(void, layoutPicker.options[2], "performClick:", id, NULL);
-            assert(workspaceLayout(2) == 2 && !layoutPicker.visible);
-            toggleLayoutPicker();
-            ONE(void, layoutPicker.options[LayoutManual], "performClick:", id, NULL);
-            assert(workspaceLayout(2) == LayoutManual && !tilingPaused);
-            toggleLayoutPicker();
-            ONE(void, layoutPicker.options[0], "performClick:", id, NULL);
-            assert(!workspaceLayout(2));
-        }
-        assert(switcherHandleKey(kVK_Escape, 0, false) && sw.visible && !sw.query[0] && switcherItemCount() == 3);
-        assert(switcherHandleKey(kVK_Escape, 0, false) && !sw.visible && !sw.suspendedKeys);
-        assert(current == 0 && previous == 2 && !strcmp(boundMode, "main")); // Esc restores starting workspace.
-        toggleSwitcher();
-        assert(switcherHandleKey(kVK_Tab, 0, false) && current == 1);
-        assert(switcherHandleKey(kVK_Return, 0, false) && !sw.visible && current == 1 && previous == 0);
-        assert(!workspaceMoveOriginAndFollow(2, sw.origin));
-        assert(!transitionAllowed());
-        transitionsDisabled = false;
-        cfg.n = savedN;
-        cfg.persistent = savedPersistent;
-        current = savedCurrent;
-        previous = savedPrevious;
-        activeDesktop = savedDesktop;
-        strlcpy(cfg.names[2], savedName2, sizeof cfg.names[2]);
-        strlcpy(cfg.names[3], savedName3, sizeof cfg.names[3]);
+        toggleLayoutPicker();
+        assert(layoutPicker.visible && layoutPicker.suspendedKeys && desktopLayout() == LayoutTiling);
+        assert(layoutHandleKey(kVK_Tab, 1UL << 17, false) && layoutPicker.selected == LayoutManual);
+        assert(layoutHandleKey(kVK_LeftArrow, 0, false) && layoutPicker.selected == LayoutCenter);
+        assert(layoutHandleKey(kVK_Escape, 0, false) && !layoutPicker.visible && !layoutPicker.suspendedKeys &&
+               desktopLayout() == LayoutTiling);
+        toggleLayoutPicker();
+        assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+        assert(desktopLayout() == LayoutMaster && !layoutPicker.visible);
+        toggleLayoutPicker();
+        assert(layoutHandleKey(kVK_Space, 0, false) && layoutPicker.orientation == MasterRight);
+        assert(layoutHandleKey(kVK_Escape, 0, false) && masterOrientation() == MasterLeft);
+        toggleLayoutPicker();
+        assert(layoutHandleKey(kVK_Space, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+        assert(masterOrientation() == MasterRight);
+        toggleLayoutPicker();
+        assert(layoutHandleKey(kVK_RightArrow, 0, false) && layoutHandleKey(kVK_Return, 0, false));
+        assert(desktopLayout() == LayoutSmart);
+        toggleLayoutPicker();
+        ONE(void, layoutPicker.options[LayoutCenter], "performClick:", id, NULL);
+        assert(desktopLayout() == LayoutCenter && !layoutPicker.visible);
+        toggleLayoutPicker();
+        ONE(void, layoutPicker.options[LayoutManual], "performClick:", id, NULL);
+        assert(desktopLayout() == LayoutManual && !tilingPaused);
+        toggleLayoutPicker();
+        ONE(void, layoutPicker.options[LayoutTiling], "performClick:", id, NULL);
+        assert(desktopLayout() == LayoutTiling);
     }
     rejectedSlot = 1;
     assert(bindMode(&cfg, "main") && refs[0] && !refs[1] && refs[2]);
     updateShortcutWarning(GET(entries, "delegate"));
     assert(!MSG(BOOL, shortcutWarning, "isHidden"));
     id detail = ONE(id, GET(shortcutWarning, "submenu"), "itemAtIndex:", long, 0);
-    assert(ONE(BOOL, GET(detail, "title"), "hasPrefix:", id, STR("Option + Shift + 2")));
+    assert(ONE(BOOL, GET(detail, "title"), "hasPrefix:", id, STR("Option + Shift + h")));
     rejectedSlot = -1;
     int beforeRetry = mainRegistrations;
     clip.suspendedKeys = true;
@@ -2216,26 +2134,26 @@ int main(void) {
     assert(MSG(BOOL, shortcutWarning, "isHidden"));
     Binding original = cfg.binds[0];
     cfg.binds[0] =
-        (Binding){.mode = "main", .key = kVK_Space, .mods = controlKey | optionKey, .count = 1, .cmd = {"workspace 1"}};
+        (Binding){.mode = "main", .key = kVK_Space, .mods = controlKey | optionKey, .count = 1, .cmd = {"focus left"}};
     assert(bindMode(&cfg, "main") && refs[0] && !layoutKey);
     cfg.binds[0].key = kVK_ANSI_W;
     strlcpy(cfg.binds[0].cmd[0], "window-layout", sizeof cfg.binds[0].cmd[0]);
     assert(valid(&cfg, "window-layout") && bindMode(&cfg, "main") && !layoutKey);
     updateToolKeys();
-    id layoutEntry = ONE(id, entries, "itemAtIndex:", long, 1);
+    id layoutEntry = ONE(id, entries, "itemAtIndex:", long, 0);
     assert(ONE(BOOL, GET(layoutEntry, "keyEquivalent"), "isEqualToString:", id, STR("w")));
-    assert(runBuiltin(&cfg.binds[0]) && layoutPicker.visible && layoutPicker.ws == current);
-    assert(layoutHandleKey(kVK_Escape, 0, false) && !sw.visible && !sw.suspendedKeys);
+    assert(runBuiltin(&cfg.binds[0]) && layoutPicker.visible);
+    assert(layoutHandleKey(kVK_Escape, 0, false) && !layoutPicker.visible && !layoutPicker.suspendedKeys);
     cfg.binds[0] = original;
     rejectedSlot = KeySlots + 3;
-    assert(bindMode(&cfg, "main") && !switcherKey);
+    assert(bindMode(&cfg, "main") && !layoutKey);
     updateToolKeys();
     assert(!MSG(long, GET(ONE(id, entries, "itemAtIndex:", long, 0), "keyEquivalent"), "length"));
     retryShortcuts(NULL, NULL, NULL);
-    assert(!switcherKey && shortcutFailures[rejectedSlot].error == eventHotKeyExistsErr);
+    assert(!layoutKey && shortcutFailures[rejectedSlot].error == eventHotKeyExistsErr);
     rejectedSlot = -1;
     retryShortcuts(NULL, NULL, NULL);
-    assert(switcherKey && !shortcutFailures[KeySlots + 3].error);
+    assert(layoutKey && !shortcutFailures[KeySlots + 3].error);
     rejectedSlot = 3;
     mode("service");
     assert(!strcmp(boundMode, "main") && refs[0] && !refs[3]);
@@ -2303,16 +2221,10 @@ int main(void) {
     for (int k = 0; k <= ShiftPlus; k++)
         assert(manualIDs[k] == (unsigned)(ManualBase + k) && refs[ManualBase + k]);
     Binding savedBindings[2] = {cfg.binds[0], cfg.binds[1]};
-    cfg.binds[0] = (Binding){.mode = "main",
-                             .mods = controlKey | optionKey,
-                             .key = kVK_LeftArrow,
-                             .count = 1,
-                             .cmd = {"workspace --wrap-around prev"}};
-    cfg.binds[1] = (Binding){.mode = "main",
-                             .mods = controlKey | optionKey,
-                             .key = kVK_RightArrow,
-                             .count = 1,
-                             .cmd = {"workspace --wrap-around next"}};
+    cfg.binds[0] = (Binding){
+        .mode = "main", .mods = controlKey | optionKey, .key = kVK_LeftArrow, .count = 1, .cmd = {"focus left"}};
+    cfg.binds[1] = (Binding){
+        .mode = "main", .mods = controlKey | optionKey, .key = kVK_RightArrow, .count = 1, .cmd = {"focus right"}};
     bindManualKeys(&cfg);
     assert(refs[ManualBase] && refs[ManualBase + 1] && manualForID(0) == ManualCount);
     setSnapping(false);
@@ -2338,43 +2250,27 @@ int main(void) {
         testLogin(login);
     }
     CGRect screen = rect(GET(CLS("NSScreen"), "mainScreen"), "visibleFrame");
-    // Run the existing Option+1 binding with no real windows attached.
     n = 0;
-    EventRef event;
-    assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, 0, 0, &event));
-    EventHotKeyID key = {0x41455243, 0};
-    assert(!SetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
-    assert(!hotkey(NULL, event, NULL));
-    waitForDisplay(.1);
-    assert(!hud);
-    strlcpy(cfg.names[2], "3", sizeof cfg.names[2]);
-    cfg.n = 3;
-    strlcpy(cfg.binds[0].cmd[0], "workspace 3", sizeof cfg.binds[0].cmd[0]);
-    assert(!hotkey(NULL, event, NULL));
-    waitForDisplay(.4);
-    assert(current == 2 && hud && MSG(BOOL, hud, "isVisible"));
+    queueHUD(STR("Layout Flattened"));
+    waitForDisplay(.2);
+    assert(hud && MSG(BOOL, hud, "isVisible"));
     assert(!MSG(BOOL, hud, "isKeyWindow") && MSG(BOOL, hud, "ignoresMouseEvents"));
-    checkHUDLabel("3");
+    checkHUDLabel("Layout Flattened");
     id panel = hud, backdrop = GET(hud, "contentView");
-    CGRect frame = rect(hud, "frame");
     assert(!MSG(BOOL, hud, "hasShadow"));
     assert(MSG(BOOL, GET(backdrop, "layer"), "masksToBounds"));
-    strlcpy(cfg.names[1], "dev", sizeof cfg.names[1]);
-    strlcpy(cfg.binds[0].cmd[0], "workspace dev", sizeof cfg.binds[0].cmd[0]);
-    assert(!hotkey(NULL, event, NULL));
-    ReleaseEvent(event);
-    waitForDisplay(.4);
-    assert(hud == panel && current == 1);
-    checkHUDLabel("D");
-    assert(GET(hud, "contentView") == backdrop && CGRectEqualToRect(frame, rect(hud, "frame")));
-    assert(!strcmp(cfg.names[current], "dev"));
-    waitForDisplay(.45);
+    queueHUD(STR("Sizes Balanced"));
+    waitForDisplay(.2);
+    assert(hud == panel);
+    checkHUDLabel("Sizes Balanced");
+    assert(GET(hud, "contentView") == backdrop);
+    waitForDisplay(.75);
     assert(!hud);
     for (long i = TopLeft; i <= TopRight; i++) {
         ONE(void, positions, "performActionForItemAtIndex:", long, i);
         for (long j = TopLeft; j <= TopRight; j++)
             assert(MSG(long, ONE(id, positions, "itemAtIndex:", long, j), "state") == (i == j));
-        queueHUD(NULL);
+        queueHUD(STR("Service Mode"));
         waitForDisplay(.1);
         assert(hud);
         CGRect r = rect(hud, "frame");
@@ -2386,7 +2282,7 @@ int main(void) {
         else
             assert(fabs(CGRectGetMidX(r) - CGRectGetMidX(screen)) <= .5);
     }
-    queueHUD(NULL);
+    queueHUD(STR("Service Mode"));
     ONE(void, options, "performActionForItemAtIndex:", long, first);
     assert(!hud && !MSG(BOOL, positionItem, "isEnabled") && !MSG(long, hudItem, "state"));
     hudDisabled = false;
@@ -2400,7 +2296,7 @@ int main(void) {
     checkRuleEditor(entries);
     ONE(void, preferences, "removePersistentDomainForName:", id, suite);
     MSG(void, preferences, "release");
-    // Enabling flattening via reload() must normalize inactive workspaces before any removal.
+    // Enabling flattening via reload() must normalize inactive desktops before any removal.
     char tmp[] = "/tmp/orbit-reload-XXXXXX";
     int fd = mkstemp(tmp);
     assert(fd >= 0);
@@ -2412,15 +2308,14 @@ int main(void) {
     assert(f);
     fputs("enable-normalization-flatten-containers = false\n"
           "enable-normalization-opposite-orientation-for-nested-containers = true\n"
-          "[mode.main.binding]\nalt-1 = 'workspace 1'\nalt-2 = 'workspace 2'\n",
+          "[mode.main.binding]\nalt-h = 'focus left'\nalt-l = 'focus right'\n",
           f);
     fclose(f);
     assert(load(tmp, &cfg));
     strlcpy(path, tmp, sizeof path);
     memset(desktops, 0, sizeof desktops);
-    activeDesktop = 0;
-    current = 1;
-    Workspace *inactive = &desktops[0].workspaces[0];
+    activeDesktop = 1;
+    Desktop *inactive = &desktops[0];
     inactive->initialized = true;
     Node *root = &inactive->root;
     root->index = -1;
@@ -2442,11 +2337,12 @@ int main(void) {
     assert(f);
     fputs("enable-normalization-flatten-containers = true\n"
           "enable-normalization-opposite-orientation-for-nested-containers = true\n"
-          "[mode.main.binding]\nalt-1 = 'workspace 1'\nalt-2 = 'workspace 2'\n",
+          "[mode.main.binding]\nalt-h = 'focus left'\nalt-l = 'focus right'\n",
           f);
     fclose(f);
     reload();
     assert(cfg.flatten && root->vertical && root->first == leaves[0] && root->last == leaves[2]);
+    activeDesktop = 0;
     for (int i = 0; i < 3; i++) {
         assert(leaves[i]->parent == root);
         free(leaves[i]);

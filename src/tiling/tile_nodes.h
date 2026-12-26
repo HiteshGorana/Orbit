@@ -10,26 +10,25 @@ static void removeLeaf(Window *w) {
     assert(!w->spare);
     w->spare = w->leaf;
     w->leaf = NULL;
-    Node *root = &desktops[w->desktop].workspaces[w->ws].root;
+    Node *root = &desktops[w->desktop].root;
     prune(parent, root, cfg.flatten);
-    // Flattening can promote a group by one level. Inactive workspaces
+    // Flattening can promote a group by one level. Inactive desktops
     // won't get the usual orientation pass during the next layout.
-    if (nested && (w->desktop != activeDesktop || w->ws != current) && cfg.flatten && cfg.opposite)
+    if (nested && w->desktop != activeDesktop && cfg.flatten && cfg.opposite)
         prepare(root, -1);
 }
 void normalizeAll(void) {
-    for (int d = 0; d < SPACES; d++)
-        for (int ws = 0; ws < SPACES; ws++) {
-            Workspace *s = &desktops[d].workspaces[ws];
-            if (!s->initialized)
-                continue;
-            normalize(&s->root, cfg.flatten);
-            if ((d != activeDesktop || ws != current) && cfg.opposite)
-                prepare(&s->root, -1);
-        }
+    for (int d = 0; d < SPACES; d++) {
+        Desktop *s = &desktops[d];
+        if (!s->initialized)
+            continue;
+        normalize(&s->root, cfg.flatten);
+        if (d != activeDesktop && cfg.opposite)
+            prepare(&s->root, -1);
+    }
 }
 
-// Local to one append-only registration or layout pass on one workspace.
+// Local to one append-only registration or layout pass on the active desktop.
 typedef struct {
     bool resolved;
     Node *anchor;
@@ -38,7 +37,7 @@ typedef struct {
 } AttachBatch;
 static void attach(int i, AttachBatch *batch) {
     Window *w = &wins[i];
-    Workspace *s = &spaces[w->ws];
+    Desktop *s = currentDesktop();
     Node *leaf = w->spare ? w->spare : malloc(sizeof *leaf);
     if (!leaf)
         return;
@@ -49,7 +48,7 @@ static void attach(int i, AttachBatch *batch) {
         batch->resolved = true;
         if (s->focus)
             for (int j = 0; j < n; j++)
-                if (j != i && wins[j].ws == w->ws && wins[j].ax == s->focus) {
+                if (j != i && wins[j].desktop == activeDesktop && wins[j].ax == s->focus) {
                     batch->anchor = wins[j].leaf;
                     break;
                 }

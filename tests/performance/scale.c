@@ -30,7 +30,7 @@ static void branch(Node *parent, int first, int end, bool deep) {
 }
 
 static void shape(int count, bool deep) {
-    Node *root = &spaces[0].root;
+    Node *root = &desktops[0].root;
     int mid = deep ? 1 : count / 2;
     branch(root, 0, mid, deep);
     branch(root, mid, count, deep);
@@ -40,7 +40,7 @@ static void shape(int count, bool deep) {
 static void measure(const char *op, int count, bool deep) {
     uint64_t ns[Samples], cpu = 0;
     int totalWrites = 0, totalLayouts = 0;
-    Node *root = &spaces[0].root;
+    Node *root = &desktops[0].root;
     bool rebuild = !strcmp(op, "flatten"), batch = !strcmp(op, "attach");
     bool exitBatch = !strcmp(op, "forget");
     Window saved[WINDOWS];
@@ -68,19 +68,15 @@ static void measure(const char *op, int count, bool deep) {
             forget(42);
         else if (!strcmp(op, "snapshot")) {
             LayoutState snapshot = captureLayout(0);
-            assert(snapshot.end == cfg.n + n && records[1].token == wins[0].token);
+            assert(snapshot.end == 1 + n && records[1].token == wins[0].token);
         } else if (rebuild)
             flatten(root);
         else if (!strcmp(op, "lookup"))
             assert(find(wins[n - 1].ax, wins[n - 1].pid) == n - 1);
         else if (!strcmp(op, "swap"))
             command(j % 2 ? "swap --wrap-around dfs-prev" : "swap --wrap-around dfs-next");
-        else if (!strcmp(op, "monitor"))
-            command("move-workspace-to-monitor --wrap-around next");
         else if (batch || !strcmp(op, "layout"))
             layout();
-        else if (!strcmp(op, "switch"))
-            switchTo((current + 1) % cfg.n);
         else if (!strcmp(op, "resize"))
             command(j % 2 ? "resize smart -1" : "resize smart +1");
         else if (!strcmp(op, "focus"))
@@ -116,7 +112,7 @@ static void measure(const char *op, int count, bool deep) {
     struct rusage usage;
     assert(!getrusage(RUSAGE_SELF, &usage));
     qsort(ns, Samples, sizeof *ns, compareNs);
-    printf("%d,%d,%d,%s,%s,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%ld\n", n, cfg.n, count,
+    printf("%d,1,%d,%s,%s,%d,%d,%d,%.3f,%.3f,%.3f,%.3f,%ld\n", n, count,
            batch || !strcmp(op, "snapshot") ? "flat"
            : deep                           ? "deep"
                                             : "balanced",
@@ -125,55 +121,43 @@ static void measure(const char *op, int count, bool deep) {
 }
 
 int main(void) {
-    puts("windows,spaces,active,shape,op,samples,layouts,writes,cpu_ms,p50_us,p95_us,p99_us,peak_bytes");
+    puts("windows,desktops,active,shape,op,samples,layouts,writes,cpu_ms,p50_us,p95_us,p99_us,peak_bytes");
     int sizes[] = {10, 50, 100, 250, 500};
     for (int i = 0; i < 5; i++)
-        for (int multi = 0; multi <= 1; multi++)
-            for (int deep = 0; deep <= 1; deep++) {
-                memset(spaces, 0, sizeof spaces);
-                cfg.n = screenCount = multi ? 3 : 1;
-                cfg.flatten = cfg.opposite = true;
-                int count = sizes[i] / cfg.n;
-                for (current = 0; current < cfg.n; current++) {
-                    spaces[current].screen = current;
-                    while (n < sizes[i] * (current + 1) / cfg.n)
-                        addWindow();
-                    layout();
-                }
-                current = 0;
-                shape(count, deep);
-                layout();
-                measure("layout", count, deep);
-                measure("focus", count, deep);
-                measure("resize", count, deep);
-                measure("balance-sizes", count, deep);
-                measure("lookup", count, deep);
-                measure("swap", count, deep);
-                if (multi) {
-                    measure("monitor", count, deep);
-                    measure("switch", count, deep);
-                } else
-                    measure("forget", count, deep);
-                measure("flatten", count, deep);
-                spaces[0].focus = NULL;
-                if (!deep)
-                    measure("attach", count, deep);
-                while (n)
-                    drop(n - 1);
-            }
+        for (int deep = 0; deep <= 1; deep++) {
+            memset(desktops, 0, sizeof desktops);
+            activeDesktop = 0;
+            screenCount = 1;
+            cfg.flatten = cfg.opposite = true;
+            int count = sizes[i];
+            while (n < count)
+                addWindow();
+            layout();
+            shape(count, deep);
+            layout();
+            measure("layout", count, deep);
+            measure("focus", count, deep);
+            measure("resize", count, deep);
+            measure("balance-sizes", count, deep);
+            measure("lookup", count, deep);
+            measure("swap", count, deep);
+            measure("forget", count, deep);
+            measure("flatten", count, deep);
+            desktops[0].focus = NULL;
+            if (!deep)
+                measure("attach", count, deep);
+            while (n)
+                drop(n - 1);
+        }
     for (int i = 0; i < 5; i++) {
-        memset(spaces, 0, sizeof spaces);
-        cfg.n = SPACES;
-        current = 0;
+        memset(desktops, 0, sizeof desktops);
+        activeDesktop = 0;
         while (n < sizes[i]) {
             addWindow();
-            wins[n - 1].ws = (n - 1) % SPACES;
             wins[n - 1].floating = (n - 1) % 4 == 3;
         }
-        for (current = 0; current < cfg.n; current++)
-            layout();
-        current = 0;
-        measure("snapshot", (n + SPACES - 1) / SPACES, false);
+        layout();
+        measure("snapshot", n - n / 4, false);
         while (n)
             drop(n - 1);
     }

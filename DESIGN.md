@@ -8,7 +8,7 @@ labels. Preserve the user's work, focus and screen space. Keep idle CPU and memo
 
 | Building | Approved visual reference | Start here |
 | --- | --- | --- |
-| Floating utility, header, workspace list or badge | Workspace Switcher | [Panel factory](src/app/orbit_panel.h) and [Switcher](src/app/workspace_switcher.h) |
+| Floating utility, header, layout picker or badge | Orbit Panel & Window Layout | [Panel factory](src/app/orbit_panel.h) and [Window Layout](src/app/layout_picker.h) |
 | Search, dense results, selection, preview or contextual shortcuts | Clipboard Manager | [Panel](src/clipboard/panel.h), [layout](src/clipboard/layout.h), [drawing](src/clipboard/render.h) and [appearance](src/clipboard/appearance.h) |
 | Grouped tools, icons, contextual actions or palettes | Screenshot Toolbar | [Geometry and tools](src/screenshots/toolbar/toolbar.h), [views](src/screenshots/editor/capture_views.h) and [assembly](src/screenshots/toolbar/toolbar_ui.h) |
 
@@ -38,8 +38,7 @@ digits. Alpha is on the 0–1 scale. A bare semantic color keeps its native alph
   1.25 and a 0.5 stroke in RGBA (.08, .15, .25, .42). Opaque sRGB gradient endpoints are
   (.48, .18, .98) → (.85, .64, 1) for Local or (.28, .70, 1) → (.65, .89, 1) otherwise,
   then (.79, .81, .85) → (1, 1, 1) and (.69, .71, .75) → (.90, .91, .94).
-  Keep these colors specific to the mark. When workspaces are disabled (Window Snapping
-  and Off), the menu bar replaces the numbered capsule with a standalone 16 × 16 channel
+  Keep these colors specific to the mark. The menu bar displays a standalone 16 × 16 channel
   mark (`indicatorImageAtSize(16.)`) using native spacing, alignment and hover behavior,
   and appends the Pomodoro countdown or Scratchpad icon beside it when active.
 - Use `clipAttrsRetained` for system text attributes, `clipDrawText` for truncating or
@@ -73,77 +72,46 @@ allow key input and mouse movement. No title bar, traffic lights or extra modal 
 | Footer rule | (0, footer area height, W, 1) | Ink .07 |
 
 Show only useful sections. Keep a stable width and top anchor during content changes.
-Both layouts constrain vertical placement against the visible frame with an 8 point margin.
-Switcher opens centered on the pointer's screen, shifted up by .06 × visible height.
+Floating layouts constrain vertical placement against the visible frame with an 8 point margin.
 [Clipboard positioning](src/clipboard/position.h) anchors at the caret or pointer, starts
 6 below, tries 18 above on bottom overflow and corrects overflowing edges by 8.
 
 ### Results and interaction states
 
-Both lists start 4 below the top. Content height is row height × clamped count + 8,
-plus any Switcher chip bar. Hit testing uses the full row. The highlight insets are
-8 horizontally and 2 vertically, radius 8 for both. Use `orbitPanelFill` and `orbitPanelBlue`
-where available. Hover never changes geometry or commits the item.
+Lists start 4 below the top. Content height is row height × clamped count + 8.
+Hit testing uses the full row. The highlight insets are 8 horizontally and 2 vertically,
+radius 8. Use `orbitPanelFill` and `orbitPanelBlue` where available. Hover never changes
+geometry or commits the item.
 
-| Priority, highest first | Switcher | Clipboard |
-| --- | --- | --- |
-| Keyboard selection | Blue .18, .32 with Increase Contrast | Blue .18, .32 with Increase Contrast |
-| Marked for group operation | — | Blue .065 and order badge |
-| Pointer hover | Ink .045 | Ink .045 |
-| Rest | No fill | No fill |
-| Row and visible count | 40, 1–10 | 40, 1–8 |
+| Priority, highest first | List panels (Clipboard, Prompt Manager, Tasks) |
+| --- | --- |
+| Keyboard selection | Blue .18, .32 with Increase Contrast |
+| Marked for group operation | Blue .065 and order badge (Clipboard) |
+| Pointer hover | Ink .045 |
+| Rest | No fill |
+| Row and visible count | 40 (1–8 in Clipboard, 1–10 in Prompt Manager), 32 (1–10 in Tasks) |
 
 Keep the selection visible during navigation. Separate focus, hover and persistent state.
 Use immediate pressed feedback on actionable controls and preserve disabled legibility.
-A custom press fill exists for Paste below. Neither list draws a separate pressed row.
-
-## Workspace Switcher
-
-[workspace_switcher.h](src/app/workspace_switcher.h) owns `switcherEnsureAttrs`,
-`switcherListDraw`, `switcherChipLayout` and `switcherHitItem`. Use
-`orbitWorkspaceBadge` for centered labels with a minimum 4 point left inset and a
-width cap of badge width − 8.
-
-| Role | Font | Foreground | Fill |
-| --- | --- | --- | --- |
-| Selected badge | 12 / .45 digits | White | Blue |
-| Occupied | 12 / .35 digits | Ink .88 | Ink .09 |
-| Empty | 12 / .25 digits | Ink .76 | Ink .085 |
-| App summary / empty fallback | 12 / −.05 | Ink .95 / .66 | — |
-| Current tag | 11 / .25 | Blue | — |
-| Empty heading | 10.5 / 0 digits | Ink .68 | — |
-| Extra app count | 10 / .25 digits | Ink .65 | Ink .10 |
-
-- Row badges start at x 16, height 24, radius 6. Use the largest filtered compact
-  label measured with occupied attributes, ceil its width, add 12 and clamp to 28–76.
-  The current workspace is the origin workspace, independent of the selected result.
-- Leave 12 after the badge. Draw up to 6 real 20 × 20 app icons at stride 24.
-  The overflow pill is 18 high, radius 5, width ceil(text width) + 10, followed by 6.
-  Reserve 18 at right or tag width + 26. Draw the summary only with more than
-  40 left, after a further 6 inset.
-- With no query, use one 38 point Empty row. Start at x 60 with 28–76 × 24 badges,
-  radius 6 and gap 6. Scroll overflowing badges as whole items. Heading x 16.
-- Use ink .72 for the search placeholder and centered 11 point footer. Show Keep,
-  Move Window and Back, or only Clear Search when no results match.
+A custom press fill exists for Paste below. Lists do not draw a separate pressed row.
 
 ### Window Layout
 
 Use [layout_picker.h](src/app/layout_picker.h) for a 600 × 92 graphite glass toolbar with
 radius 20. Center the purple gradient Orbit mark (`orbitMarkImage(34., true)`) left of a 50 point
-divider so its visible tiles match the 28 point diagrams, and expose the workspace name through
+divider so its visible tiles match the 28 point diagrams, and expose “Window Layout” through
 accessibility. Manual, Tiling, Master, Smart and Center use 96 × 72 buttons with 6 point gaps and radius 12.
 Draw diagrams with 1.5 point strokes above 14 point medium labels. Keep the saved layout blue,
 underline a different keyboard choice and use ink .09 for hover.
 Space previews the next Master orientation with a filled primary window and outlined stack.
 After 550 ms of Master selection or hover, show the orientation, “Space to rotate” and available
-shortcuts in a click-through hint below the button. Reuse the Switcher’s 28 point footer height
+shortcuts in a click-through hint below the button. Reuse the 28 point footer height
 and 11 point text. Update the visible hint immediately on rotation and hide it on dismissal.
-Hide the Switcher during handoff and preserve its query and selection. Only a click or Return
-commits. Disable changes while tiling is paused or multiple displays are attached.
+Only a click or Return commits. Disable changes while tiling is paused or multiple displays are attached.
 
 ### Scroll window map
 
-The [map](src/app/scroll_map.h) uses the Switcher’s nonactivating glass and the Toolbar’s 44 point
+The [map](src/app/scroll_map.h) uses nonactivating `UIPopover` glass and the Toolbar’s 44 point
 capsule with radius 22. Center it 32 points above the visible bottom edge. Allow 8 points on each
 side and 54 per window, compressed to fit. Center 24 point application icons in strip order.
 Use 40% opacity for off-screen windows and a rounded 18 × 2 ink underline at y 5 for focus.
@@ -165,7 +133,7 @@ for `clipEnsureAttrs`, `clipTagBg`, `clipTagTextColor` and `clipRefreshLayerColo
 | Empty or no matches | 12.5 / −.05 | Ink .66 |
 | Kind tag | 9 / .25 | Kind blend below |
 
-- Reuse `styleOrbitSearch` for the Switcher placeholder and 11 point centered footer.
+- Reuse `styleOrbitSearch` for the placeholder and 11 point centered footer.
   Center the search field at its native single-line height within the 22 point header slot.
   Place removable filter buttons from x 48, height 20, radius 5, gap 5, maximum width 130.
 - Source icons are 20 square at x 16. Content starts at x 48. Images aspect-fill 58 × 26
@@ -200,8 +168,8 @@ Use system 11.5. Count (12, 8, 86, 16) and Clear (300, 4, 54, 24) use ink .62.
 
 [Prompt Manager](src/prompts/panel.h) uses the shared Orbit panel at 640 points wide
 with a stable top anchor. The shared Text Expander keeps its 460 point width.
-Use the Switcher’s 40 point rows and 8 point selection radius. Folder badges use
-`orbitWorkspaceBadge`. The removable search chip uses `orbitFilterButton`,
+Use 40 point rows and 8 point selection radius. Folder badges use
+`orbitBadge`. The removable search chip uses `orbitFilterButton`,
 `orbitLayoutFilter` and `orbitLayoutSearch` with Clipboard Manager.
 Show the short preview strip for filtered results. Full preview, Fill Variables
 and the [editor](src/prompts/trigger_editor.h) replace the list inline.
@@ -342,8 +310,8 @@ dialogs, nested cards, oversized buttons and permanent instructional paragraphs.
 
 | Context | Existing keyboard and pointer behavior |
 | --- | --- |
-| Both lists | Up/Down or Control-P/N navigate. Hover and scroll independently. An unmodified digit shortcut requires empty search. Command-only digits also work with a query |
-| Switcher | Tab / Shift-Tab browse, Left/Right browse with empty search, 1–9 jump. Return or click commits, Shift with either moves the window. Escape clears search before canceling |
+| Lists | Up/Down or Control-P/N navigate. Hover and scroll independently. An unmodified digit shortcut requires empty search. Command-only digits also work with a query |
+| Window Layout | Left/Right or Tab/Shift-Tab browse, Space rotates Master orientation, Return or click commits, Escape cancels |
 | Clipboard | Tab previews, Return or title click pastes, source icons and tags filter, Backspace removes the last chip with empty search, Shift-Return or Command-Return toggles marks. Command-click or clicking while marked toggles. Shift-click or Shift-arrows extend. 1–8 act on visible rows outside preview. Escape leaves preview, clears a search with no matches, clears marks, then closes |
 | Screenshot tools | Use the key and tooltip map in toolbar.h. Keep direct tool shortcuts, Command-Z / Shift-Command-Z, Command-C and Escape available in their editor context |
 
@@ -368,8 +336,8 @@ under the repository approval rules.
 
 1. Record the reference surface, source helpers and states being matched. Follow
    [repository instructions](AGENTS.md) for build, launch and test authorization.
-2. When permitted, run Orbit Local and capture the changed states. Compare with the
-   Switcher and Clipboard for panel alignment, hierarchy and spacing, and the Toolbar
+2. When permitted, run Orbit Local and capture the changed states. Compare with
+   Clipboard Manager for panel alignment, hierarchy and spacing, and the Toolbar
    for grouped controls. Inspect actual glyphs, baselines, hit areas and dividers.
 3. Check empty, populated, long-text and overflow cases. Exercise pointer and keyboard
    navigation, search, focus, hover, press, selection, disabled states and dismissal.

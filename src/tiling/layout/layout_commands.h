@@ -16,7 +16,7 @@ static void swapCommand(Window *w, const char *cmd) {
     bool vertical = !strcmp(dir, "up") || !strcmp(dir, "down");
     bool positive = !strcmp(dir, "right") || !strcmp(dir, "down") || !strcmp(dir, "dfs-next");
     Node *target = NULL;
-    Node *root = &spaces[current].root;
+    Node *root = &currentDesktop()->root;
     if (!strncmp(dir, "dfs-", 4)) {
         Node *x = leaf;
         while (x->parent && !target) {
@@ -77,7 +77,7 @@ static void changeLayout(Window *w, const char *arg) {
     }
     if (w && w->floating)
         return;
-    Node *p = w && w->leaf ? w->leaf->parent : &spaces[current].root;
+    Node *p = w && w->leaf ? w->leaf->parent : &currentDesktop()->root;
     if (!strcmp(arg, "horizontal") || !strcmp(arg, "vertical"))
         orient(p, *arg == 'v');
     else {

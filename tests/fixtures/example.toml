@@ -1,7 +1,6 @@
-persistent-workspaces = ["1","2"]
 [mode.main.binding]
-alt-1="workspace 1"
-alt-shift-2="move-node-to-workspace 2"
+alt-h="focus left"
+alt-shift-h="move left"
 alt-shift-semicolon="mode service"
 [mode.service.binding]
 esc=["reload-config","mode main"]

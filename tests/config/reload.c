@@ -2,7 +2,7 @@
 #include <assert.h>
 #include <unistd.h>
 
-#define MAIN "\n[mode.main.binding]\nalt-1='workspace 1'\n"
+#define MAIN "\n[mode.main.binding]\nalt-h='focus left'\n"
 
 static void checkLoad(const char *toml, bool expected) {
     char path[] = "build/config.XXXXXX";
@@ -37,24 +37,60 @@ static void checkRuleFile(void) {
     next[0].disabled = false;
     assert(!saveWindowRules(file, &cfg, next, 1));
     assert(!cfg.rules[0].disabled);
-    strcpy(next[0].workspace, "bad space");
+    strcpy(next[0].layout, "invalid");
     assert(saveWindowRules(file, &cfg, next, 1));
-    assert(load(file, &cfg) && cfg.ruleCount == 1 && !*cfg.rules[0].workspace);
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].layout, "floating"));
+    // Legacy workspace-only rule appended on disk is migrated cleanly without data loss.
     out = fopen(file, "a");
     assert(out);
     fputs("[[window-rule]]\napp='com.external'\nworkspace='dev'\n", out);
     assert(!fclose(out));
-    assert(saveWindowRules(file, &cfg, NULL, 0));
-    assert(load(file, &cfg) && cfg.ruleCount == 2);
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.skippedRuleCount == 1);
+    assert(!saveWindowRules(file, &cfg, cfg.rules, cfg.ruleCount));
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.skippedRuleCount == 0);
     assert(!saveWindowRules(file, &cfg, NULL, 0) && !cfg.ruleCount);
     assert(!unlink(file));
     assert(!saveWindowRules(file, &cfg, next + 1, 1));
-    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.count == 52);
+    assert(load(file, &cfg) && cfg.ruleCount == 1 && cfg.count == 28);
     assert(!unlink(file));
+}
+
+static void checkLegacyMigration(void) {
+    // Legacy persistent-workspaces, workspace bindings, mixed arrays, and rules with workspace load without error.
+    const char *legacy =
+        "persistent-workspaces = ['1', '2', 'dev']\n"
+        "focus-border-width = 2\n"
+        "[[window-rule]]\napp = 'com.legacy.only'\nworkspace = 'dev'\n"
+        "[[window-rule]]\napp = 'com.legacy.both'\ntitle = 'Doc'\nworkspace = '2'\nlayout = 'floating'\n"
+        "[mode.main.binding]\n"
+        "alt-1 = 'workspace 1'\n"
+        "alt-d = 'workspace dev'\n"
+        "ctrl-alt-1 = 'move-node-to-workspace 1'\n"
+        "ctrl-alt-left = 'workspace --wrap-around prev'\n"
+        "ctrl-alt-right = 'workspace --wrap-around next'\n"
+        "alt-tab = 'workspace-back-and-forth'\n"
+        "alt-shift-tab = 'move-workspace-to-monitor --wrap-around next'\n"
+        "alt-x = ['layout floating', 'move-node-to-workspace 2', 'workspace 2']\n"
+        "alt-h = 'focus left'\n";
+    checkLoad(legacy, true);
+    assert(cfg.borderWidth == 2 && cfg.ruleCount == 1 && cfg.skippedRuleCount == 1);
+    assert(!strcmp(cfg.rules[0].app, "com.legacy.both") && !strcmp(cfg.rules[0].layout, "floating"));
+    assert(cfg.count == 2);
+    assert(cfg.binds[0].count == 1 && !strcmp(cfg.binds[0].cmd[0], "focus left"));
+    assert(cfg.binds[1].count == 1 && !strcmp(cfg.binds[1].cmd[0], "layout floating"));
+
+    // Config containing ONLY legacy workspace bindings in main still loads safely (0 active bindings, not an error).
+    const char *onlyWorkspace = "persistent-workspaces = ['1', '2']\n"
+                                "[mode.main.binding]\n"
+                                "alt-1 = 'workspace 1'\n"
+                                "alt-2 = ['move-node-to-workspace 2', 'workspace 2']\n";
+    checkLoad(onlyWorkspace, true);
+    assert(cfg.count == 0);
 }
 
 int main(void) {
     checkRuleFile();
+    checkLegacyMigration();
     const char *invalid[] = {"[broken",
                              "focus-border-width=9" MAIN,
                              "drag-tiles=42" MAIN,
@@ -63,8 +99,6 @@ int main(void) {
                              "[[window-rule]]\napp='com.test'\nlayout='bad'" MAIN,
                              "[[window-rule]]\napp='com.test'\nworkspace='-x'" MAIN,
                              "[[window-rule]]\napp='com.test'\nlayout='tiling'\nunknown=true" MAIN,
-                             "persistent-workspaces=['a','a']" MAIN,
-                             "persistent-workspaces=['']" MAIN,
                              "accordion-padding=10000" MAIN,
                              "gaps.inner.horizontal=-1" MAIN,
                              "gaps.outer.left='2'" MAIN,
@@ -81,18 +115,20 @@ int main(void) {
                              MAIN "alt-no-such-key='redo'"};
     for (size_t i = 0; i < sizeof invalid / sizeof *invalid; i++) {
         checkLoad(invalid[i], false);
-        checkLoad("persistent-workspaces=[]\naccordion-padding=9999" MAIN, true);
-        assert(cfg.n == 1 && cfg.pad == 9999 && cfg.count == 1 && !strcmp(cfg.names[0], "1"));
+        checkLoad("accordion-padding=9999" MAIN, true);
+        assert(cfg.pad == 9999 && cfg.count == 1);
         assert(!valid(&cfg, "mode service"));
     }
     checkLoad(MAIN "[mode.service.binding]\nalt-1='mode main'", true);
     assert(valid(&cfg, "resize width -10000"));
     assert(valid(&cfg, "swap --swap-focus --wrap-around right"));
-    checkLoad("focus-border-width=2\ndrag-tiles=false\n[[window-rule]]\napp='com.test'\ntitle='Doc'\nworkspace='dev'"
-              "\nlayout='floating'" MAIN,
+    assert(!valid(&cfg, "workspace 1") && !valid(&cfg, "move-node-to-workspace 1") &&
+           !valid(&cfg, "workspace-back-and-forth"));
+    checkLoad("focus-border-width=2\ndrag-tiles=false\n[[window-rule]]\napp='com.test'\ntitle='Doc'\n"
+              "layout='floating'" MAIN,
               true);
-    assert(cfg.borderWidth == 2 && !cfg.dragTiles && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].workspace, "dev"));
-    assert(load(NULL, &cfg) && cfg.n == 9 && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 52);
+    assert(cfg.borderWidth == 2 && !cfg.dragTiles && cfg.ruleCount == 1 && !strcmp(cfg.rules[0].layout, "floating"));
+    assert(load(NULL, &cfg) && cfg.pad == 30 && cfg.x == 6 && cfg.y == 6 && cfg.count == 28);
     assert(!cfg.borderWidth && cfg.dragTiles && !cfg.ruleCount && valid(&cfg, "focus last"));
     return 0;
 }

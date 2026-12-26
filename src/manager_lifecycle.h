@@ -2,8 +2,13 @@
 #include "app/window_controls.h"
 
 static void beginSession(void) {
-    CFPropertyListRef data = CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV2"), kCFPreferencesCurrentApplication);
-    loadSession(data ? data : CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV1"), kCFPreferencesCurrentApplication));
+    CFPropertyListRef data = CFPreferencesCopyAppValue(CFSTR("DesktopSessionV1"), kCFPreferencesCurrentApplication);
+    if (!data)
+        data = CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV2"), kCFPreferencesCurrentApplication);
+    if (!data)
+        data = CFPreferencesCopyAppValue(CFSTR("WorkspaceSessionV1"), kCFPreferencesCurrentApplication);
+    loadSession(data);
+    CFPreferencesSetAppValue(CFSTR("DesktopSessionV1"), NULL, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), NULL, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV1"), NULL, kCFPreferencesCurrentApplication);
 }
@@ -21,7 +26,9 @@ static void finishSession(void) {
         return;
     }
     CFPropertyListRef data = saveDesktops();
-    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("DesktopSessionV1"), data, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), NULL, kCFPreferencesCurrentApplication);
+    CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV1"), NULL, kCFPreferencesCurrentApplication);
     if (data)
         CFRelease(data);
     stopTileMonitor();
@@ -38,7 +45,7 @@ static void stop(void) {
     clearSavedKeys();
     stopClipboard();
     clipClosePanel(false);
-    switcherClosePanel(false);
+    closeLayoutPicker(false);
     pmClosePanel(false);
     taskClose();
     closeRules();
@@ -61,7 +68,7 @@ static void quitNotice(id self, SEL action, id note) {
     (void)note;
     closePomodoro();
     clipClosePanel(false);
-    switcherClosePanel(false);
+    closeLayoutPicker(false);
     pmClosePanel(false);
     taskClose();
     closeRules();
@@ -298,9 +305,8 @@ static const char *changeManagement(id apps, bool trusted) {
         managementDisabled = false;
         startManagement(apps);
     } else {
-        switcherClosePanel(false);
+        closeLayoutPicker(false);
         closeRules();
-        transitionCancel();
         dismissHUD();
         CFPropertyListRef data = saveDesktops();
         if (!data || !restoreForDisable() || !stopRecovery()) {
@@ -309,7 +315,9 @@ static const char *changeManagement(id apps, bool trusted) {
             environmentChanged();
             return "Orbit couldn’t save the layout or restore all windows. Check Accessibility access and try again.";
         }
-        CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), data, kCFPreferencesCurrentApplication);
+        CFPreferencesSetAppValue(CFSTR("DesktopSessionV1"), data, kCFPreferencesCurrentApplication);
+        CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), NULL, kCFPreferencesCurrentApplication);
+        CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV1"), NULL, kCFPreferencesCurrentApplication);
         CFRelease(data);
         // Clear a legacy dual-enabled value before committing Off.
         ONE(void, preferences, "removeObjectForKey:", id, STR("WindowSnapping"));
@@ -467,7 +475,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       if (managementDisabled || sessionLocked)
           return;
       if (layoutPicker.visible)
-          switcherClosePanel(false);
+          closeLayoutPicker(false);
       desktopChanged();
       restoreServiceHUD();
     });
@@ -476,7 +484,7 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
       expansionForget();
       clipCancelPaste();
       clipClosePanel(false);
-      switcherClosePanel(false);
+      closeLayoutPicker(false);
       pmClosePanel(false);
       taskClose();
       closeRules();
@@ -524,8 +532,6 @@ static int runManager(const char *home, id pool, const SetupResult *choices) {
           return;
       schedule();
       track(running);
-      if (!sessionLocked && !quitting && running && MSG(long, running, "activationPolicy") == 0)
-          followActivation(MSG(pid_t, running, "processIdentifier"));
     };
     listenNotification(center, "NSWorkspaceDidActivateApplicationNotification", activate);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{

@@ -206,7 +206,7 @@ static void regularLifecycle(void) {
             expectRecord(fds[0], pid, wid, CGRectZero);
             CFRelease(closed);
         }
-        Node *root = &spaces[current].root;
+        Node *root = &desktops[activeDesktop].root;
         for (int i = 0; i < n; i++) {
             Node *leaf = wins[i].leaf;
             assert(wins[i].pid == pid && leaf && leaf->index == i && leaf->parent == root);
@@ -220,7 +220,7 @@ static void regularLifecycle(void) {
     }
     assert(!nw && !n && selected() == -1);
     for (int k = 0; k < SPACES; k++)
-        assert(!spaces[k].focus && !spaces[k].root.first && !spaces[k].root.last);
+        assert(!desktops[k].focus && !desktops[k].root.first && !desktops[k].root.last);
     Record extra;
     assert(read(fds[0], &extra, sizeof extra) < 0 && errno == EAGAIN);
     fprintf(stderr, "Automatic cleanup passed, first exit unobserved, later notices %d/2\n",
@@ -271,12 +271,12 @@ int main(int argc, char **argv) {
         pump();
         focused(1);
         assert(fabs(CGRectGetMidX(actual(1)) - CGRectGetMidX(strip.area)) <= 2);
-        double offset = spaces[current].offset;
-        switchTo(1);
+        double offset = desktops[activeDesktop].offset;
+        selectDesktop(1);
         pump();
-        switchTo(0);
+        selectDesktop(0);
         pump();
-        assert(fabs(spaces[current].offset - offset) < 1);
+        assert(fabs(desktops[activeDesktop].offset - offset) < 1);
         scrollMotion = noMotion;
         for (int j = 0; j < 1000; j++) {
             id pool = GET(CLS("NSAutoreleasePool"), "new");
@@ -308,7 +308,6 @@ int main(int argc, char **argv) {
         MSG(void, app, "finishLaunching");
         raiseWindow(0);
         command("layout floating");
-        command("workspace 2");
         pump();
         id center = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "notificationCenter");
         __block bool noticed = false;
@@ -357,19 +356,13 @@ int main(int argc, char **argv) {
     }
     puts("Focus");
     printCalls();
-    command("workspace 2");
-    assert(current == 1);
-    geometry();
-    command("workspace 1");
-    geometry();
-    focused(0);
     command("fullscreen on");
     geometry();
     assert(wins[0].full && actual(0).size.width > tile.size.width);
     command("fullscreen off");
     geometry();
     assert(CGRectEqualToRect(actual(0), tile));
-    puts("Workspace and tiled fullscreen");
+    puts("Tiled fullscreen");
     printCalls();
     startProfile();
     command("resize width -2000");
@@ -423,9 +416,7 @@ int main(int argc, char **argv) {
     assert(CGRectEqualToRect(actual(0), manual));
     command("layout tiling");
     geometry();
-    command("workspace 2");
-    geometry();
-    puts("Rebalance, floating and parking");
+    puts("Rebalance and floating");
     printCalls();
     printf("Focus failures %d\n", focusFailures);
     kill(getpid(), SIGKILL);

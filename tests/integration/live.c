@@ -262,7 +262,7 @@ static void exercise(pid_t pid, bool lifecycle) {
         assert(frame(wins[1].ax, &observed) && observed.size.height < expected.size.height);
         CGRect manual = observed, neighbour;
         assert(frame(wins[0].ax, &neighbour));
-        CGRect visible = displays[spaces[current].screen];
+        CGRect visible = displays[0];
         // The starter layout has no vertical outer gaps. Use the verified tile height
         // when AppKit reserves one extra point at the bottom of the display.
         assert(expected.size.height == visible.size.height || expected.size.height + 1 == visible.size.height);
@@ -285,21 +285,10 @@ static void exercise(pid_t pid, bool lifecycle) {
             assert(frame(wins[1].ax, &observed) && CGRectEqualToRect(observed, manual));
         }
         fprintf(stderr, "Manual placements, resizing and restore preserved adjacent window\n");
-        switchTo(1);
-        switchTo(0);
-        pump();
-        assert(frame(wins[1].ax, &observed) && CGRectEqualToRect(observed, manual));
-        switchTo(1);
-        setTilingPaused(false);
-        setTilingPaused(true);
-        switchTo(0);
-        pump();
-        assert(frame(wins[1].ax, &observed) && CGRectEqualToRect(observed, manual));
-        fprintf(stderr, "Parked manual frame survived resume and pause on another workspace\n");
         setTilingPaused(false);
         pump();
         assert(frame(wins[1].ax, &observed) && CGRectEqualToRect(observed, expected));
-        fprintf(stderr, "Paused manual resize, workspace round trip and resume passed\n");
+        fprintf(stderr, "Paused manual resize and resume passed\n");
         raiseWindow(1);
         command("layout floating");
         shrinkWindow(&wins[1]);
@@ -352,8 +341,6 @@ static void exercise(pid_t pid, bool lifecycle) {
         assert(!AXUIElementSetAttributeValue(wins[2].ax, kAXMinimizedAttribute, kCFBooleanTrue));
         pump();
         assert(wins[2].minimized);
-        switchTo(1);
-        switchTo(0);
         assert(eq(wins[2].ax, kAXMinimizedAttribute, kCFBooleanTrue));
         assert(!AXUIElementSetAttributeValue(wins[2].ax, kAXMinimizedAttribute, kCFBooleanFalse));
         pump();
@@ -361,21 +348,14 @@ static void exercise(pid_t pid, bool lifecycle) {
         int closeIndex = -1, count = 0;
         for (int i = 0; i < cfg.count; i++) {
             Binding b = cfg.binds[i];
-            if (!strncmp(b.cmd[0], "workspace ", 10) && !strstr(b.cmd[0], "--"))
-                continue;
-            if (!strncmp(b.cmd[0], "move-node-to-workspace ", 23))
-                continue;
             if (!strcmp(b.cmd[0], "close-all-windows-but-current")) {
                 closeIndex = i;
                 continue;
             }
-            if (current != 0)
-                switchTo(0);
             checkBinding(i);
             count++;
         }
         assert(closeIndex >= 0);
-        switchTo(0);
         assert(!kill(pid, SIGUSR1));
         for (int k = 0; k < 4 && n < 10; k++)
             pump();
@@ -390,45 +370,16 @@ static void exercise(pid_t pid, bool lifecycle) {
         assert(!n && !nw);
         return;
     }
-    for (int i = 0; i < cfg.count; i++) {
-        Binding *b = &cfg.binds[i];
-        if (strcmp(b->mode, "main") || strncmp(b->cmd[0], "workspace ", 10) || strstr(b->cmd[0], "--"))
-            continue;
-        checkBinding(i);
-        assert(current == space(&cfg, b->cmd[0] + 10));
-        CGRect actual;
-        assert(frame(wins[0].ax, &actual));
-        assert(!eq(wins[0].ax, kAXMinimizedAttribute, kCFBooleanTrue));
-        if (current != 0)
-            assert(CGRectGetMinX(actual) >= CGRectGetMaxX(displays[0]) - 2);
-    }
-    command("workspace 1");
-    for (int i = 0; i < cfg.count; i++) {
-        Binding *b = &cfg.binds[i];
-        if (strcmp(b->mode, "main") || strncmp(b->cmd[0], "move-node-to-workspace ", 23))
-            continue;
-        int target = space(&cfg, b->cmd[0] + 23);
-        int src = selected();
-        assert(src >= 0);
-        checkBinding(i);
-        assert(wins[src].ws == target);
-        switchTo(target);
-        command("move-node-to-workspace 1");
-        switchTo(0);
-    }
     raiseWindow(1);
-    for (int i = 0; i < 50; i++) {
-        switchTo(1);
-        switchTo(0);
+    for (int i = 0; i < 20; i++) {
+        command(i % 2 ? "swap left" : "swap right");
         assert(selected() == 1);
     }
     for (int i = 0; i < n; i++) {
         CGRect actual;
         assert(frame(wins[i].ax, &actual) && CGRectEqualToRect(actual, wins[i].last));
     }
-    fprintf(stderr, "100 rapid switches passed.\n");
-    fprintf(stderr, "Number bindings passed. Simulating abrupt exit.\n");
-    command("workspace 2");
+    fprintf(stderr, "Bindings passed. Simulating abrupt exit.\n");
     kill(getpid(), SIGKILL);
 }
 #ifdef FRAMEWORKS
@@ -477,23 +428,19 @@ int main(int argc, char **argv) {
         pump();
         assert(n == 3);
         if (!resume) {
-            moveToSpace(&wins[0], 1, false);
-            Node *root = &spaces[0].root;
+            Node *root = &desktops[activeDesktop].root;
             root->first->weight = 2;
+            root->first->next->weight = 1;
             root->last->weight = 1;
             layout();
-            switchTo(1);
             finishSession();
         } else {
-            assert(current == 1 && spaces[1].root.first && selected() >= 0);
-            Node *root = &spaces[0].root;
-            assert(root->first && root->first->next == root->last && root->first->weight == 2 &&
-                   root->last->weight == 1 && spaces[1].root.first == spaces[1].root.last);
-            switchTo(0);
+            Node *root = &desktops[activeDesktop].root;
+            assert(root->first && root->first->next && root->first->weight == 2 && root->first->next->weight == 1);
             pump();
-            CGRect left, right;
-            assert(frame(wins[root->first->index].ax, &left) && frame(wins[root->last->index].ax, &right));
-            assert(fabs(left.size.width - 2 * right.size.width) <= 2);
+            CGRect left, middle;
+            assert(frame(wins[root->first->index].ax, &left) && frame(wins[root->first->next->index].ax, &middle));
+            assert(fabs(left.size.width - 2 * middle.size.width) <= 2);
             restore();
             CFPreferencesAppSynchronize(kCFPreferencesCurrentApplication);
         }

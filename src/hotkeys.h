@@ -36,7 +36,7 @@ enum {
     ShiftPlus = ManualCount,
     KeySlots = ManualBase + ManualCount + 1
 };
-static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, switcherKey, promptsKey;
+static EventHotKeyRef refs[KeySlots], captureKey, clipboardKey, scratchpadKey, promptsKey;
 static EventHotKeyRef createRuleKey, snippetKey, layoutKey;
 static const Binding layoutBinding = {
     .key = kVK_Space, .mods = controlKey | optionKey, .count = 1, .cmd = {"window-layout"}};
@@ -44,7 +44,6 @@ static const Binding snippetBinding = {
     .key = kVK_ANSI_S, .mods = controlKey | optionKey, .count = 1, .cmd = {"Text Expander"}};
 static const Binding createRuleBinding = {
     .key = kVK_ANSI_R, .mods = controlKey | optionKey, .count = 1, .cmd = {"Create Rule for Focused Window"}};
-static const Binding switcherBinding = {.key = kVK_Space, .mods = optionKey, .count = 1, .cmd = {"Workspace Switcher"}};
 static const Binding scratchpadBinding = {
     .key = kVK_ANSI_N, .mods = controlKey | optionKey, .count = 1, .cmd = {"Scratchpad"}};
 static const Binding captureBinding = {
@@ -65,7 +64,6 @@ static const struct {
     {&captureBinding, &captureKey, "Capture shortcut unavailable. Use the menu bar.\n"},
     {&clipboardBinding, &clipboardKey, "Clipboard shortcut unavailable. Use the menu bar.\n"},
     {&scratchpadBinding, &scratchpadKey, "Scratchpad shortcut unavailable. Use the menu bar.\n"},
-    {&switcherBinding, &switcherKey, "Workspace switcher shortcut unavailable. Use the menu bar.\n"},
     {&layoutBinding, &layoutKey, "Window Layout shortcut unavailable. Use the menu bar.\n"},
     {&createRuleBinding, &createRuleKey, "Create rule shortcut unavailable. Use the menu bar.\n"},
     {&snippetBinding, &snippetKey, "Text Expander shortcut unavailable. Use the menu bar.\n"},
@@ -220,7 +218,7 @@ static void clearKeysFrom(int first) {
             refs[i] = NULL;
         }
 }
-// Manual registrations never share a slot with an automatic workspace command.
+// Manual registrations never share a slot with an automatic tiling command.
 static unsigned manualIDs[ShiftPlus + 1];
 static ManualAction manualForID(unsigned key) {
     if (snappingEnabled && boundMode[0] && key < KeySlots)
@@ -271,7 +269,7 @@ static bool bindMode(const Config *config, const char *name) {
             *builtinKeys[k].ref = NULL;
         }
     clearKeysFrom(0);
-    bool any = managementDisabled;
+    bool any = managementDisabled || !strcmp(name, "main");
     memset(defaultAvailable, 0, sizeof defaultAvailable);
     for (int i = 0; i < config->count; i++) {
         const Binding *b = &config->binds[i];
@@ -331,7 +329,7 @@ static bool bindMode(const Config *config, const char *name) {
     return any;
 }
 static bool canRetryShortcuts(void) {
-    return !quitting && !sessionLocked && !clip.suspendedKeys && !sw.suspendedKeys && !pm.suspendedKeys &&
+    return !quitting && !sessionLocked && !clip.suspendedKeys && !layoutPicker.suspendedKeys && !pm.suspendedKeys &&
            !taskKeysSuspended && !rulesVisible() && !captureRunning();
 }
 
@@ -365,14 +363,6 @@ void reload(void) {
         return;
     }
     loadStarterRules(next);
-    if (cfg.persistent != next->persistent || memcmp(cfg.names, next->names, cfg.persistent * sizeof cfg.names[0])) {
-        fprintf(stderr, "Workspace list changed; restart Orbit.\n");
-        free(next);
-        return;
-    }
-    for (int i = next->n; i < cfg.n; i++)
-        strlcpy(next->names[i], cfg.names[i], sizeof next->names[i]);
-    next->n = cfg.n;
     bool wasFlatten = cfg.flatten;
     if (bindMode(next, "main"))
         memcpy(&cfg, next, offsetof(Config, binds) + next->count * sizeof next->binds[0]);
@@ -412,11 +402,7 @@ static bool singleResize(const Binding *b) { return b && b->count == 1 && !strnc
 static id actionTitle(const char *cmd) {
     static const struct {
         const char *cmd, *title;
-    } names[] = {{"workspace-back-and-forth", "Last workspace"},
-                 {"workspace --wrap-around prev", "Previous workspace"},
-                 {"workspace --wrap-around next", "Next workspace"},
-                 {"move-workspace-to-monitor --wrap-around next", "Move to next display"},
-                 {"focus last", "Focus last window"},
+    } names[] = {{"focus last", "Focus last window"},
                  {"layout floating tiling", "Float or tile"},
                  {"layout tiles horizontal vertical", "Cycle tiles"},
                  {"layout accordion horizontal vertical", "Cycle accordion"},
@@ -439,11 +425,7 @@ static id actionTitle(const char *cmd) {
             return STR(names[i].title);
     char text[192], axis[64];
     int delta;
-    if (!strncmp(cmd, "workspace ", 10))
-        snprintf(text, sizeof text, "Switch to %s", cmd + 10);
-    else if (!strncmp(cmd, "move-node-to-workspace ", 23))
-        snprintf(text, sizeof text, "To %s", cmd + 23);
-    else if (!strncmp(cmd, "mode ", 5))
+    if (!strncmp(cmd, "mode ", 5))
         snprintf(text, sizeof text, "Enter %s mode", cmd + 5);
     else if (!strncmp(cmd, "resize ", 7) && sscanf(cmd + 7, "%63s %d", axis, &delta) == 2) {
         const char *verb = delta > 0 ? "Grow" : "Shrink";
@@ -464,8 +446,7 @@ static id serviceExitTitle(const Binding *binding) {
         const char *cmd = binding->cmd[i];
         if (!strncmp(cmd, "mode ", 5) || !strcmp(cmd, "reload-config"))
             continue;
-        if (manualPlacement() && strcmp(cmd, "focus last") && strncmp(cmd, "workspace", 9) &&
-            strncmp(cmd, "move-node-to-workspace ", 23))
+        if (manualPlacement() && strcmp(cmd, "focus last"))
             continue;
         if (!strcmp(cmd, "flatten-workspace-tree"))
             return STR("Layout Flattened");
@@ -484,8 +465,6 @@ static bool runBuiltin(const Binding *binding) {
         return false;
     if (binding == &clipboardBinding)
         toggleClipboard();
-    else if (binding == &switcherBinding)
-        toggleSwitcher();
     else if (binding && binding->count == 1 && !strcmp(binding->cmd[0], "window-layout"))
         toggleLayoutPicker();
     else if (binding && binding->count == 1 && !strcmp(binding->cmd[0], "tasks"))
@@ -586,22 +565,10 @@ static OSStatus hotkey(EventHandlerCallRef handler, EventRef event, void *ctx) {
         Binding copy;
         copy.count = binding->count;
         memcpy(copy.cmd, binding->cmd, copy.count * sizeof copy.cmd[0]);
-        // Publish only the final workspace of this binding. Never wait for
-        // another event, and keep layout and focus changes in command order.
-        bool outer = deferIndicator;
-        deferIndicator = copy.count > 1;
-        int before = current;
         bool wasService = inService();
         runBinding(&copy);
         if (wasService != inService() && !hudDisabled)
             queueHUD(wasService ? serviceExitTitle(&copy) : NULL);
-        else if (current != before && !wasService)
-            queueHUD(NULL);
-        if (deferIndicator) {
-            deferIndicator = false;
-            indicator(cfg.names[current]);
-        }
-        deferIndicator = outer;
     }
     return noErr;
 }

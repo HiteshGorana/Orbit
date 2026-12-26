@@ -55,20 +55,20 @@ static void removeWatch(int i) {
 void forget(pid_t pid) {
     // A root promotion can change orientation and layout before the next
     // removal. Keep sequential normalization for nested removals with flattening.
-    uint32_t touched[SPACES] = {0}, sequential[SPACES] = {0};
+    uint32_t touched = 0, sequential = 0;
     if (cfg.flatten)
         for (int j = 0; j < n; j++) {
             Window *w = &wins[j];
             if (w->pid == pid && w->leaf && w->leaf->parent->parent)
-                sequential[w->desktop] |= 1u << w->ws;
+                sequential |= 1u << w->desktop;
         }
     int first = n;
     for (int j = n - 1; j >= 0; j--) {
         Window *w = &wins[j];
         if (w->pid != pid)
             continue;
-        if (w->leaf && !(sequential[w->desktop] & (1u << w->ws))) {
-            touched[w->desktop] |= 1u << w->ws;
+        if (w->leaf && !(sequential & (1u << w->desktop))) {
+            touched |= 1u << w->desktop;
             detach(w->leaf);
             free(w->leaf);
             w->leaf = NULL;
@@ -90,9 +90,8 @@ void forget(pid_t pid) {
     }
     n = dst;
     if (removed)
-        for (int d = 0; d < SPACES; d++)
-            for (uint32_t mask = touched[d]; mask; mask &= mask - 1)
-                normalize(&desktops[d].workspaces[__builtin_ctz(mask)].root, cfg.flatten);
+        for (uint32_t mask = touched; mask; mask &= mask - 1)
+            normalize(&desktops[__builtin_ctz(mask)].root, cfg.flatten);
     for (int i = 0; i < nw; i++)
         if (watches[i].pid == pid) {
             removeWatch(i);

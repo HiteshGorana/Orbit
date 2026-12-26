@@ -49,7 +49,7 @@ static id clipListValue(id self, SEL cmd) {
     return STR(value);
 }
 
-static bool workspaceHighContrast(void);
+static bool orbitHighContrast(void);
 static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
@@ -96,7 +96,7 @@ static void clipListDraw(id self, SEL cmd, CGRect dirty) {
     if (clip.filteredCount > ClipVisibleRows)
         bounds.size.width -= rect(clip.scroller, "frame").size.width;
     time_t now = time(NULL);
-    id focusBg = orbitPanelBlue(workspaceHighContrast() ? .32 : .18);
+    id focusBg = orbitPanelBlue(orbitHighContrast() ? .32 : .18);
     id markedBg = clip.marked ? orbitPanelBlue(.065) : NULL;
     id hoverBg = uiInkColor(0.045);
     id thumbBorder = uiInkColor(0.10);

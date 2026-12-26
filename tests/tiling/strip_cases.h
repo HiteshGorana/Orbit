@@ -2,9 +2,6 @@
 static bool allowTestMotion(void) { return true; }
 static bool reduceTestMotion(void) { return false; }
 static void stripTests(void) {
-    cfg.n = cfg.persistent = 2;
-    strcpy(cfg.names[0], "1");
-    strcpy(cfg.names[1], "2");
     cfg.x = 8;
     addWindow();
     addWindow();
@@ -63,11 +60,11 @@ static void stripTests(void) {
     command("focus right");
     assert(!strip.began && selected() == 1);
     scrollMotion = NULL;
-    double saved = spaces[0].offset;
-    switchTo(1);
+    double saved = desktops[0].offset;
+    selectDesktop(1);
     assert(!scrollMode());
-    switchTo(0);
-    assert(selected() == 1 && spaces[0].offset == saved);
+    selectDesktop(0);
+    assert(selected() == 1 && desktops[0].offset == saved);
     screenCount = 2;
     layout();
     assert(!scrollMode());
@@ -88,12 +85,12 @@ static void stripTests(void) {
     scrollSelect(wins[2].token, wins[1].token);
     command("scroll width 100");
     assert(wins[2].stripWidth == 1000);
-    double offset = spaces[0].offset;
+    double offset = desktops[0].offset;
     for (int k = 0; k < 100; k++)
         scrollPan(-1);
     assert(strip.pending && strip.delta == -100);
     stripTick();
-    assert(spaces[0].offset == offset - 100 && !strip.delta);
+    assert(desktops[0].offset == offset - 100 && !strip.delta);
     command("scroll width 75");
     assert(wins[2].stripWidth == 750);
     wins[2].minimum.width = 550;
@@ -107,9 +104,9 @@ static void stripTests(void) {
     assert(CGRectEqualToRect(wins[0].last, original));
     while (n)
         drop(n - 1);
-    memset(spaces, 0, sizeof spaces);
+    memset(desktops, 0, sizeof desktops);
+    activeDesktop = 0;
     memset(&cfg, 0, sizeof cfg);
-    previous = -1;
 }
 
 static void stripScale(void) {
@@ -117,7 +114,6 @@ static void stripScale(void) {
     const char *modes[] = {"scroll off", "scroll smart", "scroll center"};
     const char *widths[] = {"scroll width 33", "scroll width 50", "scroll width 60", "scroll width 75",
                             "scroll width 100"};
-    cfg.n = cfg.persistent = 2;
     cfg.x = 6;
     for (int c = 0; c < 6; c++) {
         int count = counts[c];
@@ -154,9 +150,10 @@ static void stripScale(void) {
             }
         }
         command("scroll off");
-        assert(checkTree(&spaces[current].root, current) == count);
+        assert(checkTree(&desktops[activeDesktop].root, activeDesktop) == count);
         while (n)
             drop(n - 1);
-        memset(spaces, 0, sizeof spaces);
+        memset(desktops, 0, sizeof desktops);
+        activeDesktop = 0;
     }
 }

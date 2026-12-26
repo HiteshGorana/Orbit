@@ -1298,7 +1298,7 @@ static CGRect pmFolderBadge(const char *name, double width, double mid) {
 static double pmTriggerBadge(const char *key, double x, double mid, bool off) {
     id attrs = off ? pm.triggerOffAttrs : pm.triggerAttrs;
     double w = fmin(155, ceil(ONE(CGSize, STR(key), "sizeWithAttributes:", id, attrs).width) + 14);
-    orbitWorkspaceBadge(CGRectMake(x, mid - 10, w, 20), off ? uiInkColor(.06) : orbitPanelBlue(.16), key, attrs);
+    orbitBadge(CGRectMake(x, mid - 10, w, 20), off ? uiInkColor(.06) : orbitPanelBlue(.16), key, attrs);
     return w;
 }
 
@@ -1421,7 +1421,7 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
         const char *fname = promptsFolderName(&pm.store, it->folderId);
         if (fname[0]) {
             CGRect badge = pmFolderBadge(fname, drawW, midY);
-            orbitWorkspaceBadge(badge, uiInkColor(.10), fname, pm.folderAttrs);
+            orbitBadge(badge, uiInkColor(.10), fname, pm.folderAttrs);
             rightEdge = badge.origin.x - 8;
         } else if (!pm.snippets && it->trigger.keys[0]) {
             char badge[144];
@@ -1439,8 +1439,7 @@ static void pmListDraw(id self, SEL cmd, CGRect dirty) {
                              "self");
             }
             double w = fmin(128, ceil(ONE(CGSize, STR(badge), "sizeWithAttributes:", id, bAttrs).width) + 12);
-            orbitWorkspaceBadge(CGRectMake(rightEdge - w, midY - 10, w, 20), uiInkColor(off ? 0.08 : 0.10), badge,
-                                bAttrs);
+            orbitBadge(CGRectMake(rightEdge - w, midY - 10, w, 20), uiInkColor(off ? 0.08 : 0.10), badge, bAttrs);
             rightEdge -= w + 8;
         }
         // Pinned star or recently-used clock sits flush against folder (or right edge when unfiled)
@@ -4150,7 +4149,7 @@ static void pmOpenInternal(bool keepContext) {
     if (quitting || sessionLocked || captureRunning())
         return;
     taskClose();
-    switcherClosePanel(false);
+    closeLayoutPicker(false);
     clipClosePanel(false);
     closeRules();
     pmEnsureLoaded();

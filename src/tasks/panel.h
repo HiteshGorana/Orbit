@@ -1302,7 +1302,7 @@ static void taskOpen(id self, SEL action, id sender) {
         taskClose();
         return;
     }
-    switcherClosePanel(false);
+    closeLayoutPicker(false);
     clipClosePanel(false);
     pmClosePanel(false);
     if (boundMode[0]) {

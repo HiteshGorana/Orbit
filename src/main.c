@@ -32,7 +32,7 @@ static bool recordingLayoutKey(void);
 static void snappingPermissionError(void);
 static void toggleManagement(id, SEL, id);
 static char boundMode[32];
-static bool pending, quitting, deferIndicator, sessionLocked;
+static bool pending, quitting, sessionLocked;
 
 static void stop(void);
 static void trimMemory(void) { malloc_zone_pressure_relief(NULL, 0); }
@@ -42,7 +42,7 @@ static void quitNotice(id self, SEL action, id note);
 static id listenNotification(id center, const char *name, void (^cb)(id));
 
 #include "scratchpad/scratchpad.h"
-#include "app/workspace_panels.h"
+#include "app/hud.h"
 
 void schedule(void) {
     if (managementDisabled || pending || quitting || sessionLocked)
@@ -75,7 +75,7 @@ int screens(CGRect *out) {
 static bool utilityBinding(const Binding *binding);
 static void taskClose(void);
 static bool taskVoiceInsert(id value);
-static void switcherClosePanel(bool restoreApp);
+static void closeLayoutPicker(bool restoreApp);
 static void pmClosePanel(bool restoreApp);
 static void closeRules(void);
 static bool rulesVisible(void);
@@ -83,13 +83,10 @@ static void snippetOpen(const char *content);
 static void promptOpenNewWithContent(const char *initialTitle, const char *initialContent);
 #include "clipboard.h"
 #include "voice/voice.h"
-#include "app/workspace_transition.h"
-#include "app/workspace_switcher.h"
+#include "app/orbit_panel.h"
+#include "app/layout_picker.h"
 #include "prompts.h"
-static void refreshScratchpadBadge(void) {
-    indicatorTitle[0] = 0;
-    indicator(cfg.names[current]);
-}
+static void refreshScratchpadBadge(void) { setTimerTitle(GET(item, "button")); }
 
 static void scratchpadAction(id self, SEL action, id sender) {
     (void)self;
@@ -122,6 +119,7 @@ static void loadStarterRules(Config *config) {
     if (load(source, saved)) {
         memcpy(config->rules, saved->rules, sizeof saved->rules);
         config->ruleCount = saved->ruleCount;
+        config->skippedRuleCount = saved->skippedRuleCount;
     }
     free(saved);
 }
@@ -162,7 +160,7 @@ static void captureAction(id self, SEL action, id sender) {
     closeThrowSettings();
     finishThrow(false);
     taskClose();
-    switcherClosePanel(false);
+    closeLayoutPicker(false);
     clipClosePanel(false);
     pmClosePanel(false);
     closeRules();

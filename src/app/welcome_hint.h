@@ -16,7 +16,8 @@ static void showMenuHint(void) {
     id controller = GET(CLS("NSViewController"), "new");
     id view = ONE(id, GET(CLS("NSView"), "alloc"), "initWithFrame:", CGRect, CGRectMake(0, 0, 300, 86));
     panelLabel(view, STR(ORBIT_NAME " is running"), CGRectMake(18, 50, 270, 22), uiInkColor(1), 16);
-    const char *hint = switcherKey ? "Press Option + Space to see workspaces." : "Click here for Workspace Switcher.";
+    const char *hint =
+        layoutKey ? "Press Control + Option + Space for Window Layout." : "Click here to open " ORBIT_NAME ".";
     panelLabel(view, STR(hint), CGRectMake(18, 22, 270, 20), uiInkColor(.8), 13);
     ONE(void, controller, "setView:", id, view);
     ONE(void, popover, "setContentViewController:", id, controller);

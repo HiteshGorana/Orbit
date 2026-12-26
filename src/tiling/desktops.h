@@ -12,25 +12,25 @@ static CFArrayRef (*managedDisplays)(int);
 static int vacantDesktop(void) {
     if (!managedDisplays)
         return -1;
-    CFArrayRef displays = managedDisplays(connection);
-    if (!displays)
+    CFArrayRef list = managedDisplays(connection);
+    if (!list)
         return -1;
     bool busy[SPACES] = {0};
     busy[activeDesktop] = true;
     for (int i = 0; i < n; i++)
         busy[wins[i].desktop] = true;
     int slot = -1;
-    if (CFGetTypeID(displays) != CFArrayGetTypeID() || !CFArrayGetCount(displays))
+    if (CFGetTypeID(list) != CFArrayGetTypeID() || !CFArrayGetCount(list))
         goto done;
-    for (CFIndex i = 0; i < CFArrayGetCount(displays); i++) {
-        CFDictionaryRef display = CFArrayGetValueAtIndex(displays, i);
+    for (CFIndex i = 0; i < CFArrayGetCount(list); i++) {
+        CFDictionaryRef display = CFArrayGetValueAtIndex(list, i);
         if (CFGetTypeID(display) != CFDictionaryGetTypeID())
             goto done;
-        CFArrayRef list = CFDictionaryGetValue(display, CFSTR("Spaces"));
-        if (!list || CFGetTypeID(list) != CFArrayGetTypeID() || !CFArrayGetCount(list))
+        CFArrayRef spaces = CFDictionaryGetValue(display, CFSTR("Spaces"));
+        if (!spaces || CFGetTypeID(spaces) != CFArrayGetTypeID() || !CFArrayGetCount(spaces))
             goto done;
-        for (CFIndex j = 0; j < CFArrayGetCount(list); j++) {
-            CFDictionaryRef entry = CFArrayGetValueAtIndex(list, j);
+        for (CFIndex j = 0; j < CFArrayGetCount(spaces); j++) {
+            CFDictionaryRef entry = CFArrayGetValueAtIndex(spaces, j);
             if (CFGetTypeID(entry) != CFDictionaryGetTypeID())
                 goto done;
             CFNumberRef value = CFDictionaryGetValue(entry, CFSTR("ManagedSpaceID"));
@@ -49,7 +49,7 @@ static int vacantDesktop(void) {
             break;
         }
 done:
-    CFRelease(displays);
+    CFRelease(list);
     return slot;
 }
 static int desktopSlot(uint64_t id) {
@@ -62,7 +62,7 @@ static int desktopSlot(uint64_t id) {
     if (i == SPACES)
         i = vacantDesktop();
     if (i >= 0)
-        desktops[i] = (Desktop){.id = id, .back = -1};
+        desktops[i] = (Desktop){.id = id};
     return i;
 }
 static int ownerDesktop(CGWindowID id, int fallback) {
@@ -98,11 +98,7 @@ static void selectDesktop(int slot) {
     if (slot == activeDesktop)
         return;
     cancelTileDrag();
-    desktops[activeDesktop].active = current;
-    desktops[activeDesktop].back = previous;
     activeDesktop = slot;
-    current = desktops[slot].active;
-    previous = desktops[slot].back;
     cursor = editCount = 0;
     endResize();
 }
@@ -111,9 +107,8 @@ static void transferDesktop(Window *w, int slot) {
         return;
     unlinkWindow(w);
     w->manualFrame = CGRectZero;
-    w->masterRank = 0;
+    w->masterRank = w->rank = 0;
     w->desktop = slot;
-    w->ws = slot == activeDesktop ? current : desktops[slot].active;
     cursor = editCount = 0;
     endResize();
 }

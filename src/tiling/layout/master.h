@@ -1,21 +1,23 @@
 #pragma once
 
-static bool masterMode(void) { return displayCount == 1 && !tilingPaused && spaces[current].stripMode == LayoutMaster; }
-int masterOrientation(int ws) { return spaces[ws].orientation; }
+static bool masterMode(void) {
+    return displayCount == 1 && !tilingPaused && currentDesktop()->stripMode == LayoutMaster;
+}
+int masterOrientation(void) { return currentDesktop()->orientation; }
 
-void setMasterLayout(int ws, int orientation) {
-    if (ws < 0 || ws >= cfg.n || orientation < 0 || orientation >= MasterCount || displayCount != 1 || tilingPaused)
+void setMasterLayout(int orientation) {
+    if (orientation < 0 || orientation >= MasterCount || displayCount != 1 || tilingPaused)
         return;
-    spaces[ws].orientation = orientation;
-    setWorkspaceLayout(ws, LayoutMaster);
+    currentDesktop()->orientation = orientation;
+    setDesktopLayout(LayoutMaster);
 }
 
-static double masterFraction(const Workspace *s) {
-    if (s->masterRatios[s->orientation])
-        return s->masterRatios[s->orientation];
-    if (s->orientation == MasterCentered)
+static double masterFraction(const Desktop *d) {
+    if (d->masterRatios[d->orientation])
+        return d->masterRatios[d->orientation];
+    if (d->orientation == MasterCentered)
         return .5;
-    return s->orientation == MasterTop || s->orientation == MasterBottom ? .6 : .65;
+    return d->orientation == MasterTop || d->orientation == MasterBottom ? .6 : .65;
 }
 static void masterSwap(Window *a, Window *b) {
     int rank = a->masterRank;
@@ -31,7 +33,7 @@ static int masterOrder(Window **list, int focused) {
     int highest = 0, arrivals = 0;
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
-        if (w->desktop != activeDesktop || w->ws != current)
+        if (w->desktop != activeDesktop)
             continue;
         int rank = w->masterRank;
         if (rank > 0 && rank <= WINDOWS && !ranked[rank - 1]) {
@@ -73,23 +75,23 @@ static void masterLayout(CGRect area, int focused, TileVisitor visit) {
     Node tiles[WINDOWS];
     for (int j = 0; j < count; j++)
         tiles[j] = (Node){.index = (int)(list[j] - wins), .minimum = list[j]->minimum, .visible = true, .weight = 1};
-    Workspace *s = &spaces[current];
-    layoutMasterTiles(tiles, count, s->orientation, masterFraction(s), area, &cfg, visit);
+    Desktop *d = currentDesktop();
+    layoutMasterTiles(tiles, count, d->orientation, masterFraction(d), area, &cfg, visit);
 }
 static void masterResize(const char *cmd) {
-    Workspace *s = &spaces[current];
-    bool vertical = s->orientation == MasterTop || s->orientation == MasterBottom;
+    Desktop *d = currentDesktop();
+    bool vertical = d->orientation == MasterTop || d->orientation == MasterBottom;
     double span =
         vertical ? displays[0].size.height - cfg.top - cfg.bottom - cfg.y
-                 : displays[0].size.width - cfg.left - cfg.right - cfg.x * (s->orientation == MasterCentered ? 2 : 1);
+                 : displays[0].size.width - cfg.left - cfg.right - cfg.x * (d->orientation == MasterCentered ? 2 : 1);
     if (span > 0)
-        s->masterRatios[s->orientation] = fmax(.1, fmin(.9, masterFraction(s) + atoi(strrchr(cmd, ' ') + 1) / span));
+        d->masterRatios[d->orientation] = fmax(.1, fmin(.9, masterFraction(d) + atoi(strrchr(cmd, ' ') + 1) / span));
 }
 static bool masterCommand(const char *cmd) {
     if (!strncmp(cmd, "master ", 7)) {
         if (masterMode()) {
             if (!strcmp(cmd, "master rotate"))
-                setMasterLayout(current, (masterOrientation(current) + 1) % MasterCount);
+                setMasterLayout((masterOrientation() + 1) % MasterCount);
             else {
                 Window *list[WINDOWS];
                 int i = selected();
@@ -108,7 +110,7 @@ static bool masterCommand(const char *cmd) {
         !strncmp(cmd, "move ", 5) || !strcmp(cmd, "flatten-workspace-tree") || !strcmp(cmd, "balance-sizes"))
         return true;
     if (!strncmp(cmd, "layout ", 7) && strncmp(cmd, "layout floating", 15) && strcmp(cmd, "layout tiling"))
-        spaces[current].stripMode = LayoutTiling;
+        currentDesktop()->stripMode = LayoutTiling;
     if (strncmp(cmd, "focus ", 6) || !strcmp(cmd, "focus last"))
         return false;
     int from = selected(), best = -1;
@@ -120,7 +122,7 @@ static bool masterCommand(const char *cmd) {
     double distance = INFINITY;
     for (int j = 0; j < n; j++) {
         Window *w = &wins[j];
-        if (w->desktop != activeDesktop || w->ws != current || w->floating || w->minimized || w->hidden)
+        if (w->desktop != activeDesktop || w->floating || w->minimized || w->hidden)
             continue;
         double dx = CGRectGetMidX(w->last) - CGRectGetMidX(origin), dy = CGRectGetMidY(w->last) - CGRectGetMidY(origin);
         double along = sign * (vertical ? dy : dx), across = fabs(vertical ? dx : dy);

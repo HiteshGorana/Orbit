@@ -49,7 +49,7 @@ Node *wrap(Node *child, bool vertical) {
     return p;
 }
 static void promoteRoot(Node *p, bool flattenContainers) {
-    // Keep the workspace root stable while promoting its only group.
+    // Keep the root container stable while promoting its only group.
     while (!p->parent && flattenContainers && p->first && p->first == p->last && p->first->index < 0 &&
            !p->first->pending) {
         Node *child = p->first;

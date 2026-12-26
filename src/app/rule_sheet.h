@@ -103,8 +103,8 @@ static void showPickedApp(id bundle) {
     ONE(void, rulesUI.name, "setStringValue:", id, ruleAppName(bundle));
     MSG(void, rulesUI.name, "sizeToFit");
     double width = fmin(360., ceil(rect(rulesUI.name, "frame").size.width) + 4);
-    ONE(void, rulesUI.name, "setFrame:", CGRect, CGRectMake(58, 175, width, 20));
-    ONE(void, rulesUI.bundle, "setFrame:", CGRect, CGRectMake(66 + width, 175, 510 - width, 20));
+    ONE(void, rulesUI.name, "setFrame:", CGRect, CGRectMake(58, 129, width, 20));
+    ONE(void, rulesUI.bundle, "setFrame:", CGRect, CGRectMake(66 + width, 129, 510 - width, 20));
 }
 
 static void styleRuleChip(id button, bool active) {
@@ -113,41 +113,9 @@ static void styleRuleChip(id button, bool active) {
 }
 
 static void ruleChips(void) {
-    id ws = GET(rulesUI.workspace, "stringValue");
-    bool isAny = !MSG(unsigned long, ws, "length");
-    ONE(void, rulesUI.anyWs, "setHidden:", BOOL, rulesUI.custom);
-    styleRuleChip(rulesUI.anyWs, isAny);
-    if (isAny) {
-        ONE(void, GET(rulesUI.anyWs, "layer"), "setBackgroundColor:", CGColorRef,
-            MSG(CGColorRef, GET(CLS("NSColor"), "systemBlueColor"), "CGColor"));
-        ONE(void, rulesUI.anyWs, "setContentTintColor:", id, GET(CLS("NSColor"), "whiteColor"));
-    }
-    for (int i = 0; i < 9; i++) {
-        id chip = rulesUI.chips[i];
-        ONE(void, chip, "setHidden:", BOOL, rulesUI.custom);
-        bool active = ONE(BOOL, GET(chip, "title"), "isEqual:", id, ws);
-        styleRuleChip(chip, active);
-        if (active) {
-            ONE(void, GET(chip, "layer"), "setBackgroundColor:", CGColorRef,
-                MSG(CGColorRef, GET(CLS("NSColor"), "systemBlueColor"), "CGColor"));
-            ONE(void, chip, "setContentTintColor:", id, GET(CLS("NSColor"), "whiteColor"));
-        }
-    }
-    ONE(void, rulesUI.workspace, "setHidden:", BOOL, !rulesUI.custom);
-    styleRuleChip(rulesUI.plus, rulesUI.custom);
-    ONE(void, rulesUI.plus, "setTitle:", id, STR(rulesUI.custom ? "1–9" : "Name…"));
-    for (int i = 0; i < 3; i++)
+    for (int i = 0; i < 2; i++)
         styleRuleChip(rulesUI.layout[i], i == rulesUI.layoutIndex);
     updateRuleSave();
-}
-
-static void chooseWorkspace(int digit) {
-    id name = GET(rulesUI.chips[digit - 1], "title");
-    if (ONE(BOOL, name, "isEqual:", id, GET(rulesUI.workspace, "stringValue")))
-        name = STR("");
-    ONE(void, rulesUI.workspace, "setStringValue:", id, name);
-    rulesUI.custom = false;
-    ruleChips();
 }
 
 static void showRuleTitle(void) {
@@ -167,7 +135,7 @@ static bool ruleConflictsWithExisting(const WindowRule *r, int skipIndex) {
         if (i == skipIndex || cfg.rules[i].disabled)
             continue;
         const WindowRule *o = &cfg.rules[i];
-        if (!strcmp(o->app, r->app) && !strcmp(o->workspace, r->workspace) && !strcasecmp(o->title, r->title))
+        if (!strcmp(o->app, r->app) && !strcasecmp(o->title, r->title))
             return true;
     }
     return false;
@@ -179,16 +147,7 @@ static const char *readRuleDraft(WindowRule *r) {
         return "Select an app from the list or click Browse.";
     if (strlcpy(r->app, MSG(const char *, bundle, "UTF8String"), sizeof r->app) >= sizeof r->app)
         return "The app identifier is too long.";
-    id ws = GET(rulesUI.workspace, "stringValue");
-    ws = ONE(id, ws, "stringByTrimmingCharactersInSet:", id,
-             GET(CLS("NSCharacterSet"), "whitespaceAndNewlineCharacterSet"));
-    if (strlcpy(r->workspace, MSG(const char *, ws, "UTF8String"), sizeof r->workspace) >= sizeof r->workspace ||
-        *r->workspace == '-' || strpbrk(r->workspace, " \t\r\n"))
-        return "Use a short name without spaces or an initial dash.";
-    long layout = rulesUI.layoutIndex;
-    strlcpy(r->layout, layout == 1 ? "tiling" : layout == 2 ? "floating" : "", sizeof r->layout);
-    if (!*r->workspace && !*r->layout)
-        return "Choose a workspace or select Tiling or Floating.";
+    strlcpy(r->layout, rulesUI.layoutIndex == 1 ? "floating" : "tiling", sizeof r->layout);
     if (!MSG(long, rulesUI.advanced, "state")) {
         r->title[0] = 0;
     } else {
@@ -199,7 +158,7 @@ static const char *readRuleDraft(WindowRule *r) {
             return "Enter title text or switch back to Any title.";
     }
     if (ruleConflictsWithExisting(r, rulesUI.editing))
-        return "A rule already exists for this app, workspace, and title.";
+        return "A rule already exists for this app and title.";
     return NULL;
 }
 
@@ -257,12 +216,7 @@ static void editRule(int index, WindowRule draft, const char *suggestion) {
     rulesUI.originalCount = cfg.ruleCount;
     memcpy(rulesUI.original, cfg.rules, sizeof cfg.rules);
     showPickedApp(STR(draft.app));
-    MSG(void, rulesUI.workspace, "removeAllItems");
-    for (int i = 0; i < cfg.n; i++)
-        ONE(void, rulesUI.workspace, "addItemWithObjectValue:", id, STR(cfg.names[i]));
-    ONE(void, rulesUI.workspace, "setStringValue:", id, STR(draft.workspace));
-    rulesUI.custom = *draft.workspace && (strlen(draft.workspace) != 1 || !strchr("123456789", *draft.workspace));
-    rulesUI.layoutIndex = !*draft.layout ? 0 : *draft.layout == 'f' ? 2 : 1;
+    rulesUI.layoutIndex = *draft.layout == 'f' ? 1 : 0;
     ONE(void, rulesUI.title, "setStringValue:", id, STR(*draft.title ? draft.title : suggestion));
     ONE(void, rulesUI.advanced, "setState:", long, *draft.title != 0);
     showRuleTitle();
@@ -294,9 +248,7 @@ static void pickRulePath(long row) {
         showPickedApp(bundle);
         showRulePage(RulesEditor);
     } else {
-        WindowRule draft = {0};
-        if (current >= 0 && current < cfg.n)
-            strlcpy(draft.workspace, cfg.names[current], sizeof draft.workspace);
+        WindowRule draft = {.layout = "floating"};
         if (strlcpy(draft.app, MSG(const char *, bundle, "UTF8String"), sizeof draft.app) >= sizeof draft.app) {
             ruleHint("The app identifier is too long.");
             return;
@@ -322,47 +274,29 @@ static id ruleChip(CGRect frame, const char *label, int tag) {
 static void makeRuleEditor(void) {
     id v = rulesUI.editor;
     // Subtle hairline below app row
-    uiDivider(v, CGRectMake(16, 158, RulesW - 32, 1));
-    rulesUI.icon = ruleView("NSImageView", v, CGRectMake(20, 170, 30, 30));
+    uiDivider(v, CGRectMake(16, 112, RulesW - 32, 1));
+    rulesUI.icon = ruleView("NSImageView", v, CGRectMake(20, 124, 30, 30));
     ONE(void, rulesUI.icon, "setImageScaling:", long, 3);
     rulesUI.name = panelLabel(v, STR(""), CGRectZero, uiInkColor(.94), 14.);
     ONE(void, rulesUI.name, "setFont:", id,
         ((id (*)(id, SEL, double, double))objc_msgSend)((id)CLS("NSFont"), sel_registerName("systemFontOfSize:weight:"),
                                                         14., .15));
     rulesUI.bundle = panelLabel(v, STR(""), CGRectZero, uiInkColor(.46), 11.5);
-    id appRow = ruleButton(v, CGRectMake(16, 162, RulesW - 60, 44), "", "replaceRuleApp:");
+    id appRow = ruleButton(v, CGRectMake(16, 116, RulesW - 60, 44), "", "replaceRuleApp:");
     ONE(void, appRow, "setAccessibilityLabel:", id, STR("Change application"));
     rulesUI.replace =
-        ruleSymbol(v, CGRectMake(RulesW - 44, 171, 28, 28), "chevron.down", "Change application", "replaceRuleApp:");
+        ruleSymbol(v, CGRectMake(RulesW - 44, 125, 28, 28), "chevron.down", "Change application", "replaceRuleApp:");
 
-    // Workspace row: Any + 1–9 badges + Name… toggle for named/custom workspaces
-    panelLabel(v, STR("Workspace"), CGRectMake(20, 121, 114, 20), uiInkColor(.86), 13.);
     double chipStart = 144;
-    rulesUI.anyWs = ruleChip(CGRectMake(chipStart, 118, 42, 26), "Any", 0);
-    ONE(void, rulesUI.anyWs, "setToolTip:", id, STR("Apply behavior on any workspace"));
-    for (int i = 0; i < 9; i++) {
-        char label[2] = {(char)('1' + i), 0};
-        rulesUI.chips[i] = ruleChip(CGRectMake(chipStart + 48 + 38 * i, 118, 32, 26), label, i + 1);
-    }
-    rulesUI.plus = ruleChip(CGRectMake(chipStart + 48 + 38 * 9, 118, 62, 26), "Name…", 10);
-    ONE(void, rulesUI.plus, "setToolTip:", id, STR("Switch between numbered badges and a named workspace"));
-    ONE(void, rulesUI.plus, "setAccessibilityLabel:", id, STR("Named workspace"));
-    rulesUI.workspace = ruleView("NSComboBox", v, CGRectMake(chipStart, 118, 384, 26));
-    ONE(void, rulesUI.workspace, "setPlaceholderString:", id, STR("Any Workspace"));
-    ONE(void, rulesUI.workspace, "setAccessibilityLabel:", id, STR("Workspace name"));
-
-    // Window behavior row (independent from workspace layout mode)
     panelLabel(v, STR("Window Behavior"), CGRectMake(20, 74, 118, 20), uiInkColor(.86), 13.);
-    const char *labels[] = {"Default", "Tiling", "Floating"};
-    const char *icons[] = {"rectangle", "rectangle.split.2x1", "macwindow.on.rectangle"};
-    for (int i = 0; i < 3; i++) {
+    const char *labels[] = {"Tiling", "Floating"};
+    const char *icons[] = {"rectangle.split.2x1", "macwindow.on.rectangle"};
+    for (int i = 0; i < 2; i++) {
         id b = rulesUI.layout[i] = ruleChip(CGRectMake(chipStart + 154 * i, 70, 146, 28), labels[i], 11 + i);
         ONE(void, b, "setImage:", id, clipSymbol(icons[i], labels[i], 12., 0.));
         ONE(void, b, "setImagePosition:", long, 2);
         ONE(void, b, "setImageHugsTitle:", BOOL, YES);
     }
-    ONE(void, rulesUI.layout[0], "setToolTip:", id,
-        STR("Keep Orbit’s normal layout for this app. Only the workspace changes."));
 
     // Window title row: defaults to Any title; reveals inline [Contains] + field on demand
     rulesUI.advanced = ruleButton(v, CGRectMake(20, 24, 108, 28), "Window title", "titleRule:");
@@ -371,8 +305,8 @@ static void makeRuleEditor(void) {
     ONE(void, rulesUI.advanced, "setAlignment:", long, 0);
     ONE(void, rulesUI.advanced, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 13.));
     ONE(void, rulesUI.advanced, "setContentTintColor:", id, uiInkColor(.86));
-    rulesUI.disclosure =
-        ruleSymbol(v, CGRectMake(RulesW - 44, 24, 28, 28), "chevron.down", "Toggle window title filter", "discloseRule:");
+    rulesUI.disclosure = ruleSymbol(v, CGRectMake(RulesW - 44, 24, 28, 28), "chevron.down",
+                                    "Toggle window title filter", "discloseRule:");
     rulesUI.any = panelLabel(v, STR("Any title"), CGRectMake(RulesW - 114, 28, 66, 20), uiInkColor(.56), 12.);
     ONE(void, rulesUI.any, "setAlignment:", long, 2);
     rulesUI.titleMode = ruleButton(v, CGRectMake(chipStart, 25, 96, 26), "Contains ▾", "titleRule:");
@@ -401,7 +335,6 @@ static void makeRuleEditor(void) {
     ONE(void, GET(rulesUI.title, "cell"), "setScrollable:", BOOL, YES);
     ONE(void, rulesUI.title, "setFont:", id, ONE(id, CLS("NSFont"), "systemFontOfSize:", double, 12.5));
     ONE(void, rulesUI.title, "setDelegate:", id, rulesTarget());
-    ONE(void, rulesUI.workspace, "setDelegate:", id, rulesTarget());
     ONE(void, rulesUI.title, "setPlaceholderString:", id, STR("Title contains…"));
     ONE(void, rulesUI.title, "setAccessibilityLabel:", id, STR("Window title contains"));
 

@@ -8,16 +8,15 @@ Choose one mode in **Settings → Window Management**. Orbit remembers your choi
 
 | Mode | What stays active |
 | --- | --- |
-| Automatic Tiling | Workspaces, automatic layouts, application rules and tile gestures |
+| Automatic Tiling | Native desktop automatic layouts, application rules and tile gestures |
 | Window Snapping | [Positioning shortcuts](#manual-tiling), [Snap Areas](#snap-areas), [Window Throw](#window-throw), [Window Stash](#window-stash) and [Saved Layouts](#saved-layouts) |
 | Off | Only the independent utilities |
 
 Automatic Tiling is the default. If both old options were enabled, Orbit keeps automatic
-workspaces. Snapping-only and fully disabled installations retain their previous behavior.
+tiling. Snapping-only and fully disabled installations retain their previous behavior.
 
-Turning off automatic management restores parked windows, releases workspace shortcuts,
-switches the menu bar item to the standalone Orbit icon and hides the workspace number,
-layout controls, rules and HUD. Orbit uses an available display
+Turning off automatic management restores managed windows, releases tiling shortcuts
+and hides layout controls, rules and the Mode HUD. Orbit uses an available display
 if the original is disconnected. If it cannot confirm that windows are accessible, Orbit
 keeps automatic management on and reports the problem.
 
@@ -128,15 +127,14 @@ back to the main display. Applications can enforce their own minimum sizes.
 
 ## Window Layout
 
-Choose **Window Layout…** in the Orbit menu or press **⌃ ⌥ Space** for the active workspace.
-In Workspace Switcher, press **⌘ S** for the highlighted result, even when filtering by app.
+Choose **Window Layout…** in the Orbit menu or press **⌃ ⌥ Space** for the active desktop.
 Browse with Left, Right, Tab or Shift-Tab. Blue marks the saved layout. An underline
 marks a different keyboard choice. Return or a click applies the choice.
-Escape cancels. Both return to the Switcher when opened there. Clicking outside dismisses the panel.
+Escape cancels. Clicking outside dismisses the panel.
 
-**Manual** lets apps place windows freely on this workspace. Move, overlap and resize windows
+**Manual** lets apps place windows freely on this desktop. Move, overlap and resize windows
 as needed. Orbit remembers the layout choice across restarts.
-**Tiling** restores the workspace’s tiling tree. Layout changes require one display and automatic
+**Tiling** restores the desktop’s tiling tree. Layout changes require one display and automatic
 tiling. Pausing tiling or connecting another display suspends Master and Scroll and keeps the saved preference.
 
 To change the default shortcut, add `ctrl-alt-w = 'window-layout'` under `[mode.main.binding]`.
@@ -159,7 +157,7 @@ Use **⌥ ⇧ R** to rotate and **⌥ ⇧ M** to promote the focused tile. In ma
 also work with older configurations. Orbit skips each default if its key or action is already bound.
 The hint shows successfully registered single-action bindings.
 **⌥ H/J/K/L** moves focus left, down, up or right. **⌥ −/=** shrinks or grows the primary area.
-Each workspace remembers a separate split for every orientation. Rotating back restores your
+Each desktop remembers a separate split for every orientation. Rotating back restores your
 last adjustment. Switching layouts preserves the selected orientation and window order. Orbit restores matching windows after
 a clean restart. Master changes do not enter the tiling tree’s undo history.
 
@@ -185,7 +183,7 @@ Dim icons represent windows outside the display.
 For custom shortcuts, add unused keys to your existing `[mode.main.binding]` table. For example,
 `alt-ctrl-w = "scroll width 60"` sets the focused window to 60% of the available width.
 See [supported commands](../COMPATIBILITY.md#window-management) for all presets.
-Orbit saves the mode, position, focus, widths and order with the workspace session on clean exit.
+Orbit saves the mode, position, focus, widths and order with the desktop session on clean exit.
 Restoration uses matching windows from the same running applications.
 
 ## Keyboard shortcuts
@@ -194,26 +192,21 @@ In TOML, `alt` means **Option (⌥)**. The Option shortcuts below come from the 
 
 | Shortcut | Action |
 | --- | --- |
-| ⌥ + backtick | Return to the last focused window on this workspace |
+| ⌥ + backtick | Return to the last focused window on this desktop |
 | ⌥ Z | Undo the last layout change |
 | ⌥ ⇧ Z | Redo the last undone change |
 | ⇧ ⌘ X | Capture and annotate a screenshot |
-| ⌥ 1–9 | Switch to the numbered workspace |
-| ⌃ ⌥ 1–9 | Send the focused window there and stay on the current workspace |
 | ⌥ S | Prepare a split perpendicular to the current group for the next window |
 | ⌥ ⇧ S | Swap with the next window in depth-first order, wrapping at the end |
-| ⌥ D | Switch to the `dev` workspace, creating it if needed |
-| ⌥ ⇧ D | Send the focused window to `dev` |
 | ⌥ ⇧ ; then Esc | Enter service mode, reload the config, and return to main mode |
 
 When a resize binding exits service mode, the HUD shows the direction and amount, such as **Grow width by 50**. A smart resize omits the axis.
 
 ## Try a nested layout
 
-1. Start with two tiled windows side by side on workspace 1.
+1. Start with two tiled windows side by side on your desktop.
 2. Focus the right window, press **⌥ S**, then open a third window. The two right windows should stack vertically while the left window keeps its full height.
-3. Press **⌥ ⇧ S** to swap windows. Press **⌥ ⇧ D** to send the focused window to `dev`.
-4. Press **⌥ D** to follow it. The menu bar should show `D`. Press **⌥ 1** to return.
+3. Press **⌥ ⇧ S** to swap windows or **⌥ Z** to undo.
 
 ## Drag tiles
 
@@ -228,7 +221,7 @@ The preview depends on the app reporting movement during the drag. Floating wind
 
 ## Focus and border
 
-Press **⌥ + backtick** twice to go back and forth between the two most recently focused windows. Orbit skips minimized windows and stays on the current workspace and macOS desktop. This also works while tiling is paused. To remap it, add a binding such as `alt-g = "focus last"` under `[mode.main.binding]`.
+Press **⌥ + backtick** twice to go back and forth between the two most recently focused windows. Orbit skips minimized windows and stays on the active macOS desktop. This also works while tiling is paused. To remap it, add a binding such as `alt-g = "focus last"` under `[mode.main.binding]`.
 
 The focused-window accent border is off by default (`focus-border-width = 0`). Set `focus-border-width = 2` (1–8) at the top of the configuration to show a rounded, click-through accent border. Fullscreen hides it. Drag previews remain enabled.
 
@@ -240,8 +233,7 @@ to maximize, or to the bottom for the lower half. Release at the edge to apply t
 Only the window you move changes position. Other windows may overlap it.
 
 In Automatic Tiling mode, choose **Manual** in Window Layout
-for one workspace or **Pause Tiling** for all workspaces. Pausing dims the icon. You can
-still switch workspaces, move windows between them and reload the configuration.
+for the active desktop or **Pause Tiling** for all desktops. Pausing dims the menu bar icon.
 
 | Key with ⌃⌥ | Action |
 | --- | --- |
@@ -259,24 +251,21 @@ still switch workspaces, move windows between them and reload the configuration.
 
 Orbit uses the display containing the largest part of the window and leaves space for the menu bar and Dock. Each size step changes width and height by 10% of the visible display dimensions, keeping the window centered around its current position where possible. Apps can enforce their own size limits.
 
-In Automatic Tiling, ⌃⌥← and ⌃⌥→ retain their configured workspace actions.
 Custom Tasks and Prompt Manager shortcuts keep priority.
 
 **Restore** works once per window. For example, drag a window into position, press ⌃⌥← to give it the left half, then press ⌃⌥⌫ to return it to the position and size you chose.
 
-Switching away and back while paused restores each window’s manual position and size. If you resume and pause again elsewhere, windows on workspaces you haven’t revisited keep their saved frames.
-
-**Resume Tiling** leaves Manual workspaces in Manual. On automatic workspaces, choose **Resume Tiling** to reapply the saved tile proportions and tile any new eligible windows. This clears each window’s manual restore history. Pausing from the menu lasts until restart. If you disabled automatic tiling during setup, Orbit starts paused until you choose **Resume Tiling**.
+**Resume Tiling** leaves Manual desktops in Manual. On automatic desktops, choose **Resume Tiling** to reapply the saved tile proportions and tile any new eligible windows. This clears each window’s manual restore history. Pausing from the menu lasts until restart. If you disabled automatic tiling during setup, Orbit starts paused until you choose **Resume Tiling**.
 
 ## Undo and redo
 
-Orbit remembers the last ten layout changes across workspaces on the current desktop. Press **⌥ Z** once per change and **⌥ ⇧ Z** to redo. Undo returns you to the workspace where the action started. A new edit clears redo. Switching Orbit workspaces and moving focus leave history alone. Switching macOS desktops or moving a managed window between them clears undo and redo.
+Orbit remembers the last ten layout changes on the active native desktop. Press **⌥ Z** once per change and **⌥ ⇧ Z** to redo. A new edit clears redo. Moving focus leaves history alone. Switching macOS desktops or moving a managed window between them clears undo and redo.
 
-History covers resizes, swaps, moves between workspaces, splits, joins, flattening, balancing, layout modes, floating and fullscreen. Holding a resize key counts as one edit. A move followed by a switch to the same workspace in one binding also counts as one edit. Closed windows stay closed and newly opened windows stay managed.
+History covers resizes, swaps, splits, joins, flattening, balancing, layout modes, floating and fullscreen. Holding a resize key counts as one edit. Closed windows stay closed and newly opened windows stay managed.
 
 The shortcuts are defaults in main mode. Existing bindings take precedence. To remap them, bind `undo` and `redo` under `[mode.main.binding]`. For example, `alt-u = "undo"` replaces the default undo shortcut. Orbit leaves **⌘ Z** alone unless you bind it yourself.
 
-History lives in memory and resets when Orbit quits. It also resets if Orbit reuses a dynamic workspace slot at the 32-workspace limit or the layout exceeds the history buffer.
+History lives in memory and resets when Orbit quits or if a layout exceeds the history buffer.
 
 ## Keyboard shortcuts reference
 
@@ -286,40 +275,29 @@ See [Keyboard Shortcuts](../SHORTCUTS.md) for the defaults. The menu bar shows k
 
 Orbit waits for your Mac to wake, your account to become active and the screen to unlock before refreshing windows. It checks displays and Spaces again one second later to catch displays that reconnect after wake.
 
-## Workspace switching HUD
+## Service Mode HUD
 
-<img src="assets/workspace-hud.png" width="88" alt="Workspace 2 indicator">
+When a shortcut enters Service Mode, a small panel at the selected position shows the Orbit icon alongside **Service Mode** until you leave that mode. Escape with the starter bindings shows **Main Mode** for 700 ms. An action followed by a return to main shows the action instead. For example, `["flatten-workspace-tree", "mode main"]` shows **Layout Flattened**.
 
-When a shortcut changes your workspace, a small panel at the selected position shows the menu bar icon at twice its usual size alongside the destination label. For example, **Option + 3** shows the icon and **3** with the starter bindings.
-
-The panel ignores clicks and leaves keyboard focus alone. Rapid switches update the same panel, which disappears 700 ms after the last update.
-
-The same panel shows **Service Mode** until you leave that mode. Escape with the starter bindings shows **Main Mode** for 700 ms. An action followed by a return to main shows the action instead. For example, `["flatten-workspace-tree", "mode main"]` shows **Layout Flattened**.
+The panel ignores clicks and leaves keyboard focus alone.
 
 Run `make overview-test` in a graphical session to check HUD sizing and reuse, labels, shortcut handling, dismissal and monitor cleanup with simulated input.
 
 ## Native macOS desktops
 
-Each macOS desktop remembers its own active Orbit workspace, window layout and focus. The workspace names and shortcuts are shared. For example, workspace 1 can hold Chrome on Desktop 1, Terminal on Desktop 2 and Mail on Desktop 3. The menu bar shows `1` in all three cases.
+Each macOS desktop remembers its own window layout, tree, Master ratios, Scroll offset and focus. Use Mission Control or standard macOS desktop shortcuts to switch desktops or move windows between them. Orbit checks ownership when it discovers or rescans an app and when you switch desktops.
 
-- Press **⌃ ⌥ 2** to send the selected window to workspace 2 on the same desktop. Press **⌥ 2** to see it.
-- Use Mission Control to move a window between macOS desktops. Orbit checks ownership when it discovers or rescans an app and when you switch desktops. A move may take until the next scan or switch to appear.
+Orbit tracks up to 32 native desktop IDs at once. When the table fills, it can reuse a deleted desktop's slot after its windows move or close. If any display lacks a valid list of Spaces, Orbit keeps every slot intact. Orbit relies on private WindowServer functions that can change between macOS releases. If desktop detection is unavailable at launch, all desktops share one layout tree. If an individual lookup fails, Orbit keeps a known window on its last confirmed desktop and defers managing a new window until it can identify its desktop.
 
-Orbit tracks up to 32 native desktop IDs at once. When the table fills, it can reuse a deleted desktop's slot after its windows move or close. If any display lacks a valid list of Spaces, Orbit keeps every slot intact. Orbit relies on private WindowServer functions that can change between macOS releases. If desktop detection is unavailable at launch, all desktops share one workspace set. If an individual lookup fails, Orbit keeps a known window on its last confirmed desktop and defers managing a new window until it can identify its desktop.
+### Displaced windows and external monitors
 
-### External monitors
+When Orbit discovers an off-screen or displaced window (for example after disconnecting a display or upgrading from an older workspace version), it clamps the window back onto a visible display and records that visible frame as its restore target.
 
-Orbit manages one active workspace at a time on the current macOS desktop. With two displays connected, **⌥ 3** opens workspace 3 on that desktop. It does not search other desktops for a matching workspace or focus another monitor by number.
+## Resume a desktop layout
 
-To move the active workspace to the next display, bind `move-workspace-to-monitor --wrap-around next`. The command cycles through connected displays and has no effect with one display.
+Leave your apps open, choose **Quit Orbit**, then reopen Orbit. On a clean quit, Orbit saves each desktop’s layout mode, floating status, Master ratios, Scroll state, and nested tile order and proportions under `DesktopSessionV1` in local macOS preferences. Windows return to their original frames while Orbit is closed.
 
-If a display disconnects while a floating window is parked, Orbit brings the window back on the workspace’s current display when its saved frame is completely offscreen. This also applies to manual windows while tiling is paused.
-
-## Resume a workspace layout
-
-Leave your apps open, choose **Quit Orbit**, then reopen Orbit. On a clean quit, Orbit saves each desktop’s active workspace, window assignments, floating status, display indices, and nested tile order and proportions in local macOS preferences. Windows return to their original frames while Orbit is closed.
-
-`src/tiling/workspaces/workspace_session.h` saves and validates workspace trees. Duplicate workspace roots invalidate the entire saved layout before any windows move. `src/manager_lifecycle.h` reads and writes session preferences at startup and clean shutdown.
+`src/tiling/desktop_session.h` saves and validates desktop trees and performs one-shot migration from legacy `WorkspaceSessionV2` and `WorkspaceSessionV1` keys. `src/manager_lifecycle.h` reads and writes session preferences at startup and clean shutdown.
 
 On the first scan after launch, Orbit looks up each desktop by its macOS ID and matches each window by PID, process start time, and window ID. It skips closed windows. Relaunched apps and windows that appear later follow normal discovery. If no windows match, Orbit starts with the default layout. A crash or forced quit leaves original frame restoration to the recovery worker. If the recovery channel fills up or closes, Orbit stops and restores managed windows so it never moves a new window without recording its original frame.
 
@@ -331,4 +309,4 @@ Orbit reserves enough space for each nested group and divides the remaining spac
 
 If a tile or Orbit fullscreen window repeatedly settles one point below its requested height, Orbit remembers the limit for that window at the same vertical position and height. Manual placement also respects a confirmed display-height limit. A display refresh clears it.
 
-Orbit reduces gaps when necessary. If the windows still cannot fit on the workspace’s display, it keeps their minimum sizes and spreads the overlap across the split. Move a window to another workspace or float it to free space. Accordion layouts overlap by design.
+Orbit reduces gaps when necessary. If the windows still cannot fit on the display, it keeps their minimum sizes and spreads the overlap across the split. Float a window or move it to another macOS desktop to free space. Accordion layouts overlap by design.

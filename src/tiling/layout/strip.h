@@ -4,12 +4,12 @@
 void (*scrollMap)(const ScrollItem *, int);
 bool (*scrollMotion)(void);
 int scrollMode(void) {
-    int mode = spaces[current].stripMode;
+    int mode = currentDesktop()->stripMode;
     return displayCount == 1 && !tilingPaused && (mode == LayoutSmart || mode == LayoutCenter) ? mode : 0;
 }
 
 static struct {
-    Workspace *owner;
+    Desktop *owner;
     CGRect area;
     double start, target, delta;
     uint64_t began, input;
@@ -32,7 +32,7 @@ static int stripOrder(Window **list) {
     int count = 0, after = -1;
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
-        if (w->desktop != activeDesktop || w->ws != current || w->floating || w->minimized)
+        if (w->desktop != activeDesktop || w->floating || w->minimized)
             continue;
         if (!w->token)
             w->token = ++nextToken;
@@ -49,7 +49,7 @@ static int stripOrder(Window **list) {
             memmove(list + after + 2, list + after + 1, (j - after - 1) * sizeof *list);
             list[++after] = w;
         }
-        if (w->token == spaces[current].anchor)
+        if (w->token == currentDesktop()->anchor)
             after = j;
     }
     for (int j = 0; j < count; j++)
@@ -80,10 +80,10 @@ static void stripSchedule(void) {
 }
 
 static void stripLayout(CGRect area, int focused) {
-    Workspace *s = &spaces[current];
-    if (strip.owner != s) {
+    Desktop *d = currentDesktop();
+    if (strip.owner != d) {
         stripStop();
-        strip.owner = s;
+        strip.owner = d;
     }
     bool changed = strip.hasGeometry && !CGRectEqualToRect(strip.area, area);
     strip.area = area;
@@ -104,24 +104,23 @@ static void stripLayout(CGRect area, int focused) {
         x += w->stripWidth + cfg.x;
     }
     double limit = fmax(0, x - cfg.x - span);
-    double dest = s->offset;
+    double dest = d->offset;
     changed |= strip.hasGeometry && (strip.focusLeft != left || strip.focusWidth != width);
     strip.focusLeft = left;
     strip.focusWidth = width;
     strip.hasGeometry = true;
-    if (token && (changed || token != s->anchor || strip.animate || strip.began)) {
-        dest = s->stripMode == 2 ? left + (width - span) / 2 : fmin(left, fmax(dest, left + width - span));
-        s->anchor = token;
+    if (token && (changed || token != d->anchor || strip.animate || strip.began)) {
+        dest = d->stripMode == LayoutCenter ? left + (width - span) / 2 : fmin(left, fmax(dest, left + width - span));
+        d->anchor = token;
     }
-    if (s->stripMode == 2 && token) {
+    if (d->stripMode == LayoutCenter && token)
         limit = fmax(limit, left + (width - span) / 2);
-    }
-    double low = s->stripMode == 2 && token ? fmin(0, left + (width - span) / 2) : 0;
+    double low = d->stripMode == LayoutCenter && token ? fmin(0, left + (width - span) / 2) : 0;
     dest = fmax(low, fmin(limit, dest));
     if (strip.animate || (strip.began && dest != strip.target)) {
         strip.began = 0;
-        if (dest != s->offset && scrollMotion && scrollMotion()) {
-            strip.start = s->offset;
+        if (dest != d->offset && scrollMotion && scrollMotion()) {
+            strip.start = d->offset;
             strip.target = dest;
             strip.began = strip.input ? strip.input : clock_gettime_nsec_np(CLOCK_UPTIME_RAW);
         }
@@ -130,16 +129,16 @@ static void stripLayout(CGRect area, int focused) {
     strip.input = 0;
     if (strip.began) {
         double t = fmin(1, (clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - strip.began) / 180e6);
-        s->offset = strip.start + (strip.target - strip.start) * (1 - (1 - t) * (1 - t) * (1 - t));
+        d->offset = strip.start + (strip.target - strip.start) * (1 - (1 - t) * (1 - t) * (1 - t));
         if (t < 1)
             stripSchedule();
         else
             strip.began = 0;
     } else
-        s->offset = dest;
+        d->offset = dest;
     ScrollItem items[WINDOWS];
     stripPlainApp = 0;
-    x = area.origin.x - round(s->offset);
+    x = area.origin.x - round(d->offset);
     for (int j = 0; j < count; j++) {
         Window *w = list[j];
         CGRect r = CGRectMake(x, area.origin.y, w->stripWidth, fmax(area.size.height, w->minimum.height));
@@ -160,15 +159,15 @@ static void stripLayout(CGRect area, int focused) {
         scrollMap(items, count);
 }
 static void stripTick(void) {
-    if (!scrollMode() || strip.owner != &spaces[current] || checksSuspended || (!strip.began && !strip.delta))
+    if (!scrollMode() || strip.owner != currentDesktop() || checksSuspended || (!strip.began && !strip.delta))
         return;
-    spaces[current].offset += strip.delta;
+    currentDesktop()->offset += strip.delta;
     strip.delta = 0;
     stripLayout(strip.area, selected());
     refreshFocusBorder();
 }
 void scrollPan(double delta) {
-    if (scrollMode() && delta && strip.owner == &spaces[current]) {
+    if (scrollMode() && delta && strip.owner == currentDesktop()) {
         strip.began = 0;
         strip.delta += delta;
         stripSchedule();
@@ -176,7 +175,7 @@ void scrollPan(double delta) {
 }
 CFStringRef copyScrollTitle(uint32_t token) {
     int i = windowForToken(token);
-    if (!scrollMode() || i < 0 || wins[i].desktop != activeDesktop || wins[i].ws != current)
+    if (!scrollMode() || i < 0 || wins[i].desktop != activeDesktop)
         return NULL;
     CFTypeRef title = readAttr(wins[i].ax, kAXTitleAttribute);
     if (title && (CFGetTypeID(title) != CFStringGetTypeID() || !CFStringGetLength(title))) {
@@ -194,7 +193,7 @@ static void stripFocus(Window *w) {
     // transitions. A focus-only step can reuse the last prepared viewport.
     int old = selected();
     bool prepared =
-        strip.owner == &spaces[current] && strip.hasGeometry && w->leaf && !w->full && old >= 0 && !wins[old].full;
+        strip.owner == currentDesktop() && strip.hasGeometry && w->leaf && !w->full && old >= 0 && !wins[old].full;
     raiseWindow(i);
     if (prepared) {
         stripLayout(strip.area, i);
@@ -257,28 +256,28 @@ static void stripResize(Window *w, const char *cmd) {
     int delta;
     if (sscanf(cmd, "resize smart %d", &delta) == 1 || sscanf(cmd, "resize width %d", &delta) == 1)
         w->stripWidth = fmax(1, w->stripWidth + delta);
-    spaces[current].anchor = 0;
+    currentDesktop()->anchor = 0;
 }
-int workspaceLayout(int ws) { return spaces[ws].stripMode; }
+int desktopLayout(void) { return currentDesktop()->stripMode; }
 
-static void clearWorkspaceSnaps(int ws) {
+static void clearDesktopSnaps(void) {
     for (int i = 0; i < n; i++)
-        if (wins[i].desktop == activeDesktop && wins[i].ws == ws)
+        if (wins[i].desktop == activeDesktop)
             wins[i].snapped = false;
 }
-void setWorkspaceLayout(int ws, int mode) {
-    if (displayCount != 1 || tilingPaused || ws < 0 || ws >= cfg.n || mode < 0 || mode >= LayoutCount)
+void setDesktopLayout(int mode) {
+    if (displayCount != 1 || tilingPaused || mode < 0 || mode >= LayoutCount)
         return;
-    Workspace *s = &spaces[ws];
-    clearWorkspaceSnaps(ws);
-    if (mode != s->stripMode && ws == current) {
+    Desktop *d = currentDesktop();
+    clearDesktopSnaps();
+    if (mode != d->stripMode) {
         cancelTileDrag();
         endResize();
     }
-    if (mode != s->stripMode && (mode == LayoutManual || s->stripMode == LayoutManual)) {
+    if (mode != d->stripMode && (mode == LayoutManual || d->stripMode == LayoutManual)) {
         for (int i = 0; i < n; i++) {
             Window *w = &wins[i];
-            if (w->desktop != activeDesktop || w->ws != ws)
+            if (w->desktop != activeDesktop)
                 continue;
             w->checkFrame = false;
             w->manualPrevious = CGRectZero;
@@ -292,19 +291,18 @@ void setWorkspaceLayout(int ws, int mode) {
                 w->last = CGRectZero;
         }
     }
-    s->stripMode = mode;
-    if ((mode == LayoutSmart || mode == LayoutCenter) && strip.owner == s)
-        s->anchor = 0;
-    if (ws == current)
-        layout();
+    d->stripMode = mode;
+    if ((mode == LayoutSmart || mode == LayoutCenter) && strip.owner == d)
+        d->anchor = 0;
+    layout();
 }
 
 static bool stripCommand(const char *cmd) {
-    Workspace *s = &spaces[current];
+    Desktop *d = currentDesktop();
     if (!strncmp(cmd, "scroll ", 7) && strncmp(cmd, "scroll width ", 13)) {
         if (displayCount == 1) {
             bool disable = !strcmp(cmd, "scroll off") || (!strcmp(cmd, "scroll toggle") && scrollMode());
-            setWorkspaceLayout(current, disable ? 0 : !strcmp(cmd, "scroll center") ? 2 : 1);
+            setDesktopLayout(disable ? LayoutTiling : !strcmp(cmd, "scroll center") ? LayoutCenter : LayoutSmart);
         }
         return true;
     }
@@ -314,7 +312,7 @@ static bool stripCommand(const char *cmd) {
     if (!strncmp(cmd, "scroll width ", 13)) {
         if (i >= 0 && !wins[i].floating) {
             wins[i].stripWidth = round(strip.area.size.width * atoi(cmd + 13) / 100.);
-            s->anchor = 0;
+            d->anchor = 0;
             layout();
         }
         return true;
@@ -327,7 +325,7 @@ static bool stripCommand(const char *cmd) {
         return true;
     if (!strncmp(cmd, "layout ", 7) && strncmp(cmd, "layout floating", 15) && strcmp(cmd, "layout tiling")) {
         stripStop();
-        s->stripMode = 0;
+        d->stripMode = LayoutTiling;
         return false;
     }
     if (!strcmp(cmd, "focus left") || !strcmp(cmd, "focus right")) {

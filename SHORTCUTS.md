@@ -2,47 +2,32 @@
 
 Default and built-in keyboard shortcuts for Orbit. Window management bindings are configured in `~/.config/orbit/config.toml`.
 
-Leaving **Settings → Window Management → Automatic Tiling** releases workspace, layout, rule and service mode shortcuts. Utility shortcuts, including custom main-mode bindings for `tasks` and `prompt-manager`, remain available.
+Leaving **Settings → Window Management → Automatic Tiling** releases layout, rule and service mode shortcuts. Utility shortcuts, including custom main-mode bindings for `tasks` and `prompt-manager`, remain available.
 
 ## First launch
 
-The recommended settings configure persistent workspaces `1`–`9` with 6 px inner gaps, plus the `dev` workspace and the bindings listed under Workspaces, Move Windows, Direction Keys, Layout and Service Mode below (**⌥1–9** / **⌥D** to switch, **⌃⌥1–9** / **⌥⇧D** to move, **⌥⇧;** for service mode). Undo (**⌥Z**) and Redo (**⌥⇧Z**) are built in.
+The recommended settings configure automatic tiling on each native macOS desktop with 6 px inner gaps and the bindings listed under Direction Keys, Layout and Service Mode below (**⌥⇧;** for service mode). Undo (**⌥Z**) and Redo (**⌥⇧Z**) are built in.
 
 Highlight **Master** in Window Layout for the active shortcuts. The rotation and promotion defaults also apply to older configurations when both the key and action are free.
 
 If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [Resolve the conflict and retry](docs/configuration.md) without restarting Orbit.
 
-## Workspaces
+## Window Layout and Utilities
 
 | Action | Shortcut |
 | --- | --- |
-| Window Layout for the current workspace | `⌃ ⌥ Space` |
-| Window Layout for the highlighted Switcher result | `⌘ S` |
+| Window Layout for the active desktop | `⌃ ⌥ Space` |
 | Browse layouts, apply or cancel | `←` / `→` or `Tab` / `⇧ Tab`, `Return`, `Esc` |
 | Preview next Master orientation in Window Layout | `Space` |
 | Rotate [Master and Stack](docs/window-management.md#master-and-stack) or promote focused tile | `⌥ ⇧ R` / `⌥ ⇧ M` |
 | Move focus or resize the primary area in Master | `⌥ H/J/K/L` / `⌥ −/=` |
 | Pan the [Scroll layout](docs/window-management.md#scroll-layout) | `⌥` + horizontal scroll |
-| Workspace Switcher | `⌥ Space` |
 | Capture Screenshot | `⇧ ⌘ X` |
 | Clipboard History | `⌃ ⌥ V` |
 | Text Expander | `⌃ ⌥ S` |
 | Prompt Manager | `⌃ ⌥ P` |
 | [Voice Typing](docs/configuration.md#voice-typing) | Hold `Fn` (double-tap for hands-free, `Esc` to cancel; toggle in menu bar) |
 | [Scratchpad](docs/configuration.md#scratchpad) | `⌃ ⌥ N` |
-| Switch to `dev` | `⌥ D` |
-| Switch workspace `1`–`9` | `⌥ 1`–`9` |
-| Previous workspace (Automatic Tiling) | `⌃ ⌥ ←` |
-| Next workspace (Automatic Tiling) | `⌃ ⌥ →` |
-| Last workspace (back and forth) | `⌥ Tab` |
-| Move workspace to next display | `⌥ ⇧ Tab` |
-
-## Move Windows
-
-| Action | Shortcut |
-| --- | --- |
-| Move to `dev` | `⌥ ⇧ D` |
-| Move to workspace `1`–`9` | `⌃ ⌥ 1`–`9` |
 
 ## Application Rules
 
@@ -58,18 +43,17 @@ If a shortcut stops working, check **Unavailable Shortcuts** in the menu bar. [R
 | Request deletion of the selected rule | `⌘ Delete` |
 | Confirm deletion / cancel | Return / Esc |
 | Move between editor controls | Tab / Shift Tab |
-| Select or clear a numbered workspace | `1`–`9` |
-| Cycle through layouts | ← / → |
-| Change app, toggle named workspace entry, or toggle title filter | `A` / `W` / `T` |
+| Switch between Tiling and Floating | ← / → |
+| Change app or toggle title filter | `A` / `T` |
 | Save a rule / go back | Return / Esc |
 
-While typing a workspace name or title, letters, numbers and arrow keys edit the text.
+While typing a window title filter, letters, numbers and arrow keys edit the text.
 
 ## Direction Keys (`H` Left, `J` Down, `K` Up, `L` Right)
 
 | Action | Shortcut |
 | --- | --- |
-| Return to the last focused window on this workspace (built in) | ⌥ + backtick |
+| Return to the last focused window on this desktop (built in) | ⌥ + backtick |
 | Focus window | `⌥ + H / J / K / L` |
 | Move window | `⌥ ⇧ + H / J / K / L` |
 

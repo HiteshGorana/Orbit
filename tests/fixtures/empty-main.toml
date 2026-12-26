@@ -1,4 +1,4 @@
 [mode.main.binding]
 
 [mode.service.binding]
-alt-1 = "workspace 1"
+alt-1 = "focus left"

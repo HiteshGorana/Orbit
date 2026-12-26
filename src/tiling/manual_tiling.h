@@ -353,8 +353,7 @@ static bool snapWindowCore(AXUIElementRef ax, ManualAction action, CGRect explic
     SnapRecord *record = NULL;
     uint64_t started = 0;
     if (i >= 0) {
-        if (w->desktop != activeDesktop || w->ws != current || w->hidden || (w->minimized && !allowMinimized) ||
-            w->full)
+        if (w->desktop != activeDesktop || w->hidden || (w->minimized && !allowMinimized) || w->full)
             return false;
         CFTypeRef full = NULL;
         AXError error = AXUIElementCopyAttributeValue(ax, CFSTR("AXFullScreen"), &full);

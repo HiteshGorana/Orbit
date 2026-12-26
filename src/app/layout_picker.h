@@ -1,16 +1,12 @@
 #pragma once
-#include "app/indicator.h"
-
-static bool workspaceHighContrast(void) {
-    return MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldIncreaseContrast");
-}
 
 static struct {
     OrbitPanel chrome, tip;
-    uint64_t tipGeneration;
+    uint64_t tipGeneration, openGen;
     id tint, mark, options[LayoutCount], labelAttrs[2];
-    int ws, selected, hover, orientation;
-    bool visible, fromSwitcher;
+    id prevApp, keyMonitor, outsideMonitor, resignObserver, resignKeyObserver;
+    int selected, hover, orientation;
+    bool visible, suspendedKeys;
 } layoutPicker;
 
 static const char *const layoutNames[] = {"Tiling", "Smart", "Center", "Manual", "Master"};
@@ -42,11 +38,11 @@ static void layoutOptionDraw(id self, SEL cmd, CGRect dirty) {
     (void)cmd;
     (void)dirty;
     int i = (int)MSG(long, self, "tag");
-    bool active = workspaceLayout(layoutPicker.ws) == i;
+    bool active = desktopLayout() == i;
     bool selected = layoutPicker.selected == i;
     bool enabled = MSG(BOOL, self, "isEnabled");
     CGRect bounds = rect(self, "bounds");
-    bool contrast = workspaceHighContrast();
+    bool contrast = orbitHighContrast();
     if (active)
         orbitPanelFill(bounds, clipRgba(.38, .65, .92, contrast ? .48 : .34), 12);
     else if (enabled && layoutPicker.hover == i)
@@ -157,9 +153,9 @@ static void layoutRefresh(void) {
     for (int i = 0; i < LayoutCount; i++) {
         id button = layoutPicker.options[i];
         ONE(void, button, "setAccessibilityValue:", id,
-            STR(i == workspaceLayout(layoutPicker.ws) ? (layoutPicker.selected == i ? "Current, selected" : "Current")
-                : layoutPicker.selected == i          ? "Selected"
-                                                      : ""));
+            STR(i == desktopLayout()         ? (layoutPicker.selected == i ? "Current, selected" : "Current")
+                : layoutPicker.selected == i ? "Selected"
+                                             : ""));
         ONE(void, button, "setNeedsDisplay:", BOOL, YES);
     }
 }
@@ -174,10 +170,46 @@ static void layoutHover(id self, SEL cmd, id event) {
     }
 }
 
-static void layoutHide(void) {
+static void closeLayoutPicker(bool restoreApp) {
+    if (!layoutPicker.visible)
+        return;
     layoutPicker.visible = false;
+    layoutPicker.openGen++;
     layoutTipHide();
-    ONE(void, layoutPicker.chrome.panel, "orderOut:", id, NULL);
+    if (layoutPicker.keyMonitor) {
+        ONE(void, CLS("NSEvent"), "removeMonitor:", id, layoutPicker.keyMonitor);
+        layoutPicker.keyMonitor = NULL;
+    }
+    if (layoutPicker.outsideMonitor) {
+        ONE(void, CLS("NSEvent"), "removeMonitor:", id, layoutPicker.outsideMonitor);
+        layoutPicker.outsideMonitor = NULL;
+    }
+    id center = GET(CLS("NSNotificationCenter"), "defaultCenter");
+    if (layoutPicker.resignObserver) {
+        ONE(void, center, "removeObserver:", id, layoutPicker.resignObserver);
+        layoutPicker.resignObserver = NULL;
+    }
+    if (layoutPicker.resignKeyObserver) {
+        ONE(void, center, "removeObserver:", id, layoutPicker.resignKeyObserver);
+        layoutPicker.resignKeyObserver = NULL;
+    }
+    if (layoutPicker.chrome.panel)
+        ONE(void, layoutPicker.chrome.panel, "orderOut:", id, NULL);
+    if (layoutPicker.suspendedKeys) {
+        layoutPicker.suspendedKeys = false;
+        if (!quitting && !sessionLocked && !captureRunning()) {
+            char name[sizeof boundMode];
+            strlcpy(name, boundMode, sizeof name);
+            mode(name);
+        }
+    }
+    id prev = layoutPicker.prevApp;
+    layoutPicker.prevApp = NULL;
+    if (prev) {
+        if (restoreApp && !quitting)
+            ONE(BOOL, prev, "activateWithOptions:", unsigned long, 1UL << 1);
+        MSG(void, prev, "release");
+    }
 }
 
 static void layoutFinish(bool apply) {
@@ -185,17 +217,11 @@ static void layoutFinish(bool apply) {
         return;
     if (apply && !layoutUnavailable()) {
         if (layoutPicker.selected == LayoutMaster)
-            setMasterLayout(layoutPicker.ws, layoutPicker.orientation);
-        else if (layoutPicker.selected != workspaceLayout(layoutPicker.ws))
-            setWorkspaceLayout(layoutPicker.ws, layoutPicker.selected);
+            setMasterLayout(layoutPicker.orientation);
+        else if (layoutPicker.selected != desktopLayout())
+            setDesktopLayout(layoutPicker.selected);
     }
-    if (!layoutPicker.fromSwitcher) {
-        switcherClosePanel(true);
-        return;
-    }
-    layoutHide();
-    ONE(void, sw.chrome.panel, "makeKeyAndOrderFront:", id, NULL);
-    ONE(BOOL, sw.chrome.panel, "makeFirstResponder:", id, sw.chrome.searchField);
+    closeLayoutPicker(true);
 }
 
 static void layoutClick(id self, SEL cmd, id sender) {
@@ -264,45 +290,6 @@ static void layoutEnsurePanel(void) {
     }
 }
 
-static void layoutOpen(int ws, bool fromSwitcher) {
-    if (ws < 0 || ws >= cfg.n)
-        return;
-    layoutEnsurePanel();
-    layoutPicker.ws = ws;
-    layoutPicker.orientation = masterOrientation(ws);
-    layoutPicker.selected = workspaceLayout(ws);
-    layoutPicker.hover = -1;
-    layoutPicker.fromSwitcher = fromSwitcher;
-    layoutPicker.visible = true;
-    if (fromSwitcher) {
-        transitionCancel();
-        ONE(void, sw.chrome.panel, "orderOut:", id, NULL);
-    }
-    ONE(void, layoutPicker.mark, "setAccessibilityLabel:", id, STR(cfg.names[ws]));
-    bool solid = MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldReduceTransparency");
-    id tint = clipRgba(.19, .20, .21, solid || workspaceHighContrast() ? 1. : .72);
-    ONE(void, GET(layoutPicker.tint, "layer"), "setBackgroundColor:", CGColorRef, MSG(CGColorRef, tint, "CGColor"));
-    const char *tips[] = {"Restore the tiling tree.", "Scroll just enough to reveal the focused window.",
-                          "Center the focused window.", "Move, resize and overlap windows freely on this workspace.",
-                          "Press Space to rotate the master and stack."};
-    const char *reason = layoutUnavailable();
-    for (int i = 0; i < LayoutCount; i++) {
-        ONE(void, layoutPicker.options[i], "setEnabled:", BOOL, !reason);
-        ONE(void, layoutPicker.options[i], "setAlphaValue:", double, reason ? .65 : 1.);
-        ONE(void, layoutPicker.options[i], "setToolTip:", id,
-            i == LayoutMaster && !reason ? NULL : STR(reason ? reason : tips[i]));
-        ONE(void, layoutPicker.options[i], "setAccessibilityHelp:", id, STR(reason ? reason : tips[i]));
-    }
-    ONE(void, layoutPicker.chrome.fxView, "setToolTip:", id, reason ? STR(reason) : NULL);
-    layoutRefresh();
-    CGRect vis = clipVisibleFrameFor(MSG(CGPoint, CLS("NSEvent"), "mouseLocation"));
-    CGSize size = rect(layoutPicker.chrome.fxView, "bounds").size;
-    ONE(void, layoutPicker.chrome.panel, "setFrameOrigin:", CGPoint,
-        CGPointMake(round(CGRectGetMidX(vis) - size.width / 2), round(CGRectGetMidY(vis) - size.height / 2)));
-    refreshOrbitPanel(layoutPicker.chrome);
-    ONE(void, layoutPicker.chrome.panel, "makeKeyAndOrderFront:", id, NULL);
-}
-
 static bool layoutHandleKey(unsigned short code, unsigned long mods, bool repeat) {
     if (code == kVK_Escape)
         layoutFinish(false);
@@ -328,4 +315,99 @@ static bool layoutHandleKey(unsigned short code, unsigned long mods, bool repeat
     } else
         return false;
     return true;
+}
+
+static void openLayoutPicker(void) {
+    if (managementDisabled || quitting || sessionLocked || captureRunning())
+        return;
+    taskClose();
+    clipClosePanel(false);
+    pmClosePanel(false);
+    closeRules();
+    id prev = GET(GET(CLS("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
+    if (prev && MSG(pid_t, prev, "processIdentifier") != getpid())
+        layoutPicker.prevApp = MSG(id, prev, "retain");
+
+    // Suspend configured global shortcuts so Escape and navigation go to this panel even in service mode.
+    clearKeysFrom(0);
+    layoutPicker.suspendedKeys = true;
+    layoutEnsurePanel();
+    layoutPicker.orientation = masterOrientation();
+    layoutPicker.selected = desktopLayout();
+    layoutPicker.hover = -1;
+    layoutPicker.visible = true;
+    uint64_t gen = ++layoutPicker.openGen;
+    ONE(void, layoutPicker.mark, "setAccessibilityLabel:", id, STR("Window Layout"));
+    bool solid = MSG(BOOL, GET(CLS("NSWorkspace"), "sharedWorkspace"), "accessibilityDisplayShouldReduceTransparency");
+    id tint = clipRgba(.19, .20, .21, solid || orbitHighContrast() ? 1. : .72);
+    ONE(void, GET(layoutPicker.tint, "layer"), "setBackgroundColor:", CGColorRef, MSG(CGColorRef, tint, "CGColor"));
+    const char *tips[] = {"Restore the tiling tree.", "Scroll just enough to reveal the focused window.",
+                          "Center the focused window.", "Move, resize and overlap windows freely on this desktop.",
+                          "Press Space to rotate the master and stack."};
+    const char *reason = layoutUnavailable();
+    for (int i = 0; i < LayoutCount; i++) {
+        ONE(void, layoutPicker.options[i], "setEnabled:", BOOL, !reason);
+        ONE(void, layoutPicker.options[i], "setAlphaValue:", double, reason ? .65 : 1.);
+        ONE(void, layoutPicker.options[i], "setToolTip:", id,
+            i == LayoutMaster && !reason ? NULL : STR(reason ? reason : tips[i]));
+        ONE(void, layoutPicker.options[i], "setAccessibilityHelp:", id, STR(reason ? reason : tips[i]));
+    }
+    ONE(void, layoutPicker.chrome.fxView, "setToolTip:", id, reason ? STR(reason) : NULL);
+    layoutRefresh();
+    CGRect vis = clipVisibleFrameFor(MSG(CGPoint, CLS("NSEvent"), "mouseLocation"));
+    CGSize size = rect(layoutPicker.chrome.fxView, "bounds").size;
+    ONE(void, layoutPicker.chrome.panel, "setFrameOrigin:", CGPoint,
+        CGPointMake(round(CGRectGetMidX(vis) - size.width / 2), round(CGRectGetMidY(vis) - size.height / 2)));
+    refreshOrbitPanel(layoutPicker.chrome);
+    ONE(void, app, "activateIgnoringOtherApps:", BOOL, YES);
+    ONE(void, layoutPicker.chrome.panel, "makeKeyAndOrderFront:", id, NULL);
+
+    layoutPicker.keyMonitor = ((id (*)(id, SEL, unsigned long long, id (^)(id)))objc_msgSend)(
+        (id)CLS("NSEvent"), sel_registerName("addLocalMonitorForEventsMatchingMask:handler:"), 1ULL << 10, ^id(id ev) {
+          id panel = layoutPicker.chrome.panel;
+          if (!layoutPicker.visible || layoutPicker.openGen != gen || GET(app, "keyWindow") != panel ||
+              GET(ev, "window") != panel)
+              return ev;
+          return layoutHandleKey(MSG(unsigned short, ev, "keyCode"), MSG(unsigned long, ev, "modifierFlags"),
+                                 MSG(BOOL, ev, "isARepeat"))
+                     ? NULL
+                     : ev;
+        });
+
+    layoutPicker.outsideMonitor = ((id (*)(id, SEL, unsigned long long, void (^)(id)))objc_msgSend)(
+        (id)CLS("NSEvent"), sel_registerName("addGlobalMonitorForEventsMatchingMask:handler:"),
+        (1ULL << 1) | (1ULL << 3), ^(id ev) {
+          (void)ev;
+          if (layoutPicker.visible && layoutPicker.openGen == gen)
+              closeLayoutPicker(false);
+        });
+
+    void (^dismiss)(id) = ^(id note) {
+      id source = GET(note, "object");
+      if (source != app && source != layoutPicker.chrome.panel)
+          return;
+      if (layoutPicker.visible && layoutPicker.openGen == gen)
+          closeLayoutPicker(false);
+    };
+    id center = GET(CLS("NSNotificationCenter"), "defaultCenter");
+    SEL observe = sel_registerName("addObserverForName:object:queue:usingBlock:");
+    id queue = GET(CLS("NSOperationQueue"), "mainQueue");
+    layoutPicker.resignObserver = ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
+        center, observe, NSApplicationDidResignActiveNotification, app, queue, dismiss);
+    layoutPicker.resignKeyObserver = ((id (*)(id, SEL, id, id, id, void (^)(id)))objc_msgSend)(
+        center, observe, NSWindowDidResignKeyNotification, NULL, queue, dismiss);
+}
+
+static void toggleLayoutPicker(void) {
+    if (layoutPicker.visible)
+        layoutFinish(false);
+    else
+        openLayoutPicker();
+}
+
+static void layoutPickerAction(id self, SEL action, id sender) {
+    (void)self;
+    (void)action;
+    (void)sender;
+    toggleLayoutPicker();
 }

@@ -16,13 +16,11 @@ static void resizeTile(Window *w, const char *cmd) {
         finishEdit(before, cmd, w);
     }
 }
-// A parked manual window can outlive the display that held its visible frame.
 static CGRect reachableFrame(CGRect saved, CGRect fallback) {
     for (int i = 0; i < displayCount; i++)
-        if (CGRectIntersectsRect(saved, displays[i]))
+        if (frameVisibleOnDisplay(saved, displays[i]))
             return saved;
-    saved.origin = fallback.origin;
-    return saved;
+    return clampFrameToDisplay(saved, fallback);
 }
 
 static void placeTile(int index, CGRect frame, CGRect area, CGRect screen, bool constrained) {
@@ -43,31 +41,27 @@ static void layoutWithResizes(const char **remaining, int count) {
         stripStop();
     if (!displayCount)
         return;
-    Workspace *s = &spaces[current];
-    if (s->screen >= displayCount)
-        s->screen = 0;
-    CGRect screen = displays[s->screen], area = screen;
-    if (!s->initialized) {
-        s->initialized = true;
-        s->root.index = -1;
-        s->root.vertical = cfg.automatic ? screen.size.height > screen.size.width : cfg.vertical;
-        s->root.accordion = cfg.accordion;
+    Desktop *d = currentDesktop();
+    CGRect screen = displays[0], area = screen;
+    if (!d->initialized) {
+        d->initialized = true;
+        d->root.index = -1;
+        d->root.vertical = cfg.automatic ? screen.size.height > screen.size.width : cfg.vertical;
+        d->root.accordion = cfg.accordion;
     }
     area.origin.x += cfg.left;
     area.origin.y += cfg.top;
     area.size.width = fmax(1, area.size.width - cfg.left - cfg.right);
     area.size.height = fmax(1, area.size.height - cfg.top - cfg.bottom);
-    CGPoint corner = parkingCorner(displays, displayCount);
     int focused = selected();
     AttachBatch batch = {0};
     bool constrained = false;
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
-        if (w->desktop != activeDesktop || w->minimized || w->ws != current)
+        if (w->desktop != activeDesktop || w->minimized)
             continue;
         if (manual) {
-            // Switching workspaces still parks windows. Restore their manual frames on return.
-            if (s->stripMode == LayoutManual && !CGRectIsEmpty(w->manualFrame)) {
+            if (d->stripMode == LayoutManual && !CGRectIsEmpty(w->manualFrame)) {
                 if (place(w, reachableFrame(w->manualFrame, screen)))
                     w->manualFrame = CGRectZero;
             } else if (w->hidden) {
@@ -97,13 +91,13 @@ static void layoutWithResizes(const char **remaining, int count) {
           placeTile(index, frame, area, screen, constrained);
         });
     } else if (!manual) {
-        normalize(&s->root, cfg.flatten);
-        prepare(&s->root, focused);
+        normalize(&d->root, cfg.flatten);
+        prepare(&d->root, focused);
         if (scrollMode())
             stripLayout(area, focused);
         else {
             if (constrained) {
-                CGSize m = measureMinimum(&s->root);
+                CGSize m = measureMinimum(&d->root);
                 if (m.width > area.size.width) {
                     area.size.width = fmin(screen.size.width, m.width);
                     area.origin.x = fmin(area.origin.x, CGRectGetMaxX(screen) - area.size.width);
@@ -116,19 +110,13 @@ static void layoutWithResizes(const char **remaining, int count) {
             // Each resize depends on rounded spans and minimum sizes from the
             // preceding one. Recompute those spans without writing intermediate frames.
             for (int j = 0; j < count && focused >= 0; j++) {
-                layoutTiles(&s->root, area, &cfg, constrained, NULL);
+                layoutTiles(&d->root, area, &cfg, constrained, NULL);
                 resizeTile(&wins[focused], remaining[j]);
             }
-            layoutTiles(&s->root, area, &cfg, constrained, ^(int index, CGRect frame) {
+            layoutTiles(&d->root, area, &cfg, constrained, ^(int index, CGRect frame) {
               placeTile(index, frame, area, screen, constrained);
             });
         }
-    }
-    // Park outgoing windows after placing incoming ones so switches do not flash empty desktop.
-    for (int i = 0; i < n; i++) {
-        Window *w = &wins[i];
-        if (w->desktop == activeDesktop && !w->minimized && w->ws != current)
-            park(w, corner);
     }
     refreshFocusBorder();
 }
@@ -143,12 +131,11 @@ void setTilingPaused(bool paused) {
     endResize();
     for (int i = 0; i < n; i++) {
         Window *w = &wins[i];
-        if (desktops[w->desktop].workspaces[w->ws].stripMode == LayoutManual)
+        if (desktops[w->desktop].stripMode == LayoutManual)
             continue;
         w->checkFrame = false;
         w->snapped = false;
         w->manualPrevious = CGRectZero;
-        // A parked window still needs its saved frame if we pause again before returning.
         if (!paused && !w->hidden && (!w->floating || w->full))
             w->last = CGRectZero;
     }
@@ -176,8 +163,8 @@ void runResizes(const char **commands, int count) {
         layout();
         return;
     }
-    if (spaces[current].initialized)
-        prepare(&spaces[current].root, i);
+    if (currentDesktop()->initialized)
+        prepare(&currentDesktop()->root, i);
     resizeTile(&wins[i], commands[0]);
     layoutWithResizes(commands + 1, count - 1);
     if (!displayCount)

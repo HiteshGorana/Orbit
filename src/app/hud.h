@@ -1,55 +1,11 @@
 #pragma once
-#include <dlfcn.h>
 
 static bool hudDisabled;
 enum { TopLeft, TopCenter, TopRight };
 static long hudPosition = TopCenter;
 
-static bool singleDigit(const char *s) { return ((*s >= '0' && *s <= '9') || *s == 'D') && !s[1]; }
-static const char *compactTitle(const char *name) { return !strcasecmp(name, "dev") ? "D" : name; }
 static char countdown[16];
 static void setTimerTitle(id button);
-static char indicatorTitle[32];
-static double appliedLen;
-void indicator(const char *s) {
-    s = managementDisabled ? "" : compactTitle(s);
-    char *last = indicatorTitle;
-    if (deferIndicator || (!managementDisabled && !strcmp(s, last)))
-        return;
-    id button = GET(item, "button");
-    if (!button)
-        return;
-    ONE(void, button, "setAccessibilityLabel:", id, STR(managementDisabled ? ORBIT_NAME : s));
-    if (managementDisabled) {
-        last[0] = 0;
-        setTimerTitle(button);
-        return;
-    }
-    bool hasSuffix = countdown[0] || scratchpadVisible();
-    bool compact = singleDigit(s) && !hasSuffix;
-    strlcpy(last, s, sizeof indicatorTitle);
-    static double compactLen;
-    if (compact) {
-        if (!compactLen) {
-            ONE(void, button, "setTitle:", id, STR("D"));
-            compactLen = ceil(MSG(CGSize, button, "intrinsicContentSize").width) + 12.;
-        }
-        ONE(void, button, "setTitle:", id, STR(s));
-        if (appliedLen != compactLen) {
-            ONE(void, item, "setLength:", double, compactLen);
-            appliedLen = compactLen;
-        }
-        return;
-    }
-    if (hasSuffix)
-        setTimerTitle(button);
-    else
-        ONE(void, button, "setTitle:", id, STR(s));
-    if (appliedLen) {
-        ONE(void, item, "setLength:", double, -1.);
-        appliedLen = 0;
-    }
-}
 
 static id newPanel(CGRect frame) {
     id panel = ((id (*)(id, SEL, CGRect, unsigned long, unsigned long, BOOL))objc_msgSend)(
@@ -92,15 +48,15 @@ static void dismissHUD(void) {
         hud = hudLabel = NULL;
     }
 }
-static id tilingIcon(id view, double y) {
+static id hudIcon(id view, double y) {
     id icon = ONE(id, CLS("NSImageView"), "imageViewWithImage:", id, GET(GET(item, "button"), "image"));
     ONE(void, icon, "setImageScaling:", long, 3); // NSImageScaleProportionallyUpOrDown
     ONE(void, icon, "setFrame:", CGRect, CGRectMake(16, y - 14, 28, 28));
     ONE(void, view, "addSubview:", id, icon);
     return icon;
 }
-static id workspaceLabel(id view, id title, CGRect frame, double y) {
-    tilingIcon(view, y);
+static id hudTitleLabel(id view, id title, CGRect frame, double y) {
+    hudIcon(view, y);
     id label = panelLabel(view, title, frame, activeColor(), 22);
     ONE(void, label, "setFont:", id, ONE(id, CLS("NSFont"), "boldSystemFontOfSize:", double, 22));
     return label;
@@ -121,13 +77,12 @@ static void presentHUD(id title, int hideMs) {
     if (!hud) {
         hud = newPanel(CGRectMake(0, 0, 88, 56));
         id view = newPanelView(88, 56);
-        hudLabel = workspaceLabel(view, title, CGRectZero, 28);
+        hudLabel = hudTitleLabel(view, title, CGRectZero, 28);
         ONE(void, hud, "setContentView:", id, view);
         MSG(void, view, "release");
     } else {
         ONE(void, hudLabel, "setStringValue:", id, title);
     }
-    // Keep the same rounded backdrop for quick switches between short labels.
     double nameWidth = ceil(MSG(CGSize, GET(hudLabel, "cell"), "cellSize").width);
     double width = fmin(screen.size.width - 24, fmax(88, 66 + nameWidth));
     double x = round(CGRectGetMidX(screen) - width / 2);
@@ -160,8 +115,9 @@ static void queueHUD(id message) {
       if (generation != hudGeneration || quitting || !GET(GET(item, "button"), "image"))
           return;
       bool persistent = inService();
-      id title = persistent ? STR("Service Mode") : message ? message : STR(compactTitle(cfg.names[current]));
-      presentHUD(title, persistent ? 0 : 700);
+      id title = persistent ? STR("Service Mode") : message;
+      if (title)
+          presentHUD(title, persistent ? 0 : 700);
     });
 }
 static void restoreServiceHUD(void) {

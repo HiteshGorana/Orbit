@@ -77,7 +77,7 @@ static void report(void) {
     printf("CPU %.3f ms peak RSS %ld KiB malloc %u calloc %u realloc %u free %u\n", cpu(r) - startCPU,
            r.ru_maxrss / 1024, costs.alloc, costs.zero, costs.grow, costs.release);
     const char *stage[] = {"queue", "handler", "AX attrs", workload >= 2 ? "completion" : "end-to-end"};
-    printf("%s (%d events)\n", workload == 1 ? "move and follow" : "resize", samples);
+    printf("%s (%d events)\n", workload == 1 ? "swap" : "resize", samples);
     for (int i = 0; i < 4; i++) {
         double *row = timings[i];
         qsort(row, samples, sizeof *row, compare);
@@ -191,7 +191,7 @@ static void postNext(void) {
         startProfile();
     EventRef event;
     assert(!CreateEvent(NULL, kEventClassKeyboard, kEventHotKeyPressed, GetCurrentEventTime(), 0, &event));
-    EventHotKeyID key = {0x41455243, 2 * workload + (iteration & 1)};
+    EventHotKeyID key = {0x41455243, workload == 1 ? 2 : (unsigned)(iteration & 1)};
     assert(!SetEventParameter(event, kEventParamDirectObject, typeEventHotKeyID, sizeof key, &key));
     posted = now();
     assert(!PostEventToQueue(GetMainEventQueue(), event, kEventPriorityStandard));
@@ -258,8 +258,8 @@ static OSStatus measure(EventHandlerCallRef h, EventRef event, void *ctx) {
             });
         return noErr;
     }
-    if (workload)
-        assert(current == !(iteration & 1) && selected() == 0);
+    if (workload == 1)
+        assert(selected() == 0);
     else
         assert(wins[0].last.size.width == width + ((iteration & 1) ? -12 : 12));
     handlerAX = axTime;
@@ -272,40 +272,11 @@ static void checkIndicator(void) {
     id button = GET(item, "button"), originalMenu = GET(item, "menu");
     assert(button && originalMenu);
     id icon = GET(button, "image");
-    assert(icon && MSG(long, button, "imagePosition") == 2);
+    assert(icon && MSG(long, button, "imagePosition") == 1);
     CGSize size = MSG(CGSize, icon, "size");
-    assert(size.width == 14 && size.height == 14);
-    const struct {
-        const char *name;
-        bool fixed;
-    } cases[] = {{"dev", true}, {"Dev", true}, {"development", false}, {"1", true},     {"2", true}, {"9", true},
-                 {"1", true},   {"1", true},   {"10", false},          {"仕事", false}, {"1", true}};
-    double widest = 0;
-    for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
-        indicator(cases[i].name);
-        const char *expected = i < 2 ? "D" : cases[i].name;
-        assert(ONE(BOOL, GET(button, "title"), "isEqualToString:", id, STR(expected)));
-        assert(ONE(BOOL, GET(button, "accessibilityLabel"), "isEqualToString:", id, STR(expected)));
-        assert(GET(item, "menu") == originalMenu && GET(button, "image") == icon);
-        double width = rect(button, "frame").size.width;
-        assert(width >= MSG(CGSize, button, "intrinsicContentSize").width);
-        if (cases[i].fixed) {
-            assert(MSG(double, item, "length") > 0);
-            assert(width >= widest);
-            widest = width;
-        } else {
-            assert(MSG(double, item, "length") == -1.);
-        }
-    }
-    indicator(cfg.names[current]);
-    Binding saved = cfg.binds[0];
-    cfg.binds[0] = (Binding){.count = 3, .cmd = {"workspace 2", "workspace 1", "workspace 2"}};
-    checkBinding(0);
-    assert(current == 1 && ONE(BOOL, GET(button, "title"), "isEqualToString:", id, STR("2")));
-    cfg.binds[0].count = 2;
-    checkBinding(0);
-    assert(current == 0 && ONE(BOOL, GET(button, "title"), "isEqualToString:", id, STR("1")));
-    cfg.binds[0] = saved;
+    assert(size.width == 16 && size.height == 16);
+    assert(ONE(BOOL, GET(button, "accessibilityLabel"), "isEqualToString:", id, STR(ORBIT_NAME)));
+    assert(!MSG(long, GET(button, "title"), "length"));
 }
 #include <sys/resource.h>
 #include "scroll_profile.h"
@@ -333,8 +304,8 @@ static void benchmarkScroll(void) {
             CFRunLoopRunInMode(kCFRunLoopDefaultMode, .002, false);
         if (strip.began || selected() != !(j % 2))
             fprintf(stderr, "step=%d sel=%d began=%llu pending=%d off=%g target=%g mode=%d count=%d ranks=%d/%d/%d\n",
-                    j, selected(), strip.began, strip.pending, spaces[current].offset, strip.target, scrollMode(), n,
-                    wins[0].rank, wins[1].rank, wins[2].rank);
+                    j, selected(), strip.began, strip.pending, desktops[activeDesktop].offset, strip.target,
+                    scrollMode(), n, wins[0].rank, wins[1].rank, wins[2].rank);
         assert(!strip.began && selected() == !(j % 2));
         CGRect actual;
         assert(frame(wins[selected()].ax, &actual));
@@ -396,7 +367,7 @@ static void masterOverflow(void) {
         cfg.bottom = displays[0].size.height - area.size.height;
         assert(cfg.right >= 0 && cfg.bottom >= 0);
         for (int side = 0; side < MasterCount; side++) {
-            setMasterLayout(current, side);
+            setMasterLayout(side);
             pump();
             int learned = 0;
             for (int j = 0; j < n; j++) {
@@ -427,22 +398,22 @@ static void recordMaster(void) {
     char *args[] = {"/usr/sbin/screencapture", "-x", "-V12", region, "build/master-demo.mov", NULL};
     pid_t capture;
     assert(bindMode(&cfg, "main"));
-    setMasterLayout(current, MasterLeft);
+    setMasterLayout(MasterLeft);
     pump();
     assert(!posix_spawn(&capture, args[0], NULL, NULL, args, environ));
     pump();
-    layoutOpen(current, false);
+    openLayoutPicker();
     pump();
     pump();
     for (int i = 0; i < MasterCount; i++) {
         layoutHandleKey(kVK_Space, 0, false);
         pump();
     }
-    layoutHide();
+    closeLayoutPicker(false);
     for (int i = 0; i < MasterCount; i++) {
         assert(defaultAvailable[3]);
         checkBinding(KEYS + 3);
-        assert(masterOrientation(current) == (i + 1) % MasterCount);
+        assert(masterOrientation() == (i + 1) % MasterCount);
         pump();
         pump();
     }
@@ -460,7 +431,7 @@ static void recordMaster(void) {
 
 // Deliver the drag callbacks around an actual AX move, leaving the user's pointer alone.
 static void masterDrag(void) {
-    setMasterLayout(current, MasterLeft);
+    setMasterLayout(MasterLeft);
     cfg.dragTiles = true;
     pump();
     Window *list[WINDOWS];
@@ -489,7 +460,7 @@ static void benchmarkMaster(void) {
     cfg.x = cfg.y = 6;
     recordFocus(0);
     for (int pass = 0; pass < 2; pass++) {
-        setWorkspaceLayout(current, pass ? LayoutMaster : LayoutTiling);
+        setDesktopLayout(pass ? LayoutMaster : LayoutTiling);
         pump();
         double elapsed[samples];
         struct rusage before, after;
@@ -512,13 +483,13 @@ static void benchmarkMaster(void) {
     }
     const char *names[] = {"left", "right", "top", "bottom", "centered"};
     for (int side = 0; side < MasterCount; side++) {
-        setMasterLayout(current, side);
+        setMasterLayout(side);
         captureMaster(names[side]);
     }
-    setMasterLayout(current, MasterLeft);
-    layoutOpen(current, false);
+    setMasterLayout(MasterLeft);
+    openLayoutPicker();
     captureMaster("picker");
-    layoutHide();
+    closeLayoutPicker(false);
     if (getenv("ORBIT_MASTER_MOVIE"))
         recordMaster();
     masterDrag();
@@ -990,7 +961,6 @@ static void benchmarkManagement(pid_t pid) {
         elapsed += (now() - start) / 1e6;
         assert(!quitting && !pending && nw == 1 && n == 3 && channel >= 0);
         if (!i) {
-            moveToSpace(&wins[0], 1, false);
             layout();
             managementIdle();
             benchmarkSnapping(wins[1].ax, wins[2].ax);
@@ -998,7 +968,7 @@ static void benchmarkManagement(pid_t pid) {
         int parked = 0;
         for (int k = 0; k < n; k++)
             parked += wins[k].hidden;
-        assert(parked == 1);
+        assert(parked == 0);
         assert(!changeManagement(NULL, false));
         assert(ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWindowManagement")));
         assert(tilingPaused == (bool)(i % 2) && managementDisabled && channel < 0 && !n && !nw &&
@@ -1015,6 +985,7 @@ static void benchmarkManagement(pid_t pid) {
     assert(!tileMonitor && !snapCount && !snapDrag.ax);
     managementIdle();
     printf("100 cycles passed, mean enable through discovery %.2f ms\n", elapsed / 100);
+    CFPreferencesSetAppValue(CFSTR("DesktopSessionV1"), NULL, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("WorkspaceSessionV2"), NULL, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("DisableWindowManagement"), NULL, kCFPreferencesCurrentApplication);
     CFPreferencesSetAppValue(CFSTR("WindowSnapping"), NULL, kCFPreferencesCurrentApplication);
@@ -1101,11 +1072,10 @@ static void benchmarkStash(pid_t pid) {
     stashPointer(2, other);
     assert(CFEqual(stash.windows[1].ax, first) && stash.windows[1].pinned);
     StashedWindow *entry = &stash.windows[1];
-    id originalTab = entry->surface.panel;
     for (int edge = 1; edge >= 0; edge--) {
         CGPoint drop = CGPointMake(edge ? CGRectGetMaxX(area) - 1 : area.origin.x + 1, CGRectGetMidY(area));
         assert(handleStashDrag(first, entry->shown, drop, optionKey, true, NULL, &area, 1));
-        assert(stash.count == 2 && entry->surface.panel == originalTab && entry->edge == edge);
+        assert(stash.count == 2 && entry->edge == edge);
         assert(!entry->visible && !entry->pinned && CGRectEqualToRect(entry->original, original));
         if (edge)
             showStash(entry, true);
@@ -1199,7 +1169,7 @@ static void benchmark(pid_t pid) {
         restore();
         exit(2);
     }
-    assert(n == fixtureCount() && cfg.count == 4);
+    assert(n == fixtureCount() && cfg.count == 3);
     if (getenv("ORBIT_MASTER_REVIEW"))
         benchmarkMaster();
     if (getenv("ORBIT_SCROLL_LATENCY")) {

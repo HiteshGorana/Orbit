@@ -24,7 +24,7 @@ static void releaseTimerToolbar(void) {
         ONE(void, panel, "orderOut:", id, NULL);
         MSG(void, panel, "autorelease");
     }
-    if (pomo.settings[TimerVisible] && (managementDisabled || indicatorTitle[0]))
+    if (pomo.settings[TimerVisible])
         showTimerValue();
 }
 static void dismissTimerPopover(void) {

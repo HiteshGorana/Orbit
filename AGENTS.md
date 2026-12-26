@@ -16,10 +16,11 @@ Default to [Orbit Local](docs/development.md#development-channel) for developmen
 ## Mandatory UI design review
 
 Before implementing **any UI change**, read [DESIGN.md](DESIGN.md) and inspect the approved
-visual references in source. Follow Workspace Switcher for panels and workspace badges,
-Clipboard Manager for search, lists and shortcut hints, and Screenshot Toolbar for grouped
-tools and palettes. Identify the closest component and reuse its implementation, metrics
-and interaction states. Do not invent replacement styling or redesign unrelated surfaces.
+visual references in source. Follow Orbit Panel (`src/app/orbit_panel.h`) and Window Layout
+(`src/app/layout_picker.h`) for panels and badges, Clipboard Manager for search, lists and
+shortcut hints, and Screenshot Toolbar for grouped tools and palettes. Identify the closest
+component and reuse its implementation, metrics and interaction states. Do not invent
+replacement styling or redesign unrelated surfaces.
 
 Follow the verification checklist in DESIGN.md and report any checks skipped. Existing
 launch and test approval rules still apply. Update DESIGN.md alongside approved changes to

@@ -5,8 +5,8 @@ static uint64_t sequence;
 static int selected(void) {
     int first = -1;
     for (int i = 0; i < n; i++)
-        if (wins[i].desktop == activeDesktop && wins[i].ws == current && !wins[i].minimized) {
-            if (wins[i].ax == spaces[current].focus)
+        if (wins[i].desktop == activeDesktop && !wins[i].minimized) {
+            if (wins[i].ax == currentDesktop()->focus)
                 return i;
             if (first < 0 || wins[i].recent > wins[first].recent)
                 first = i;
@@ -15,7 +15,7 @@ static int selected(void) {
 }
 static void recordFocus(int i) {
     wins[i].recent = ++sequence;
-    spaces[current].focus = wins[i].ax;
+    currentDesktop()->focus = wins[i].ax;
 }
 static void raiseWindow(int i) {
     if (i < 0)
@@ -55,7 +55,7 @@ static int neighbor(int i, const char *dir) {
     int best = -1;
     double score = INFINITY;
     for (int j = 0; j < n; j++)
-        if (j != i && wins[j].desktop == activeDesktop && wins[j].ws == current && !wins[j].minimized &&
+        if (j != i && wins[j].desktop == activeDesktop && !wins[j].minimized &&
             (wins[i].floating || wins[j].floating)) {
             CGRect b = wins[j].last;
             if (wins[j].floating && !wins[j].full)

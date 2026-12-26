@@ -67,7 +67,6 @@ void updateTileOverlay(CGRect bounds, bool preview) {
     (void)bounds;
     (void)preview;
 }
-void indicator(const char *s) { (void)s; }
 void schedule(void) {}
 void reload(void) {}
 void mode(const char *s) { (void)s; }
@@ -142,7 +141,7 @@ static uint32_t nextRand(void) {
 }
 
 static uint32_t nextWinId = 1;
-static void spawnWindow(pid_t pid, int ws) {
+static void spawnWindow(pid_t pid, int desktop) {
     if (n >= 48)
         return;
     AXUIElementRef ax = AXUIElementCreateApplication(pid);
@@ -151,8 +150,7 @@ static void spawnWindow(pid_t pid, int ws) {
         .ax = ax,
         .application = app,
         .pid = pid,
-        .ws = ws,
-        .desktop = activeDesktop,
+        .desktop = desktop,
         .id = nextWinId++,
         .original = CGRectMake(20, 40, 600, 400),
         .floatingFrame = CGRectMake(20, 40, 600, 400),
@@ -182,18 +180,15 @@ static void verifyInvariants(void) {
     for (int d = 0; d < SPACES; d++) {
         if (!desktops[d].id && d > 0)
             continue;
-        for (int ws = 0; ws < cfg.n; ws++) {
-            if (!desktops[d].workspaces[ws].initialized)
-                continue;
-            int count = 0;
-            checkTreeNode(&desktops[d].workspaces[ws].root, 0, &count);
-            totalLeaves += count;
-        }
+        if (!desktops[d].initialized)
+            continue;
+        int count = 0;
+        checkTreeNode(&desktops[d].root, 0, &count);
+        totalLeaves += count;
     }
     int attached = 0;
     for (int i = 0; i < n; i++) {
         assert(wins[i].ax && wins[i].application);
-        assert(wins[i].ws >= 0 && wins[i].ws < cfg.n);
         assert(wins[i].desktop >= 0 && wins[i].desktop < SPACES);
         if (wins[i].leaf) {
             assert(wins[i].leaf->index == i);
@@ -246,12 +241,10 @@ static void stepWorkload(uint64_t step) {
 
     switch (r % 16) {
     case 0:
-    case 1: {
-        char cmd[32];
-        snprintf(cmd, sizeof cmd, "workspace %u", (r % 4) + 1);
-        command(cmd);
+    case 1:
+        selectDesktop((int)(r % 2));
+        layout();
         break;
-    }
     case 2:
     case 3: {
         const char *burst[] = {"resize smart +12", "resize smart +12", "resize smart -12", "resize smart -12"};
@@ -259,12 +252,9 @@ static void stepWorkload(uint64_t step) {
         endResize();
         break;
     }
-    case 4: {
-        char cmd[48];
-        snprintf(cmd, sizeof cmd, "move-node-to-workspace %u", (r % 4) + 1);
-        command(cmd);
+    case 4:
+        command((r & 1) ? "focus left" : "focus right");
         break;
-    }
     case 5:
         command((r & 1) ? "split opposite" : "swap --wrap-around dfs-next");
         break;
@@ -283,7 +273,7 @@ static void stepWorkload(uint64_t step) {
             manualTile((ManualAction)(r % ManualCount));
         break;
     case 10:
-        spawnWindow(1000 + (pid_t)(r % 12), (int)(r % (uint32_t)cfg.n));
+        spawnWindow(1000 + (pid_t)(r % 12), (int)(r % 2));
         layout();
         break;
     case 11:
@@ -354,8 +344,8 @@ int main(void) {
 
     assert(load("tests/fixtures/latency.toml", &cfg));
     desktops[0].id = 1;
+    desktops[1].id = 2;
     activeDesktop = 0;
-    current = 0;
     for (int i = 0; i < 6; i++)
         spawnWindow(1000 + (i % 3), i % 2);
     layout();

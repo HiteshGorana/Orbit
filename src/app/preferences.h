@@ -57,7 +57,7 @@ static void saveSnapAreasPreferences(void) {
 
 static void loadWindowPreferences(void) {
     managementDisabled = ONE(BOOL, preferences, "boolForKey:", id, STR("DisableWindowManagement"));
-    // Legacy dual-enabled installations retain automatic workspaces.
+    // Legacy dual-enabled installations retain automatic tiling.
     snappingEnabled = managementDisabled && ONE(BOOL, preferences, "boolForKey:", id, STR("WindowSnapping"));
     loadSnapAreasPreferences();
 }

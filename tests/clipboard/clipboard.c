@@ -1015,7 +1015,7 @@ static void testInteractivePanel(void) {
     // cmd-v binding conflict disables auto-paste and falls back to copy-only.
     int savedCfgCount = cfg.count;
     cfg.binds[cfg.count++] =
-        (Binding){.mode = "main", .key = kVK_ANSI_V, .mods = cmdKey, .count = 1, .cmd = {"workspace 1"}};
+        (Binding){.mode = "main", .key = kVK_ANSI_V, .mods = cmdKey, .count = 1, .cmd = {"focus left"}};
     assert(clipHasCmdVBinding());
     managementDisabled = true;
     assert(bindMode(&cfg, "main") && !clipHasCmdVBinding());
@@ -1167,7 +1167,7 @@ static void testInteractivePanel(void) {
 
     // Restore service mode, then change the active binding before delayed dispatch.
     cfg.binds[cfg.count++] =
-        (Binding){.mode = "main", .key = kVK_ANSI_V, .mods = cmdKey, .count = 1, .cmd = {"workspace 1"}};
+        (Binding){.mode = "main", .key = kVK_ANSI_V, .mods = cmdKey, .count = 1, .cmd = {"focus left"}};
     for (int conflict = 0; conflict <= 1; conflict++) {
         mode("service");
         toggleClipboard();
